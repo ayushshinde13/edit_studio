@@ -387,6 +387,27 @@ export const TOOLS: ToolDefinition[] = [
     iconName: "Video",
     seoTarget: "Browser Video Trimmer & Speed Editor",
     keywords: ["online video editor", "trim video online", "video speed changer", "mp4 cutter"]
+  },
+  {
+    id: "resize-video",
+    name: "Resize Video",
+    slug: "resize-video",
+    category: "creative",
+    route: "/creative/resize-video",
+    title: "Free Online Video Resizer & Aspect Ratio Converter - MP4, Reels, Shorts",
+    shortDesc: "Resize videos to 9:16, 16:9, 1:1, or exact pixels with blur backdrop or smart crop.",
+    description: "Resize MP4, WebM, and MOV videos directly in your browser for TikTok, Instagram Reels, YouTube Shorts, or custom dimensions with zero uploads.",
+    colorClass: "card-resize",
+    iconName: "Maximize",
+    badge: "Video Resize",
+    seoTarget: "Free Online Video Resizer",
+    keywords: ["video resizer", "resize video online free", "change video aspect ratio", "convert 16:9 to 9:16", "tiktok video resizer", "reels aspect ratio converter"],
+    steps: [
+      "Upload or drag-and-drop any MP4, WebM, or MOV video file",
+      "Choose a social preset (9:16 Reels/TikTok, 16:9 YouTube, 1:1 Square), exact dimensions, or scale percentage",
+      "Select Fit (Contain with Blurred/Solid Backdrop), Fill (Crop), or Stretch framing mode",
+      "Preview live playback and export your resized video directly from your browser"
+    ]
   }
 ];
 

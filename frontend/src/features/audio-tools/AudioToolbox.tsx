@@ -969,8 +969,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       setMergeStage(`Successfully merged ${mergeBuffers.length} tracks! Total length: ${formatTime(merged.duration)}.`);
 
       if (autoDownload) {
-        let effectiveExt = exportExt;
-        let effectiveKbps = kbps;
+        const effectiveExt = format.toLowerCase().trim() === "wav" ? "wav" : "mp3";
+        const effectiveKbps = parseInt(bitrate || compressBitrate || "192", 10);
         const blob = exportAudioBlob(merged, effectiveExt, effectiveKbps);
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");

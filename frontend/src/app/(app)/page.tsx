@@ -101,6 +101,14 @@ export default function HomePage() {
       stats: "Lanczos3 Scaling • Target KB Size",
     },
     {
+      title: "Video Resizer & Aspect Ratio",
+      subtitle: "Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact pixels with blur backdrop.",
+      badge: "Video Resize",
+      href: "/creative/resize-video",
+      icon: Maximize,
+      stats: "Social Presets • Crop & Fit Modes",
+    },
+    {
       title: "Video Clip Studio",
       subtitle: "Browser video trimmer, playback speed rate control, and audio extractor to MP3.",
       badge: "Trimmer",

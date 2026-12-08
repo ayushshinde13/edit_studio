@@ -72,6 +72,7 @@ export function CreateQuickStartModal({ open, onOpenChange }: CreateQuickStartMo
   ];
 
   const videoTools = [
+    { name: "Video Resizer", route: "/creative/resize-video", desc: "Resize to 9:16 Reels, 16:9, 1:1 or custom pixels", icon: Maximize },
     { name: "Video to Audio Converter", route: "/audio/video-to-audio", desc: "Rip clean MP3 or WAV from video clips", icon: FileAudio },
     { name: "Video Watermark Remover", route: "/creative/remove-video-watermark", desc: "Erase TikTok, Reels & logos from video", icon: Video },
     { name: "Video Clip Trimmer", route: "/creative/video-editor", desc: "Cut clips and adjust playback speed", icon: Video },

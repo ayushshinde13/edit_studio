@@ -90,6 +90,13 @@ export default function CreativeHubPage() {
       badge: "Trimmer",
     },
     {
+      title: "Video Resizer & Aspect Ratio",
+      href: "/creative/resize-video",
+      desc: "Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact pixels with blur fill or crop.",
+      icon: Maximize,
+      badge: "Video Resize",
+    },
+    {
       title: "Extract Audio from Video",
       href: "/creative/video-to-audio",
       desc: "Rip clean MP3 or WAV audio tracks from video files with zero wait time.",

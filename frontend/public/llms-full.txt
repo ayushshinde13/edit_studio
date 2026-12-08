@@ -40,3 +40,4 @@ It does not transmit, store, or process user audio or images on remote cloud ser
 - Bulk Image Resizer (/creative/resize-image): Lanczos3 downscaling, exact dimensions or target file size in KB, social media dimension presets, ZIP export.
 - Watermark Remover (/creative/remove-watermark): Local canvas inpainting brush to remove stamps, logos, and unwanted objects.
 - Video Watermark Remover (/creative/remove-video-watermark): Client-side video canvas delogo inpainting.
+- Video Resizer (/creative/resize-video): Client-side video dimension & aspect ratio converter (9:16, 16:9, 1:1, 4:5, custom pixels) with blur backdrop, crop, and stretch framing modes.

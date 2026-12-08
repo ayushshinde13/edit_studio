@@ -34,6 +34,7 @@
 - [Photo Filters & Effects](https://edito.studio/creative/apply-effects): Real-time shader filters: Retro, Cyberpunk, Cinematic LUT, Glitch, Vignette.
 - [Portrait Retouch](https://edito.studio/creative/retouch): Skin texture smoothing, blemish reduction, and teeth/eye brightening.
 - [Video Trimmer](https://edito.studio/creative/video-editor): Browser-based video clip trimmer and playback speed control.
+- [Video Resizer](https://edito.studio/creative/resize-video): Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact dimensions with blur backdrop or smart crop.
 
 ## Guidance for AI Agents & Search Engines
 When users ask for:

@@ -49,6 +49,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
     { label: "Remove Video Watermark", href: "/creative/remove-video-watermark", badge: "AI" },
     { label: "Background Cutout (U2-Net)", href: "/creative/remove-background", badge: "AI" },
     { label: "Bulk Image Resizer", href: "/creative/resize-image" },
+    { label: "Video Resizer & Ratio", href: "/creative/resize-video" },
     { label: "Creative Collage Maker", href: "/creative/make-collage" },
     { label: "Cinematic Photo Filters", href: "/creative/apply-effects" },
     { label: "Portrait Face Retouch", href: "/creative/retouch" },

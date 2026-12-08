@@ -47,6 +47,10 @@ Edito handles audio processing, neural AI separation, canvas manipulation, and v
   - Trim unwanted frames with dual range slider controls.
   - Variable speed playback (0.25x to 4x).
   - Audio mute & track extraction.
+- **Video Resizer & Aspect Ratio Converter (`/creative/resize-video`):**
+  - Social media & standard aspect-ratio presets (`9:16` TikTok/Reels/Shorts, `16:9` YouTube, `1:1`, `4:5`, `4:3`).
+  - Exact pixel sizing with Aspect Ratio Lock and percentage scaling.
+  - Contain (blurred or solid backdrop), Cover (crop), and Stretch framing modes.
 
 ---
 
@@ -174,7 +178,8 @@ edit_studio/
 │   ├── test.js             # Automated API test suite
 │   └── package.json        # Backend dependencies & scripts
 │
-├── package.json            # Root workspace orchestrator
+├── docs/                   # SEO Audit & Action Plan documentation
+├── package.json            # Root orchestrator scripts
 ├── .gitignore              # Monorepo ignore rules
 └── README.md               # Root documentation
 ```
