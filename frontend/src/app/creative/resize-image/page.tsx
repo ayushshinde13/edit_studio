@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
-import { Card, CardHeader, CardTitle, CardContent } from "@/design-system/primitives/card";
+import { Card } from "@/design-system/primitives/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/design-system/primitives/input";
 import { resizeImage } from "@/lib/image/imageProcessing";
@@ -67,6 +67,55 @@ export default function ResizeImagePage() {
     });
   };
 
+  const triggerBlobDownload = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  const renderResizedItem = async (
+    item: ImageFileItem,
+    outputFormat: "image/jpeg" | "image/png" | "image/webp"
+  ) => {
+    const img = new Image();
+    img.src = item.previewUrl;
+    await new Promise<void>((resolve, reject) => {
+      if (img.complete && img.naturalWidth > 0) {
+        resolve();
+        return;
+      }
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error(`Failed to load ${item.file.name}`));
+    });
+
+    let w = targetWidth;
+    let h = targetHeight;
+    if (mode === "percent") {
+      w = Math.round((item.originalWidth * percentScale) / 100);
+      h = Math.round((item.originalHeight * percentScale) / 100);
+    }
+
+    const blob = await resizeImage(img, {
+      width: w,
+      height: h,
+      format: outputFormat,
+      quality: quality / 100,
+      fitMode: "cover",
+    });
+
+    const ext =
+      outputFormat === "image/png" ? "png" : outputFormat === "image/webp" ? "webp" : "jpg";
+    const nameWithoutExt = item.file.name.replace(/\.[^/.]+$/, "");
+    const fileName = `${nameWithoutExt}_resized_${w}x${h}.${ext}`;
+
+    return { blob, fileName };
+  };
+
   const handleProcessAndDownloadZip = async () => {
     if (items.length === 0) return;
     setIsProcessing(true);
@@ -75,44 +124,45 @@ export default function ResizeImagePage() {
       const zipData: Record<string, Uint8Array> = {};
 
       for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const img = new Image();
-        img.src = item.previewUrl;
-        await new Promise((r) => {
-          img.onload = r;
-        });
-
-        let w = targetWidth;
-        let h = targetHeight;
-        if (mode === "percent") {
-          w = Math.round((item.originalWidth * percentScale) / 100);
-          h = Math.round((item.originalHeight * percentScale) / 100);
-        }
-
-        const blob = await resizeImage(img, {
-          width: w,
-          height: h,
-          format,
-          quality: quality / 100,
-          fitMode: "cover",
-        });
-
-        const ext = format === "image/png" ? "png" : format === "image/webp" ? "webp" : "jpg";
-        const nameWithoutExt = item.file.name.replace(/\.[^/.]+$/, "");
-        const fileName = `${nameWithoutExt}_resized_${w}x${h}.${ext}`;
-
+        const { blob, fileName } = await renderResizedItem(items[i], format);
         const buffer = await blob.arrayBuffer();
         zipData[fileName] = new Uint8Array(buffer);
       }
 
       const zipped = zipSync(zipData);
-      const zipBlob = new Blob([zipped as any], { type: "application/zip" });
-      const url = URL.createObjectURL(zipBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `edito_resized_batch_${Date.now()}.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const zipBlob = new Blob([zipped as unknown as BlobPart], { type: "application/zip" });
+      triggerBlobDownload(zipBlob, `edito_resized_batch_${Date.now()}.zip`);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDownloadAllPng = async () => {
+    if (items.length === 0) return;
+    setIsProcessing(true);
+
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const { blob, fileName } = await renderResizedItem(items[i], "image/png");
+        triggerBlobDownload(blob, fileName);
+        if (i < items.length - 1) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDownloadSinglePng = async (item: ImageFileItem) => {
+    setIsProcessing(true);
+    try {
+      const { blob, fileName } = await renderResizedItem(item, "image/png");
+      triggerBlobDownload(blob, fileName);
     } catch (e) {
       console.error(e);
     } finally {
@@ -136,14 +186,29 @@ export default function ResizeImagePage() {
         </div>
 
         {items.length > 0 && (
-          <Button
-            onClick={handleProcessAndDownloadZip}
-            disabled={isProcessing}
-            className="h-8 text-xs px-3"
-          >
-            <FolderArchive className="h-3 w-3 mr-1" />
-            {isProcessing ? "Processing..." : `Export ${items.length} Images (ZIP)`}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleDownloadAllPng}
+              disabled={isProcessing}
+              className="h-8 text-xs px-3"
+            >
+              <Download className="h-3 w-3 mr-1" />
+              {isProcessing
+                ? "Processing..."
+                : items.length === 1
+                ? "Download PNG"
+                : `Download PNG (${items.length})`}
+            </Button>
+            <Button
+              onClick={handleProcessAndDownloadZip}
+              disabled={isProcessing}
+              className="h-8 text-xs px-3"
+            >
+              <FolderArchive className="h-3 w-3 mr-1" />
+              {isProcessing ? "Processing..." : `Export ${items.length} Images (ZIP)`}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -201,8 +266,20 @@ export default function ResizeImagePage() {
                     <div className="text-[11px] truncate text-[#111827] dark:text-[#f4f4f5] font-medium">
                       {item.file.name}
                     </div>
-                    <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] font-mono">
-                      {item.originalWidth}x{item.originalHeight} • {formatBytes(item.file.size)}
+                    <div className="flex items-center justify-between gap-1 mt-0.5">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] font-mono truncate">
+                        {item.originalWidth}x{item.originalHeight} • {formatBytes(item.file.size)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSinglePng(item)}
+                        disabled={isProcessing}
+                        title="Download this resized image as PNG"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[#f4f4f5] shrink-0 transition-colors"
+                      >
+                        <Download className="h-2.5 w-2.5" />
+                        PNG
+                      </button>
                     </div>
                   </div>
                 ))}
