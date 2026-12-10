@@ -128,7 +128,7 @@ export default function StudioPage() {
             No active project in this session
           </h3>
           <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] max-w-sm mx-auto mt-1 mb-4">
-            Upload an audio track in AI Stem Separator or Audio Tools. Your work is preserved during page refreshes, and completely erased when you close the web app.
+            Upload an audio track in Stem Separator or Audio Tools. Your work is preserved during page refreshes, and completely erased when you close the web app.
           </p>
           <div className="flex justify-center gap-2">
             <Button asChild size="sm">
@@ -148,7 +148,7 @@ export default function StudioPage() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <Badge variant="secondary" className="capitalize text-[10px]">
-                  {currentProject.type === "stems" ? "AI Stem Separator" : "Audio Tool"}
+                  {currentProject.type === "stems" ? "Stem Separator" : "Audio Tool"}
                 </Badge>
                 <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] font-mono flex items-center gap-1">
                   <Clock className="h-3 w-3" />

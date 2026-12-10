@@ -420,7 +420,7 @@ export default function RemoveWatermarkPage() {
           <div className="flex items-center gap-2">
             <Eraser className="h-5 w-5 text-[#fb6b6a]" />
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-              AI Watermark & Object Remover
+              Watermark & Object Remover
             </h1>
           </div>
           <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
@@ -592,7 +592,7 @@ export default function RemoveWatermarkPage() {
                     className={`h-8 text-xs ${toolMode === "brush" ? "bg-[#fb6b6a] hover:bg-[#e05655] text-white" : ""}`}
                   >
                     <Paintbrush className="h-3 w-3 mr-1" />
-                    AI Erase Brush
+                    Erase Brush
                   </Button>
                   <Button
                     size="sm"

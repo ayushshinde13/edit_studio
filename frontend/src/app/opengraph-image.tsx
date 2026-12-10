@@ -68,7 +68,7 @@ export default async function Image() {
             marginBottom: 40,
           }}
         >
-          AI Stem Separator • Waveform Audio Cutter • Watermark Inpainting • Photo Canvas • Video Tools
+          Stem Separator • Waveform Audio Cutter • Watermark Inpainting • Photo Canvas • Video Tools
         </p>
 
         <div

@@ -47,7 +47,7 @@ export default async function Image() {
             marginBottom: 20,
           }}
         >
-          Private In-Browser AI Media Suite
+          Private In-Browser Media Suite
         </h1>
 
         <p

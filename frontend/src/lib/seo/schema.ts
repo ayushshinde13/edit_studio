@@ -11,7 +11,7 @@ export function generateOrganizationSchema() {
     url: SITE_URL,
     logo: `${SITE_URL}/icon.png`,
     description:
-      "Free client-side music & visual creative studio. Private AI stem separation, audio toolbox, and photo canvas powered by WebAssembly and WebGPU.",
+      "Free client-side music & visual creative studio. Private stem separation, audio toolbox, and photo canvas powered by WebAssembly and WebGPU.",
     sameAs: [
       "https://github.com/ayushshinde13/edit_studio",
       "https://twitter.com/editostudio",

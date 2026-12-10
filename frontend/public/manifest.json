@@ -1,7 +1,7 @@
 {
   "name": "Edito - Free Browser Music & Creative Studio",
   "short_name": "Edito",
-  "description": "100% private in-browser AI stem separator, audio editor toolbox, photo & video creative studio.",
+  "description": "100% private in-browser stem separator, audio editor toolbox, photo & video creative studio.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",

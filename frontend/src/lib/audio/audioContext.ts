@@ -132,6 +132,89 @@ export function sliceAudioBuffer(
 }
 
 /**
+ * Removes [startSeconds .. endSeconds] from an AudioBuffer and joins the remaining ends
+ */
+export function removeAudioSegment(
+  buffer: AudioBuffer,
+  startSeconds: number,
+  endSeconds: number
+): AudioBuffer {
+  const ctx = getAudioContext();
+  const sampleRate = buffer.sampleRate;
+  const numChannels = buffer.numberOfChannels;
+
+  const cutStart = Math.max(0, Math.floor(startSeconds * sampleRate));
+  const cutEnd = Math.min(buffer.length, Math.floor(endSeconds * sampleRate));
+  const headLen = cutStart;
+  const tailLen = Math.max(0, buffer.length - cutEnd);
+  const totalLen = Math.max(1, headLen + tailLen);
+
+  const output = ctx.createBuffer(numChannels, totalLen, sampleRate);
+  const fadeSamples = Math.min(Math.floor(sampleRate * 0.01), headLen, tailLen);
+
+  for (let c = 0; c < numChannels; c++) {
+    const src = buffer.getChannelData(c);
+    const dest = output.getChannelData(c);
+
+    if (headLen > 0) {
+      dest.set(src.subarray(0, headLen), 0);
+      for (let i = 0; i < fadeSamples; i++) {
+        const idx = headLen - fadeSamples + i;
+        dest[idx] *= 1 - i / Math.max(1, fadeSamples);
+      }
+    }
+    if (tailLen > 0) {
+      dest.set(src.subarray(cutEnd), headLen);
+      for (let i = 0; i < fadeSamples; i++) {
+        dest[headLen + i] *= i / Math.max(1, fadeSamples);
+      }
+    }
+  }
+
+  return output;
+}
+
+/**
+ * Applies smooth linear fade-in and fade-out envelopes to an AudioBuffer
+ */
+export function applyAudioFades(
+  buffer: AudioBuffer,
+  fadeInSeconds: number,
+  fadeOutSeconds: number
+): AudioBuffer {
+  if (fadeInSeconds <= 0 && fadeOutSeconds <= 0) return buffer;
+
+  const ctx = getAudioContext();
+  const sampleRate = buffer.sampleRate;
+  const numChannels = buffer.numberOfChannels;
+  const len = buffer.length;
+
+  const result = ctx.createBuffer(numChannels, len, sampleRate);
+  const fadeInSamples = Math.min(Math.floor(len / 2), Math.max(0, Math.floor(fadeInSeconds * sampleRate)));
+  const fadeOutSamples = Math.min(Math.floor(len / 2), Math.max(0, Math.floor(fadeOutSeconds * sampleRate)));
+
+  for (let c = 0; c < numChannels; c++) {
+    const src = buffer.getChannelData(c);
+    const dest = result.getChannelData(c);
+    dest.set(src);
+
+    if (fadeInSamples > 0) {
+      for (let i = 0; i < fadeInSamples; i++) {
+        dest[i] *= i / fadeInSamples;
+      }
+    }
+    if (fadeOutSamples > 0) {
+      const startOut = len - fadeOutSamples;
+      for (let i = 0; i < fadeOutSamples; i++) {
+        dest[startOut + i] *= 1 - i / fadeOutSamples;
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
  * Adjusts volume of an AudioBuffer by gain (e.g., 1.0 = 100%, 1.5 = 150%)
  */
 export function adjustBufferVolume(buffer: AudioBuffer, gain: number): AudioBuffer {

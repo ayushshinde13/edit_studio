@@ -30,8 +30,8 @@ interface FooterProps {
 
 export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
   const audioTools = [
-    { label: "AI Stem Separator (2 & 4 Stems)", href: "/stems", badge: "AI" },
-    { label: "AI Vocal Remover & Karaoke", href: "/audio/vocal-remover", badge: "Popular" },
+    { label: "Stem Separator (2 & 4 Stems)", href: "/stems" },
+    { label: "Vocal Remover & Karaoke", href: "/audio/vocal-remover" },
     { label: "Audio Waveform Cutter", href: "/audio/cutter" },
     { label: "Video to Audio Extractor", href: "/audio/video-to-audio" },
     { label: "Audio Format Converter", href: "/audio/converter" },
@@ -45,9 +45,9 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
   const creativeTools = [
     { label: "Full Photo Editor Canvas", href: "/creative/photo-editor" },
-    { label: "Remove Watermark (Inpainting)", href: "/creative/remove-watermark", badge: "AI" },
-    { label: "Remove Video Watermark", href: "/creative/remove-video-watermark", badge: "AI" },
-    { label: "Background Cutout (U2-Net)", href: "/creative/remove-background", badge: "AI" },
+    { label: "Remove Watermark (Inpainting)", href: "/creative/remove-watermark" },
+    { label: "Remove Video Watermark", href: "/creative/remove-video-watermark" },
+    { label: "Background Cutout (U2-Net)", href: "/creative/remove-background" },
     { label: "Bulk Image Resizer", href: "/creative/resize-image" },
     { label: "Video Resizer & Ratio", href: "/creative/resize-video" },
     { label: "Creative Collage Maker", href: "/creative/make-collage" },
@@ -95,7 +95,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
             </Link>
 
             <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
-              The free, browser-based creative suite for musicians, producers, podcasters, and content creators. Powered by client-side AI, WebAudio, and WebAssembly.
+              The free, browser-based creative suite for musicians, producers, podcasters, and content creators. Powered by client-side neural engines, WebAudio, and WebAssembly.
             </p>
 
             <div className="pt-1 flex flex-col gap-2">
@@ -133,11 +133,6 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                     className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] dark:hover:text-[#fb6b6a] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
-                    {t.badge && (
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-[3px] bg-[#fb6b6a]/10 text-[#fb6b6a] border border-[#fb6b6a]/30 font-medium">
-                        {t.badge}
-                      </span>
-                    )}
                   </Link>
                 </li>
               ))}
@@ -158,11 +153,6 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                     className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#38bdf8] dark:hover:text-[#38bdf8] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
-                    {t.badge && (
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-[3px] bg-[#38bdf8]/10 text-[#38bdf8] border border-[#38bdf8]/30 font-medium">
-                        {t.badge}
-                      </span>
-                    )}
                   </Link>
                 </li>
               ))}

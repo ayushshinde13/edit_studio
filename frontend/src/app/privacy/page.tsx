@@ -127,7 +127,7 @@ export default function PrivacyPolicyPage() {
             1. How Media Processing Works (Client-Side DSP & WebGPU)
           </h3>
           <p>
-            Unlike traditional cloud SaaS tools that force you to upload gigabytes of audio and video to remote data centers, Edito utilizes the modern WebAssembly (WASM), WebGPU, and Web Audio APIs. AI models (Demucs v4, Spleeter, LaMa, and U2-Net) run as local neural weights directly within your browser’s execution sandbox.
+            Unlike traditional cloud SaaS tools that force you to upload gigabytes of audio and video to remote data centers, Edito utilizes the modern WebAssembly (WASM), WebGPU, and Web Audio APIs. Neural models (Demucs v4, Spleeter, LaMa, and U2-Net) run as local weights directly within your browser’s execution sandbox.
           </p>
         </section>
 

@@ -29,15 +29,15 @@ export const metadata: Metadata = constructMetadata({
 export default function HomePage() {
   const cards = [
     {
-      title: "AI Stem Separator",
+      title: "Stem Separator",
       subtitle: "Isolate vocals, drums, bass, and accompaniment with local ONNX models.",
-      badge: "AI Core",
+      badge: "Audio Core",
       href: "/stems",
       icon: AudioLines,
       stats: "2 & 4 Stems • Real-Time Transpose",
     },
     {
-      title: "AI Vocal Remover & Karaoke",
+      title: "Vocal Remover & Karaoke",
       subtitle: "Extract acapellas or remove vocals to create clean karaoke instrumental tracks.",
       badge: "Karaoke",
       href: "/audio/vocal-remover",
@@ -69,17 +69,17 @@ export default function HomePage() {
       stats: "Drawing • Color Levels • Export",
     },
     {
-      title: "AI Watermark & Object Remover",
+      title: "Watermark & Object Remover",
       subtitle: "Brush over unwanted text or watermarks; local inpainting erases them seamlessly.",
-      badge: "AI Inpaint",
+      badge: "Smart Inpaint",
       href: "/creative/remove-watermark",
       icon: Eraser,
       stats: "Neural Inpaint • Before/After Slider",
     },
     {
-      title: "AI Background Remover & Replacer",
+      title: "Background Remover & Replacer",
       subtitle: "Automatic subject extraction, transparent cutout, and studio color replacement.",
-      badge: "AI Cutout",
+      badge: "Smart Cutout",
       href: "/creative/remove-background",
       icon: Sparkles,
       stats: "Transparent PNG • Custom Backdrop",
@@ -87,7 +87,7 @@ export default function HomePage() {
     {
       title: "Video Watermark & Logo Remover",
       subtitle: "Erase TikTok, Reels, CapCut, timestamps, and TV stamps seamlessly in-browser.",
-      badge: "Video AI",
+      badge: "Video Studio",
       href: "/creative/remove-video-watermark",
       icon: Video,
       stats: "Real-Time Delogo • 100% Client-Side",

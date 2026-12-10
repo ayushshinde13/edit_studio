@@ -8,20 +8,29 @@ import {
   X,
   Images,
   CheckCircle2,
-  RotateCcw,
   Eye,
+  ScanLine,
+  Paintbrush,
+  Eraser,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Label } from "@/components/ui/label";
 import { removeBackgroundCanvas } from "@/lib/image/imageProcessing";
+import {
+  removeBackgroundWithAi,
+  refineNeuralCutoutTolerance,
+} from "@/lib/image/aiBackgroundRemover";
 
 interface ImageItem {
   id: string;
   src: string;
   name: string;
+  originalCanvas?: HTMLCanvasElement | null;
   processedCanvas: HTMLCanvasElement | null;
+  rawNeuralCanvas?: HTMLCanvasElement | null;
+  engineUsed?: "ai-isnet" | "ai-rmbg" | "local";
 }
 
 export default function BackgroundRemoverPage() {
@@ -30,7 +39,12 @@ export default function BackgroundRemoverPage() {
   const [tolerance, setTolerance] = React.useState(35);
   const [bgColor, setBgColor] = React.useState<string>("transparent");
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [scanStatus, setScanStatus] = React.useState("Scanning image...");
+  const [scanPercent, setScanPercent] = React.useState(0);
   const [showOriginal, setShowOriginal] = React.useState(false);
+  const [brushMode, setBrushMode] = React.useState<"none" | "restore" | "erase">("none");
+  const [brushSize, setBrushSize] = React.useState(26);
+  const isPaintingRef = React.useRef(false);
 
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const addInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -124,13 +138,23 @@ export default function BackgroundRemoverPage() {
     });
   };
 
-  // ── Run Background Removal ──────────────────────────────────────────────
+  // ── Run AI Object Detection & Background Removal ─────────────────────────
   const handleRemoveBg = React.useCallback(async () => {
     if (!activeImage) return;
     setIsProcessing(true);
+    setScanStatus("Initializing scanner...");
+    setScanPercent(8);
 
-    // Short yield so UI reflects processing state
-    await new Promise((r) => setTimeout(r, 30));
+    // Show the original photo under the scanner while re-scanning
+    drawToCanvas(activeImage.src, null, bgColor, true);
+
+    // Smooth monotonic progress ticker during heavy inference phases
+    const progressTimer = setInterval(() => {
+      setScanPercent((prev) => (prev < 88 ? prev + 2 : prev));
+    }, 350);
+
+    // Yield briefly so the scanner UI renders before inference begins
+    await new Promise((r) => setTimeout(r, 40));
 
     try {
       const img = new Image();
@@ -150,33 +174,88 @@ export default function BackgroundRemoverPage() {
       const ctx = tempCanvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0);
 
-      // Execute edge-bounded flood fill cutout
-      const cutout = removeBackgroundCanvas(tempCanvas, tolerance);
+      const { cutoutCanvas, engine } = await removeBackgroundWithAi(
+        tempCanvas,
+        tolerance,
+        (stage, pct) => {
+          setScanStatus(stage);
+          setScanPercent((prev) => Math.max(prev, pct));
+        }
+      );
+
+      const refined =
+        engine === "local"
+          ? cutoutCanvas
+          : refineNeuralCutoutTolerance(cutoutCanvas, tolerance);
 
       setImages((prev) =>
         prev.map((item) =>
-          item.id === activeImage.id ? { ...item, processedCanvas: cutout } : item
+          item.id === activeImage.id
+            ? {
+                ...item,
+                originalCanvas: tempCanvas,
+                processedCanvas: refined,
+                rawNeuralCanvas: engine === "local" ? null : cutoutCanvas,
+                engineUsed: engine,
+              }
+            : item
         )
       );
 
-      drawToCanvas(activeImage.src, cutout, bgColor, false);
+      setBrushMode("none");
+      drawToCanvas(activeImage.src, refined, bgColor, false);
     } catch (err) {
       console.error("Background removal error:", err);
     } finally {
+      clearInterval(progressTimer);
       setIsProcessing(false);
+      setScanPercent(0);
     }
   }, [activeImage, tolerance, bgColor, drawToCanvas]);
 
-  // ── Auto update when tolerance slider changes if already processed ───────
-  const hasProcessed = !!activeImage?.processedCanvas;
+  // ── Refine tolerance cleanly without re-running full AI inference ───────
+  const prevToleranceRef = React.useRef(tolerance);
   React.useEffect(() => {
-    if (hasProcessed && activeImage) {
-      const timer = setTimeout(() => {
-        handleRemoveBg();
-      }, 120);
-      return () => clearTimeout(timer);
-    }
-  }, [tolerance, hasProcessed]);
+    if (prevToleranceRef.current === tolerance) return;
+    prevToleranceRef.current = tolerance;
+
+    if (!activeImage || !activeImage.processedCanvas) return;
+
+    const timer = setTimeout(async () => {
+      if (activeImage.rawNeuralCanvas) {
+        const refined = refineNeuralCutoutTolerance(activeImage.rawNeuralCanvas, tolerance);
+        setImages((prev) =>
+          prev.map((item) =>
+            item.id === activeImage.id ? { ...item, processedCanvas: refined } : item
+          )
+        );
+        drawToCanvas(activeImage.src, refined, bgColor, showOriginal);
+      } else {
+        const img = new Image();
+        img.src = activeImage.src;
+        await new Promise<void>((res) => {
+          if (img.complete && img.naturalWidth > 0) {
+            res();
+            return;
+          }
+          img.onload = () => res();
+        });
+        const tempCanvas = document.createElement("canvas");
+        tempCanvas.width = img.naturalWidth || img.width;
+        tempCanvas.height = img.naturalHeight || img.height;
+        tempCanvas.getContext("2d")!.drawImage(img, 0, 0);
+        const cutout = removeBackgroundCanvas(tempCanvas, tolerance);
+        setImages((prev) =>
+          prev.map((item) =>
+            item.id === activeImage.id ? { ...item, processedCanvas: cutout } : item
+          )
+        );
+        drawToCanvas(activeImage.src, cutout, bgColor, showOriginal);
+      }
+    }, 90);
+
+    return () => clearTimeout(timer);
+  }, [tolerance, activeImage, bgColor, showOriginal, drawToCanvas]);
 
   // ── Re-render on backdrop or original view toggle ───────────────────────
   React.useEffect(() => {
@@ -184,6 +263,41 @@ export default function BackgroundRemoverPage() {
       drawToCanvas(activeImage.src, activeImage.processedCanvas, bgColor, showOriginal);
     }
   }, [bgColor, showOriginal, drawToCanvas, activeImage]);
+
+  // ── Touch-Up Restore / Erase Brush ──────────────────────────────────────
+  const paintBrushAt = React.useCallback(
+    (clientX: number, clientY: number) => {
+      if (brushMode === "none" || !activeImage?.processedCanvas || !activeImage?.originalCanvas) {
+        return;
+      }
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const cx = (clientX - rect.left) * scaleX;
+      const cy = (clientY - rect.top) * scaleY;
+      const radius = brushSize * Math.max(scaleX, scaleY);
+
+      const target = activeImage.processedCanvas;
+      const ctx = target.getContext("2d")!;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.clip();
+
+      if (brushMode === "restore") {
+        ctx.drawImage(activeImage.originalCanvas, 0, 0);
+      } else {
+        ctx.clearRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
+      }
+      ctx.restore();
+
+      drawToCanvas(activeImage.src, target, bgColor, false);
+    },
+    [brushMode, activeImage, brushSize, bgColor, drawToCanvas]
+  );
 
   // ── Export Cutout ───────────────────────────────────────────────────────
   const handleExport = () => {
@@ -205,7 +319,7 @@ export default function BackgroundRemoverPage() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#fb6b6a]" />
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-              AI Background Remover & Transparent PNG
+              Background Remover & Transparent PNG
             </h1>
           </div>
           <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
@@ -262,7 +376,78 @@ export default function BackgroundRemoverPage() {
           <div className="lg:col-span-8 space-y-3">
             <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[460px] overflow-hidden relative">
               <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] max-h-[70vh] overflow-auto">
-                <canvas ref={canvasRef} className="max-w-full rounded-[4px]" />
+                <div className="relative inline-block overflow-hidden rounded-[4px]">
+                  <canvas
+                    ref={canvasRef}
+                    onPointerDown={(e) => {
+                      if (brushMode === "none" || isProcessing) return;
+                      isPaintingRef.current = true;
+                      paintBrushAt(e.clientX, e.clientY);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!isPaintingRef.current || brushMode === "none") return;
+                      paintBrushAt(e.clientX, e.clientY);
+                    }}
+                    onPointerUp={() => {
+                      isPaintingRef.current = false;
+                    }}
+                    onPointerLeave={() => {
+                      isPaintingRef.current = false;
+                    }}
+                    className={`max-w-full rounded-[4px] block touch-none ${
+                      brushMode !== "none" ? "cursor-crosshair" : "cursor-default"
+                    }`}
+                  />
+
+                  {/* AI Scanner Overlay during background detection */}
+                  {isProcessing && (
+                    <div className="absolute inset-0 z-20 bg-[#09090b]/45 backdrop-blur-[1px] pointer-events-none">
+                      {/* Subtle scanner grid */}
+                      <div
+                        className="absolute inset-0 opacity-20"
+                        style={{
+                          backgroundImage:
+                            "linear-gradient(to right, rgba(251,107,106,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(251,107,106,0.28) 1px, transparent 1px)",
+                          backgroundSize: "24px 24px",
+                        }}
+                      />
+
+                      {/* 4 Corner Targeting Brackets */}
+                      <div className="absolute top-3 left-3 w-6 h-6 border-t-2 border-l-2 border-[#fb6b6a] rounded-tl-[3px]" />
+                      <div className="absolute top-3 right-3 w-6 h-6 border-t-2 border-r-2 border-[#fb6b6a] rounded-tr-[3px]" />
+                      <div className="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2 border-[#fb6b6a] rounded-bl-[3px]" />
+                      <div className="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2 border-[#fb6b6a] rounded-br-[3px]" />
+
+                      {/* Sweeping GPU-Composited Laser Scan Line + Symmetrical Glow */}
+                      <div className="absolute inset-0 pointer-events-none animate-scan-sweep">
+                        <div className="relative -translate-y-1/2">
+                          <div className="h-8 w-full bg-gradient-to-b from-transparent to-[#fb6b6a]/25" />
+                          <div className="h-[2px] w-full bg-[#fb6b6a] shadow-[0_0_16px_4px_rgba(251,107,106,0.85)]" />
+                          <div className="h-8 w-full bg-gradient-to-t from-transparent to-[#fb6b6a]/25" />
+                        </div>
+                      </div>
+
+                      {/* Scanner HUD Status Pill */}
+                      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(280px,90%)] rounded-[6px] bg-[#09090b]/90 border border-[#fb6b6a]/50 px-3 py-2 shadow-lg">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#f4f4f5]">
+                          <span className="flex items-center gap-1.5 truncate">
+                            <ScanLine className="h-3.5 w-3.5 text-[#fb6b6a] animate-pulse shrink-0" />
+                            <span className="truncate">{scanStatus}</span>
+                          </span>
+                          <span className="text-[#fb6b6a] font-semibold shrink-0">
+                            {scanPercent}%
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#27272a] overflow-hidden">
+                          <div
+                            className="h-full bg-[#fb6b6a] transition-all duration-200"
+                            style={{ width: `${Math.max(8, scanPercent)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </Card>
 
@@ -363,8 +548,63 @@ export default function BackgroundRemoverPage() {
                 className="w-full h-9 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e05655] text-white shadow-sm"
               >
                 <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                {isProcessing ? "Removing Background..." : "Remove Background"}
+                {isProcessing ? "Scanning & Removing..." : "Remove Background"}
               </Button>
+
+              {/* Simple Touch-Up Brush (only shown once cutout exists) */}
+              {activeImage?.processedCanvas && (
+                <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
+                  <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                    Touch-Up Brush (Restore / Erase)
+                  </Label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={brushMode === "none" ? "default" : "outline"}
+                      onClick={() => setBrushMode("none")}
+                      className="h-7 text-[11px] px-2"
+                    >
+                      View
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={brushMode === "restore" ? "default" : "outline"}
+                      onClick={() => setBrushMode("restore")}
+                      className="h-7 text-[11px] px-2"
+                    >
+                      <Paintbrush className="h-3 w-3 mr-1" />
+                      Restore
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={brushMode === "erase" ? "default" : "outline"}
+                      onClick={() => setBrushMode("erase")}
+                      className="h-7 text-[11px] px-2"
+                    >
+                      <Eraser className="h-3 w-3 mr-1" />
+                      Erase
+                    </Button>
+                  </div>
+                  {brushMode !== "none" && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                        <span>Brush Size</span>
+                        <span className="font-mono text-[#fb6b6a]">{brushSize}px</span>
+                      </div>
+                      <Slider
+                        value={[brushSize]}
+                        min={6}
+                        max={60}
+                        step={2}
+                        onValueChange={(v) => setBrushSize(v[0])}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* ── Replace Canvas Backdrop ── */}
               <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
@@ -416,6 +656,18 @@ export default function BackgroundRemoverPage() {
                       {images.filter((i) => i.processedCanvas).length} / {images.length}
                     </span>
                   </div>
+                  {activeImage?.engineUsed && (
+                    <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+                      <span>Detection Engine</span>
+                      <span className="text-[#fb6b6a] font-semibold">
+                        {activeImage.engineUsed === "ai-isnet"
+                          ? "HD Neural (IS-Net)"
+                          : activeImage.engineUsed === "ai-rmbg"
+                          ? "Smart Cutout (ORMBG)"
+                          : "Local Contour"}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </Card>

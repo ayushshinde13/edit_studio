@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "Edito | %s",
   },
   description:
-    "100% client-side, zero-upload media suite. AI stem separator, precision waveform cutter, watermark inpainting, photo canvas, and bulk image resizer.",
+    "100% client-side, zero-upload media suite. Stem separator, precision waveform cutter, watermark inpainting, photo canvas, and bulk image resizer.",
   keywords: [
     "browser media editor",
     "stem separator free",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Edito - Browser-Based Audio, Image & Video Studio",
-    description: "100% private in-browser AI stem separation, audio toolbox, and photo editor. Zero server uploads.",
+    description: "100% private in-browser stem separation, audio toolbox, and photo editor. Zero server uploads.",
     url: SITE_URL,
     siteName: "Edito",
     locale: "en_US",

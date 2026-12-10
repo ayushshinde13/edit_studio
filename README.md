@@ -16,15 +16,15 @@
 
 **Edito** is an all-in-one web creative suite built for speed, simplicity, and uncompromising privacy. Traditional web media tools force users to upload gigabytes of personal video, audio, and photos to remote cloud servers, incurring privacy risks, bandwidth costs, and queue delays. 
 
-Edito handles audio processing, neural AI separation, canvas manipulation, and video inpainting **100% locally** using cutting-edge Web APIs (**Web Audio API**, **WebAssembly**, **WebGPU**, **Canvas 2D**, and **MediaStream/WebCodecs**).
+Edito handles audio processing, neural stem separation, canvas manipulation, and video inpainting **100% locally** using cutting-edge Web APIs (**Web Audio API**, **WebAssembly**, **WebGPU**, **Canvas 2D**, and **MediaStream/WebCodecs**).
 
 ---
 
 ## ⚡ Core Features & Tools
 
-### 🎵 1. Audio Hub & AI Stem Separation
-- **AI Stem Separator (`/stems`):** Isolate vocals, accompaniment, drums, and bass with interactive multi-track playback, pitch & tempo control, and individual stem exports.
-- **AI Vocal Remover (`/audio/vocal-remover`):** One-click extraction of clean acapellas or karaoke instrumental tracks with local neural processing.
+### 🎵 1. Audio Hub & Stem Separation
+- **Stem Separator (`/stems`):** Isolate vocals, accompaniment, drums, and bass with interactive multi-track playback, pitch & tempo control, and individual stem exports.
+- **Vocal Remover (`/audio/vocal-remover`):** One-click extraction of clean acapellas or karaoke instrumental tracks with local neural processing.
 - **Audio Cutter & Trimmer (`/audio/cutter`):** Interactive waveform scrubbing, millisecond-accurate start/end trimming, and customizable fade-in/fade-out curves.
 - **Audio Converter (`/audio/converter`):** Transcode between MP3, WAV, AAC, M4A, FLAC, and OGG with custom bitrates and sample rates.
 - **Video to Audio (`/audio/video-to-audio`):** Extract crystal-clear audio from MP4, WebM, MOV, and MKV video files.
@@ -38,7 +38,7 @@ Edito handles audio processing, neural AI separation, canvas manipulation, and v
 ---
 
 ### 🎬 2. Video Studio
-- **AI Video Watermark Remover (`/creative/remove-video-watermark`):**
+- **Video Watermark Remover (`/creative/remove-video-watermark`):**
   - **Direct Cursor Interaction:** Click & drag anywhere on video frames to draw, move, and corner-resize watermark boxes.
   - **Photoshop-Grade Clean Background (0% Blur):** Smart auto-direction texture cloning that heals background color and lighting without blurry smudges.
   - **Quick Corner Snaps:** 1-click presets for TikTok, Reels, CapCut, timestamps, and logos.
@@ -55,8 +55,8 @@ Edito handles audio processing, neural AI separation, canvas manipulation, and v
 ---
 
 ### 🎨 3. Creative Image Suite
-- **AI Photo Watermark Remover (`/creative/remove-watermark`):** Delogo inpainting with interactive brush controls and before/after slider comparison.
-- **AI Background Remover (`/creative/remove-background`):** Single-click subject cutout, transparent PNG exports, and solid studio color backdrops.
+- **Photo Watermark Remover (`/creative/remove-watermark`):** Delogo inpainting with interactive brush controls and before/after slider comparison.
+- **Background Remover (`/creative/remove-background`):** Single-click subject cutout, transparent PNG exports, and solid studio color backdrops.
 - **Canvas Photo Editor (`/creative/photo-editor`):** Crop, rotate, adjust brightness/contrast/saturation, add text overlays, and draw freehand.
 - **Bulk Image Resizer (`/creative/resize-image`):** Lanczos high-quality downscaling, target file weight limits (e.g. 50 KB), social media aspect ratios, and batch ZIP export.
 - **Photo Collage Maker (`/creative/make-collage`):** Flexible grid arrangements with border radius and custom spacing.

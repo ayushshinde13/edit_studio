@@ -30,12 +30,12 @@ export const metadata: Metadata = constructMetadata({
 export default function AudioHubPage() {
   const tools = [
     {
-      title: "AI Vocal Remover",
+      title: "Vocal Remover",
       slug: "vocal-remover",
       href: "/audio/vocal-remover",
-      desc: "Isolate vocals, create karaoke tracks, and extract acapella with local AI.",
+      desc: "Isolate vocals, create karaoke tracks, and extract acapella with local neural processing.",
       icon: Mic2,
-      badge: "AI Powered",
+      badge: "Client-Side",
     },
     {
       title: "Video to Audio Converter",

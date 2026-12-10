@@ -50,10 +50,10 @@ export default function StemSeparatorPage() {
           <span>ONNX NEURAL INFERENCE • WEBGPU ACCELERATED</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-          AI Stem Separator Online Free
+          Stem Separator Online Free
         </h1>
         <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
-          Isolate vocals, accompaniment, drums, and bass with in-browser AI. Pitch transpose, tempo control, and chroma chord detection without server uploads.
+          Isolate vocals, accompaniment, drums, and bass directly in your browser. Pitch transpose, tempo control, and chroma chord detection without server uploads.
         </p>
       </div>
 

@@ -7,7 +7,7 @@ export function proxy(request: NextRequest) {
 
   // Inject required Cross-Origin Isolation headers for WebAssembly / SharedArrayBuffer
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  response.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  response.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
 
   // Admin Route Protection per PRD 17.1
   if (pathname.startsWith("/admin") && pathname !== "/admin/login") {

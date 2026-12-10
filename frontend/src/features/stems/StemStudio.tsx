@@ -1599,7 +1599,7 @@ export default function StemStudio() {
                     : isDecoding
                     ? "Decoding audio track into Web Audio memory..."
                     : file
-                    ? `${formatBytes(file.size)} • ${decodedBuffer ? `${formatTime(duration)} • Ready to Play & Edit` : "Ready for AI separation"}`
+                    ? `${formatBytes(file.size)} • ${decodedBuffer ? `${formatTime(duration)} • Ready to Play & Edit` : "Ready for stem separation"}`
                     : "MP3, WAV, AAC, FLAC, M4A, MP4 • 100% Client-Side"}
                 </span>
               </div>
@@ -2037,7 +2037,7 @@ export default function StemStudio() {
             <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] mb-2">
               <span className="flex items-center gap-1.5">
                 <Music className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                Live AI Chord Detection
+                Live Chord Detection
               </span>
               <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
                 Auto-Synced

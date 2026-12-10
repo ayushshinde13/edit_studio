@@ -52,6 +52,8 @@ import {
   audioBufferToMp3,
   exportAudioBlob,
   sliceAudioBuffer,
+  removeAudioSegment,
+  applyAudioFades,
   adjustBufferVolume,
   generateSilenceBuffer,
   changeBufferSpeed,
@@ -379,14 +381,24 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const activeSourceRef = React.useRef<AudioBufferSourceNode | null>(null);
   const vocalGainRef = React.useRef<GainNode | null>(null);
   const musicGainRef = React.useRef<GainNode | null>(null);
+  const cutterGainRef = React.useRef<GainNode | null>(null);
+  const cutterWaveRef = React.useRef<HTMLDivElement | null>(null);
   const playbackStartTimeRef = React.useRef<number>(0);
   const playbackStartOffsetRef = React.useRef<number>(0);
 
   // 1. Cutter params
-  const [trimStart, setTrimStart] = React.useState(15);
+  const [trimStart, setTrimStart] = React.useState(0);
   const [trimEnd, setTrimEnd] = React.useState(90);
-  const [fadeIn, setFadeIn] = React.useState(true);
-  const [fadeOut, setFadeOut] = React.useState(true);
+  const [cutterMode, setCutterMode] = React.useState<"keep" | "remove">("keep");
+  const [fadeIn, setFadeIn] = React.useState(false);
+  const [fadeOut, setFadeOut] = React.useState(false);
+  const [fadeInDuration, setFadeInDuration] = React.useState(2);
+  const [fadeOutDuration, setFadeOutDuration] = React.useState(2);
+  const [cutterVolume, setCutterVolume] = React.useState(100);
+  const [cutterMuted, setCutterMuted] = React.useState(false);
+  const [cutterExportProgress, setCutterExportProgress] = React.useState(0);
+  const [cutterDragTarget, setCutterDragTarget] = React.useState<"start" | "end" | "playhead" | null>(null);
+  const [cutterActiveHandle, setCutterActiveHandle] = React.useState<"start" | "end">("start");
 
   // 2. Converter params
   const [format, setFormat] = React.useState("mp3");
@@ -646,6 +658,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         gainNode.gain.setValueAtTime(linearGain, ctx.currentTime);
         source.connect(gainNode);
         gainNode.connect(ctx.destination);
+      } else if (toolId === "cutter") {
+        const gainNode = ctx.createGain();
+        const vol = cutterMuted ? 0 : cutterVolume / 100;
+        gainNode.gain.setValueAtTime(vol, ctx.currentTime);
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        cutterGainRef.current = gainNode;
       } else {
         source.connect(ctx.destination);
       }
@@ -673,6 +692,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     pitchSemitones,
     speedVal,
     gainDb,
+    cutterMuted,
+    cutterVolume,
     stopAudio,
   ]);
 
@@ -680,10 +701,21 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     if (isPlaying) {
       stopAudio();
     } else {
-      const startAt = currentTime >= duration ? 0 : currentTime;
+      let startAt = currentTime >= duration ? 0 : currentTime;
+      if (toolId === "cutter" && cutterMode === "keep") {
+        if (startAt < trimStart || startAt >= trimEnd) {
+          startAt = trimStart;
+          setCurrentTime(trimStart);
+        }
+      } else if (toolId === "cutter" && cutterMode === "remove") {
+        if (startAt >= trimStart && startAt < trimEnd) {
+          startAt = trimEnd < duration ? trimEnd : 0;
+          setCurrentTime(startAt);
+        }
+      }
       playAudio(startAt);
     }
-  }, [isPlaying, currentTime, duration, playAudio, stopAudio]);
+  }, [isPlaying, currentTime, duration, toolId, cutterMode, trimStart, trimEnd, playAudio, stopAudio]);
 
   // Clean animation frame updates without stopping audio in cleanup
   React.useEffect(() => {
@@ -694,9 +726,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           const ctx = getAudioContext();
           const elapsed = ctx.currentTime - playbackStartTimeRef.current;
           const next = playbackStartOffsetRef.current + elapsed;
-          if (toolId === "cutter" && next >= trimEnd) {
+          if (toolId === "cutter" && cutterMode === "keep" && next >= trimEnd) {
             stopAudio();
             setCurrentTime(trimStart);
+            return;
+          } else if (toolId === "cutter" && cutterMode === "remove" && next >= trimStart && next < trimEnd) {
+            if (trimEnd < duration - 0.05) {
+              setCurrentTime(trimEnd);
+              playAudio(trimEnd);
+            } else {
+              stopAudio();
+              setCurrentTime(0);
+            }
             return;
           } else if (next >= duration) {
             stopAudio();
@@ -714,7 +755,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPlaying, duration, trimStart, trimEnd, toolId, decodedBuffer, stopAudio]);
+  }, [isPlaying, duration, trimStart, trimEnd, toolId, cutterMode, decodedBuffer, playAudio, stopAudio]);
 
   // Component unmount cleanup
   React.useEffect(() => {
@@ -768,6 +809,80 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } catch {}
     }
   }, [speedVal, toolId]);
+
+  // Live real-time volume update for Cutter preview
+  React.useEffect(() => {
+    if (toolId === "cutter" && cutterGainRef.current) {
+      try {
+        const ctx = getAudioContext();
+        const vol = cutterMuted ? 0 : cutterVolume / 100;
+        cutterGainRef.current.gain.setTargetAtTime(vol, ctx.currentTime, 0.015);
+      } catch {}
+    }
+  }, [cutterMuted, cutterVolume, toolId]);
+
+  // Compute mirrored waveform peaks from decoded audio buffer
+  const cutterWaveBars = React.useMemo(() => {
+    const barCount = 140;
+    if (!decodedBuffer) {
+      return Array.from({ length: barCount }, (_, idx) => {
+        const wave = Math.abs(Math.sin(idx * 0.27) * 0.55 + Math.cos(idx * 0.13) * 0.3);
+        return Math.max(12, Math.min(92, Math.round(wave * 85)));
+      });
+    }
+    const ch = decodedBuffer.getChannelData(0);
+    const step = Math.max(1, Math.floor(ch.length / barCount));
+    const bars: number[] = [];
+    let maxVal = 0.01;
+    for (let i = 0; i < barCount; i++) {
+      const start = i * step;
+      const end = Math.min(ch.length, start + step);
+      let peak = 0;
+      const stride = Math.max(1, Math.floor((end - start) / 24));
+      for (let s = start; s < end; s += stride) {
+        const v = Math.abs(ch[s]);
+        if (v > peak) peak = v;
+      }
+      if (peak > maxVal) maxVal = peak;
+      bars.push(peak);
+    }
+    return bars.map((p) => Math.max(8, Math.min(96, Math.round((p / maxVal) * 94))));
+  }, [decodedBuffer]);
+
+  // Pointer drag handling for Cutter waveform handles & scrub playhead
+  React.useEffect(() => {
+    if (!cutterDragTarget) return;
+
+    const updateFromClientX = (clientX: number) => {
+      const el = cutterWaveRef.current;
+      if (!el || duration <= 0) return;
+      const rect = el.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const sec = Math.round(ratio * duration * 100) / 100;
+      const minGap = Math.min(0.5, duration * 0.05);
+
+      if (cutterDragTarget === "start") {
+        const clamped = Math.max(0, Math.min(sec, trimEnd - minGap));
+        setTrimStart(clamped);
+        setCurrentTime(clamped);
+      } else if (cutterDragTarget === "end") {
+        const clamped = Math.min(duration, Math.max(sec, trimStart + minGap));
+        setTrimEnd(clamped);
+      } else {
+        setCurrentTime(sec);
+      }
+    };
+
+    const onMove = (e: PointerEvent) => updateFromClientX(e.clientX);
+    const onUp = () => setCutterDragTarget(null);
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [cutterDragTarget, duration, trimStart, trimEnd]);
 
   const processFile = async (f: File) => {
     setFile(f);
@@ -1071,7 +1186,19 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } else {
         // Real audio processing for all tools
         if (toolId === "cutter") {
-          exportBuf = sliceAudioBuffer(sourceBuf, trimStart, trimEnd);
+          setCutterExportProgress(35);
+          await new Promise((r) => setTimeout(r, 80));
+          const baseSlice =
+            cutterMode === "remove"
+              ? removeAudioSegment(sourceBuf, trimStart, trimEnd)
+              : sliceAudioBuffer(sourceBuf, trimStart, trimEnd);
+          setCutterExportProgress(70);
+          exportBuf = applyAudioFades(
+            baseSlice,
+            fadeIn ? fadeInDuration : 0,
+            fadeOut ? fadeOutDuration : 0
+          );
+          setCutterExportProgress(95);
         } else if (toolId === "volume") {
           const gain = Math.pow(10, gainDb / 20);
           exportBuf = adjustBufferVolume(sourceBuf, gain);
@@ -1147,6 +1274,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       alert("Error exporting audio file. Please try again.");
     } finally {
       setIsExporting(false);
+      setCutterExportProgress(0);
     }
   };
 
@@ -1822,88 +1950,448 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {/* ========================================================================= */}
         {/* 3. CUTTER TOOL */}
         {/* ========================================================================= */}
-        {toolId === "cutter" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa] font-mono">
-              <span>Start: <strong className="text-[#111827] dark:text-[#f4f4f5]">{formatTime(trimStart)}</strong></span>
-              <span>Scrub: <strong className="text-[#fb6b6a]">{formatTime(currentTime)}</strong></span>
-              <span>End: <strong className="text-[#111827] dark:text-[#f4f4f5]">{formatTime(trimEnd)}</strong></span>
-            </div>
+        {toolId === "cutter" && (() => {
+          const safeDur = Math.max(0.01, duration);
+          const startPct = Math.max(0, Math.min(100, (trimStart / safeDur) * 100));
+          const endPct = Math.max(startPct, Math.min(100, (trimEnd / safeDur) * 100));
+          const playheadPct = Math.max(0, Math.min(100, (currentTime / safeDur) * 100));
+          const minGap = Math.min(0.5, safeDur * 0.05);
 
+          const nudgeHandle = (which: "start" | "end", delta: number) => {
+            if (which === "start") {
+              const next = Math.max(0, Math.min(trimEnd - minGap, Math.round((trimStart + delta) * 100) / 100));
+              setTrimStart(next);
+              setCurrentTime(next);
+              setCutterActiveHandle("start");
+            } else {
+              const next = Math.min(safeDur, Math.max(trimStart + minGap, Math.round((trimEnd + delta) * 100) / 100));
+              setTrimEnd(next);
+              setCutterActiveHandle("end");
+            }
+          };
+
+          return (
             <div
-              className="relative h-20 bg-[#fbfbfb] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] p-1.5 flex items-end gap-0.5 cursor-pointer select-none"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setCurrentTime(((e.clientX - r.left) / r.width) * duration);
+              className="space-y-4 focus:outline-none"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  nudgeHandle(cutterActiveHandle, -0.5);
+                } else if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  nudgeHandle(cutterActiveHandle, 0.5);
+                }
               }}
             >
-              {Array.from({ length: 64 }).map((_, idx) => {
-                const barTime = (idx / 64) * duration;
-                const inTrim = barTime >= trimStart && barTime <= trimEnd;
-                const h = Math.sin(idx * 0.4) * 40 + 50;
-                return (
+              {/* Top Heading + Selection Bracket Label (matches reference UI #1) */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <Scissors className="h-4 w-4 text-[#fb6b6a]" />
+                  <span>Select the part to trim</span>
+                </div>
+
+                {/* Horizontal selection bracket spanning [trimStart .. trimEnd] */}
+                <div className="relative h-5 w-full select-none">
                   <div
-                    key={idx}
-                    className="flex-1 rounded-[1px] transition-colors"
-                    style={{
-                      height: `${h}%`,
-                      backgroundColor: inTrim ? "#fb6b6a" : "var(--border)",
-                    }}
+                    className="absolute top-0 bottom-0 flex items-center"
+                    style={{ left: `${startPct}%`, width: `${Math.max(4, endPct - startPct)}%` }}
+                  >
+                    <div className="h-px flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
+                    <span className="px-2 text-[11px] font-medium lowercase text-[#6b7280] dark:text-[#a1a1aa]">
+                      {cutterMode}
+                    </span>
+                    <div className="h-px flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Interactive Mirrored Waveform Stage with Top Handles & Time Badges */}
+              <div
+                ref={cutterWaveRef}
+                className="relative h-32 sm:h-36 bg-[#fbfbfb] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] overflow-visible select-none cursor-pointer"
+                onPointerDown={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const clickSec = Math.round(ratio * safeDur * 100) / 100;
+                  setCurrentTime(clickSec);
+                  setCutterDragTarget("playhead");
+                  if (isPlaying) playAudio(clickSec);
+                }}
+              >
+                {/* Selection Shaded Band */}
+                <div
+                  className="absolute top-0 bottom-0 pointer-events-none transition-[left,width] duration-75"
+                  style={{
+                    left: `${startPct}%`,
+                    width: `${Math.max(0.5, endPct - startPct)}%`,
+                    backgroundColor:
+                      cutterMode === "keep" ? "rgba(251, 107, 106, 0.16)" : "rgba(251, 107, 106, 0.10)",
+                  }}
+                />
+
+                {/* Mirrored Audio Waveform Bars (Top + Bottom mirror like reference UI) */}
+                <div className="absolute inset-0 px-1 flex flex-col justify-center gap-[1px] pointer-events-none overflow-hidden rounded-[6px]">
+                  {/* Upper half */}
+                  <div className="flex-1 flex items-end gap-[2px]">
+                    {cutterWaveBars.map((h, idx) => {
+                      const barPct = ((idx + 0.5) / cutterWaveBars.length) * 100;
+                      const inSelection = barPct >= startPct && barPct <= endPct;
+                      const isKept = cutterMode === "keep" ? inSelection : !inSelection;
+                      return (
+                        <div
+                          key={`u-${idx}`}
+                          className="flex-1 rounded-t-[1px] transition-colors"
+                          style={{
+                            height: `${h}%`,
+                            backgroundColor: isKept ? "#fb6b6a" : "var(--border)",
+                            opacity: isKept ? 0.95 : 0.45,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  {/* Lower mirrored reflection */}
+                  <div className="h-[34%] flex items-start gap-[2px]">
+                    {cutterWaveBars.map((h, idx) => {
+                      const barPct = ((idx + 0.5) / cutterWaveBars.length) * 100;
+                      const inSelection = barPct >= startPct && barPct <= endPct;
+                      const isKept = cutterMode === "keep" ? inSelection : !inSelection;
+                      return (
+                        <div
+                          key={`l-${idx}`}
+                          className="flex-1 rounded-b-[1px] transition-colors"
+                          style={{
+                            height: `${Math.max(10, Math.round(h * 0.72))}%`,
+                            backgroundColor: isKept ? "#fb6b6a" : "var(--border)",
+                            opacity: isKept ? 0.42 : 0.25,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Start Handle Pin (Draggable) */}
+                <div
+                  role="slider"
+                  aria-label="Trim start handle"
+                  aria-valuemin={0}
+                  aria-valuemax={trimEnd}
+                  aria-valuenow={trimStart}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setCutterActiveHandle("start");
+                    setCutterDragTarget("start");
+                  }}
+                  className="absolute top-0 bottom-0 z-20 -translate-x-1/2 cursor-ew-resize group"
+                  style={{ left: `${startPct}%` }}
+                >
+                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
+                  <div
+                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${
+                      cutterActiveHandle === "start" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                    }`}
+                    style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
                   />
-                );
-              })}
+                </div>
 
-              <div
-                className="absolute top-0 bottom-0 w-1 bg-[#fb6b6a]"
-                style={{ left: `${(trimStart / duration) * 100}%` }}
-              />
-              <div
-                className="absolute top-0 bottom-0 w-1 bg-[#fb6b6a]"
-                style={{ left: `${(trimEnd / duration) * 100}%` }}
-              />
-              <div
-                className="absolute top-0 bottom-0 w-0.5 bg-white dark:bg-white"
-                style={{ left: `${(currentTime / duration) * 100}%` }}
-              />
-            </div>
+                {/* End Handle Pin (Draggable) */}
+                <div
+                  role="slider"
+                  aria-label="Trim end handle"
+                  aria-valuemin={trimStart}
+                  aria-valuemax={safeDur}
+                  aria-valuenow={trimEnd}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setCutterActiveHandle("end");
+                    setCutterDragTarget("end");
+                  }}
+                  className="absolute top-0 bottom-0 z-20 -translate-x-1/2 cursor-ew-resize group"
+                  style={{ left: `${endPct}%` }}
+                >
+                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
+                  <div
+                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${
+                      cutterActiveHandle === "end" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                    }`}
+                    style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">Trim Start</Label>
-                <Slider
-                  value={[trimStart]}
-                  min={0}
-                  max={duration - 1}
-                  step={1}
-                  onValueChange={(v) => setTrimStart(Math.min(v[0], trimEnd - 1))}
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">Trim End</Label>
-                <Slider
-                  value={[trimEnd]}
-                  min={1}
-                  max={duration}
-                  step={1}
-                  onValueChange={(v) => setTrimEnd(Math.max(v[0], trimStart + 1))}
-                  className="mt-1"
-                />
-              </div>
-            </div>
+                {/* Playhead Line + Live Time Badge */}
+                <div
+                  className="absolute top-0 bottom-0 w-[1.5px] bg-[#111827] dark:bg-white z-10 pointer-events-none"
+                  style={{ left: `${playheadPct}%` }}
+                >
+                  <span className="absolute bottom-2 left-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#111827] text-white dark:bg-[#09090b] dark:text-[#f4f4f5] border border-[#27272a] font-mono text-[10px] leading-none shadow-sm whitespace-nowrap">
+                    {formatTime(currentTime)}
+                  </span>
+                </div>
 
-            <div className="flex items-center gap-6 pt-1">
-              <div className="flex items-center gap-2">
-                <Switch checked={fadeIn} onCheckedChange={setFadeIn} />
-                <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Fade In (2s)</Label>
+                {/* Total Duration Corner Badge */}
+                <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-[3px] bg-white/90 dark:bg-[#121215]/90 border border-[#e5e7eb] dark:border-[#27272a] text-[#111827] dark:text-[#f4f4f5] font-mono text-[10px] leading-none pointer-events-none">
+                  {formatTime(duration)}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Switch checked={fadeOut} onCheckedChange={setFadeOut} />
-                <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Fade Out (2s)</Label>
+
+              {/* Transport & Volume Row (matches reference UI #1) */}
+              <div className="flex items-center justify-between gap-4 pt-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={togglePlayPause}
+                    disabled={isDecoding}
+                    aria-label={isPlaying ? "Pause audio" : "Play audio"}
+                    className="h-10 w-10 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] disabled:opacity-50 text-white flex items-center justify-center shadow-sm transition-colors"
+                  >
+                    {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
+                  </button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 rounded-full"
+                    onClick={() => {
+                      stopAudio();
+                      setCurrentTime(cutterMode === "keep" ? trimStart : 0);
+                    }}
+                    title="Reset playhead"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+
+                {/* Volume Control */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCutterMuted((m) => !m)}
+                    className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                    title={cutterMuted ? "Unmute" : "Mute"}
+                  >
+                    {cutterMuted || cutterVolume === 0 ? (
+                      <VolumeX className="h-4 w-4 text-[#fb6b6a]" />
+                    ) : (
+                      <Volume2 className="h-4 w-4" />
+                    )}
+                  </button>
+                  <div className="w-24">
+                    <Slider
+                      value={[cutterMuted ? 0 : cutterVolume]}
+                      min={0}
+                      max={100}
+                      step={1}
+                      onValueChange={(v) => {
+                        setCutterVolume(v[0]);
+                        if (v[0] > 0 && cutterMuted) setCutterMuted(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Single-Row Control Strip (Mode | Start -/+ | End -/+ | Fade In - fade - Fade Out | Output Format) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                {/* Mode Toggle: KEEP / REMOVE */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">Mode:</span>
+                  <div className="inline-flex rounded-full border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5">
+                    {(["keep", "remove"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCutterMode(m)}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase transition-colors ${
+                          cutterMode === m
+                            ? "bg-[#fb6b6a] text-white"
+                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Start: - [ input ] + */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">Start:</span>
+                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                    <button
+                      type="button"
+                      onClick={() => nudgeHandle("start", -0.5)}
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      step={0.1}
+                      min={0}
+                      max={Math.max(0, trimEnd - minGap)}
+                      value={Number(trimStart.toFixed(2))}
+                      onFocus={() => setCutterActiveHandle("start")}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (!Number.isNaN(val)) {
+                          const clamped = Math.max(0, Math.min(val, trimEnd - minGap));
+                          setTrimStart(clamped);
+                          setCurrentTime(clamped);
+                        }
+                      }}
+                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => nudgeHandle("start", 0.5)}
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* End: - [ input ] + */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">End:</span>
+                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                    <button
+                      type="button"
+                      onClick={() => nudgeHandle("end", -0.5)}
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      step={0.1}
+                      min={trimStart + minGap}
+                      max={safeDur}
+                      value={Number(trimEnd.toFixed(2))}
+                      onFocus={() => setCutterActiveHandle("end")}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (!Number.isNaN(val)) {
+                          const clamped = Math.min(safeDur, Math.max(val, trimStart + minGap));
+                          setTrimEnd(clamped);
+                        }
+                      }}
+                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => nudgeHandle("end", 0.5)}
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* Fade In (up to 5s) — fade — Fade Out (up to 5s) */}
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1" title="Fade In duration (up to 5s)">
+                    <Switch checked={fadeIn} onCheckedChange={setFadeIn} />
+                    <select
+                      aria-label="Fade in duration"
+                      value={fadeInDuration}
+                      onChange={(e) => {
+                        setFadeInDuration(Number(e.target.value));
+                        setFadeIn(true);
+                      }}
+                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${
+                        fadeIn
+                          ? "text-[#111827] dark:text-[#f4f4f5]"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                      }`}
+                    >
+                      {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
+                        <option key={`fi-${sec}`} value={sec}>
+                          {sec}s
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                    - fade -
+                  </span>
+                  <div className="flex items-center gap-1" title="Fade Out duration (up to 5s)">
+                    <Switch checked={fadeOut} onCheckedChange={setFadeOut} />
+                    <select
+                      aria-label="Fade out duration"
+                      value={fadeOutDuration}
+                      onChange={(e) => {
+                        setFadeOutDuration(Number(e.target.value));
+                        setFadeOut(true);
+                      }}
+                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${
+                        fadeOut
+                          ? "text-[#111827] dark:text-[#f4f4f5]"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                      }`}
+                    >
+                      {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
+                        <option key={`fo-${sec}`} value={sec}>
+                          {sec}s
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Output Format Selector */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">
+                    Output Format
+                  </span>
+                  <select
+                    value={format}
+                    onChange={(e) => setFormat(e.target.value)}
+                    className="h-7 px-2 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-xs font-mono uppercase text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
+                  >
+                    <option value="mp3">MP3</option>
+                    <option value="wav">WAV</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Bottom Export Progress + Helper Text + Crop Button (matches reference UI #1) */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 pt-1">
+                <div className="flex-1 w-full space-y-2">
+                  {(isDecoding || isExporting) && (
+                    <div className="space-y-1 max-w-md">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                        <span>{isDecoding ? "Loading waveform..." : "Exporting audio..."}</span>
+                        <span>{isDecoding ? "..." : `${cutterExportProgress}%`}</span>
+                      </div>
+                      <div className="w-full h-3.5 rounded-[4px] bg-[#f4f4f5] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden">
+                        <div
+                          className="h-full bg-[#fb6b6a] transition-all duration-200 flex items-center justify-center text-[9px] font-mono font-semibold text-white"
+                          style={{ width: `${isDecoding ? 45 : Math.max(10, cutterExportProgress)}%` }}
+                        >
+                          {!isDecoding && `${cutterExportProgress}%`}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                    Click and drag the handles to define the part you want to {cutterMode}. Fine tune your selection using your keyboard&apos;s arrow keys or input boxes above. When you are ready, press Crop!
+                  </p>
+                </div>
+
+                <Button
+                  onClick={() => handleExport()}
+                  disabled={isExporting || isDecoding || !file}
+                  className="h-9 px-5 text-xs font-semibold shrink-0"
+                >
+                  {isExporting ? "Cropping..." : "Crop »"}
+                </Button>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* 4. CONVERTER TOOL */}
@@ -2577,7 +3065,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         )}
 
         {/* Player Transport Bar */}
-        {toolId !== "blank" && (
+        {toolId !== "blank" && toolId !== "cutter" && (
           <div className="flex items-center justify-between pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
             <div className="flex items-center gap-2">
               <Button

@@ -20,7 +20,7 @@ import { constructMetadata } from "@/lib/seo/metadata";
 export const metadata: Metadata = constructMetadata({
   title: "Creative Photo & Video Studio Hub",
   description:
-    "Free client-side visual tools: Canvas Photo Editor, Bulk Image Resizer, AI Watermark Remover, Background Replacer, Collage Maker, and Video Trimmer.",
+    "Free client-side visual tools: Canvas Photo Editor, Bulk Image Resizer, Watermark Remover, Background Replacer, Collage Maker, and Video Trimmer.",
   path: "/creative",
 });
 
@@ -41,18 +41,18 @@ export default function CreativeHubPage() {
       badge: "Batch ZIP",
     },
     {
-      title: "AI Watermark & Object Remover",
+      title: "Watermark & Object Remover",
       href: "/creative/remove-watermark",
       desc: "Brush mask unwanted watermarks; local inpainting erases marks seamlessly.",
       icon: Eraser,
-      badge: "AI Inpaint",
+      badge: "Smart Inpaint",
     },
     {
-      title: "AI Video Watermark Remover",
+      title: "Video Watermark Remover",
       href: "/creative/remove-video-watermark",
       desc: "Erase TikTok, Reels, CapCut, timestamps, and logos with real-time client-side inpainting.",
       icon: Video,
-      badge: "Video AI",
+      badge: "Video Studio",
     },
     {
       title: "Background Remover & Replacer",

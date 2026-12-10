@@ -970,7 +970,7 @@ export default function RemoveVideoWatermarkPage() {
                         : "text-[#6b7280]"
                     }`}
                   >
-                    ✨ AI Inpaint
+                    ✨ Smart Inpaint
                   </Button>
                   <Button
                     size="sm"

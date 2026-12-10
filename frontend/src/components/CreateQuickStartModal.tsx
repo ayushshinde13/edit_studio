@@ -64,7 +64,7 @@ export function CreateQuickStartModal({ open, onOpenChange }: CreateQuickStartMo
 
   const audioTools = [
     { name: "Stem Separator", route: "/stems", desc: "Isolate vocals, drums, bass & accompaniment", icon: AudioLines },
-    { name: "AI Vocal Remover", route: "/audio/vocal-remover", desc: "Create karaoke instrumental or acapella", icon: Mic2 },
+    { name: "Vocal Remover", route: "/audio/vocal-remover", desc: "Create karaoke instrumental or acapella", icon: Mic2 },
     { name: "Audio Cutter", route: "/audio/cutter", desc: "Trim audio waveforms with millisecond precision", icon: Scissors },
     { name: "Audio Converter", route: "/audio/converter", desc: "Transcode to MP3, WAV, AAC, FLAC", icon: RefreshCw },
     { name: "Split Audio", route: "/audio/split", desc: "Split into equal parts or by silence intervals", icon: FolderArchive },

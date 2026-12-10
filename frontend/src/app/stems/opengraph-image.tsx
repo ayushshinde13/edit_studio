@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
-export const alt = "AI Stem Separator Online Free - Edito";
+export const alt = "Stem Separator Online Free - Edito";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -32,7 +32,7 @@ export default async function Image() {
             fontFamily: "monospace",
           }}
         >
-          Free In-Browser AI Audio Separation
+          Free In-Browser Audio Separation
         </div>
 
         <h1
@@ -45,7 +45,7 @@ export default async function Image() {
             marginBottom: 24,
           }}
         >
-          AI Stem Separator Online Free
+          Stem Separator Online Free
         </h1>
 
         <p

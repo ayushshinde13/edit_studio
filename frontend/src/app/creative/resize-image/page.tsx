@@ -24,6 +24,9 @@ interface ImageFileItem {
   previewUrl: string;
   originalWidth: number;
   originalHeight: number;
+  resizedWidth?: number;
+  resizedHeight?: number;
+  resizedBytes?: number;
 }
 
 const SOCIAL_PRESETS = [
@@ -78,6 +81,81 @@ export default function ResizeImagePage() {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
+  const getTargetDims = React.useCallback(
+    (item: ImageFileItem) => {
+      if (mode === "percent") {
+        return {
+          w: Math.max(1, Math.round((item.originalWidth * percentScale) / 100)),
+          h: Math.max(1, Math.round((item.originalHeight * percentScale) / 100)),
+        };
+      }
+      return {
+        w: Math.max(1, targetWidth || item.originalWidth),
+        h: Math.max(1, targetHeight || item.originalHeight),
+      };
+    },
+    [mode, percentScale, targetWidth, targetHeight]
+  );
+
+  const itemIdsKey = items.map((i) => i.id).join(",");
+  const itemsRef = React.useRef<ImageFileItem[]>(items);
+  React.useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Compute live resized byte size whenever dimensions, format, or queue change
+  React.useEffect(() => {
+    if (!itemIdsKey) return;
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      const snapshot = itemsRef.current;
+      for (let i = 0; i < snapshot.length; i++) {
+        if (cancelled) return;
+        const item = snapshot[i];
+        const { w, h } = getTargetDims(item);
+
+        try {
+          const img = new Image();
+          img.src = item.previewUrl;
+          await new Promise<void>((resolve, reject) => {
+            if (img.complete && img.naturalWidth > 0) {
+              resolve();
+              return;
+            }
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("Image load failed"));
+          });
+          if (cancelled) return;
+
+          const blob = await resizeImage(img, {
+            width: w,
+            height: h,
+            format,
+            quality: quality / 100,
+            fitMode: "cover",
+          });
+          if (cancelled) return;
+
+          setItems((prev) =>
+            prev.map((p) =>
+              p.id === item.id
+                ? { ...p, resizedWidth: w, resizedHeight: h, resizedBytes: blob.size }
+                : p
+            )
+          );
+        } catch {
+          // Ignore transient preview errors
+        }
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [itemIdsKey, mode, targetWidth, targetHeight, percentScale, format, quality, getTargetDims]);
+
   const renderResizedItem = async (
     item: ImageFileItem,
     outputFormat: "image/jpeg" | "image/png" | "image/webp"
@@ -93,12 +171,7 @@ export default function ResizeImagePage() {
       img.onerror = () => reject(new Error(`Failed to load ${item.file.name}`));
     });
 
-    let w = targetWidth;
-    let h = targetHeight;
-    if (mode === "percent") {
-      w = Math.round((item.originalWidth * percentScale) / 100);
-      h = Math.round((item.originalHeight * percentScale) / 100);
-    }
+    const { w, h } = getTargetDims(item);
 
     const blob = await resizeImage(img, {
       width: w,
@@ -107,6 +180,14 @@ export default function ResizeImagePage() {
       quality: quality / 100,
       fitMode: "cover",
     });
+
+    setItems((prev) =>
+      prev.map((p) =>
+        p.id === item.id
+          ? { ...p, resizedWidth: w, resizedHeight: h, resizedBytes: blob.size }
+          : p
+      )
+    );
 
     const ext =
       outputFormat === "image/png" ? "png" : outputFormat === "image/webp" ? "webp" : "jpg";
@@ -235,10 +316,20 @@ export default function ResizeImagePage() {
 
           {items.length > 0 && (
             <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-              <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[#27272a] mb-3">
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                  Batch Queue ({items.length} files)
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e7eb] dark:border-[#27272a] mb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    Batch Queue ({items.length} files)
+                  </span>
+                  {items.some((i) => i.resizedBytes !== undefined) && (
+                    <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      Old: {formatBytes(items.reduce((acc, i) => acc + i.file.size, 0))} →{" "}
+                      <span className="text-[#10b981] font-semibold">
+                        New: {formatBytes(items.reduce((acc, i) => acc + (i.resizedBytes ?? i.file.size), 0))}
+                      </span>
+                    </span>
+                  )}
+                </div>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -250,39 +341,68 @@ export default function ResizeImagePage() {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-80 overflow-y-auto">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]"
-                  >
-                    <div className="h-20 w-full rounded-[4px] overflow-hidden bg-zinc-800 mb-1.5">
-                      <img
-                        src={item.previewUrl}
-                        alt={item.file.name}
-                        className="w-full h-full object-cover"
-                      />
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-96 overflow-y-auto">
+                {items.map((item) => {
+                  const target = getTargetDims(item);
+                  const newW = item.resizedWidth ?? target.w;
+                  const newH = item.resizedHeight ?? target.h;
+                  const diffPct =
+                    item.resizedBytes !== undefined && item.file.size > 0
+                      ? Math.round(((item.resizedBytes - item.file.size) / item.file.size) * 100)
+                      : null;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                    >
+                      <div className="h-24 w-full rounded-[4px] overflow-hidden bg-zinc-800 mb-2">
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="text-[11px] truncate text-[#111827] dark:text-[#f4f4f5] font-medium">
+                        {item.file.name}
+                      </div>
+                      <div className="mt-1.5 space-y-1 text-[10px] font-mono">
+                        <div className="flex items-center justify-between text-[#6b7280] dark:text-[#a1a1aa]">
+                          <span>Old Size:</span>
+                          <span>
+                            {item.originalWidth}×{item.originalHeight} • {formatBytes(item.file.size)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[#10b981] font-medium">
+                          <span>New Size:</span>
+                          <span>
+                            {newW}×{newH} •{" "}
+                            {item.resizedBytes !== undefined
+                              ? formatBytes(item.resizedBytes)
+                              : "Calculating..."}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                        <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                          {diffPct !== null
+                            ? `${diffPct > 0 ? `+${diffPct}` : diffPct}% size`
+                            : "Ready"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSinglePng(item)}
+                          disabled={isProcessing}
+                          title="Download this resized image as PNG"
+                          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[#f4f4f5] shrink-0 transition-colors"
+                        >
+                          <Download className="h-2.5 w-2.5" />
+                          PNG
+                        </button>
+                      </div>
                     </div>
-                    <div className="text-[11px] truncate text-[#111827] dark:text-[#f4f4f5] font-medium">
-                      {item.file.name}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 mt-0.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] font-mono truncate">
-                        {item.originalWidth}x{item.originalHeight} • {formatBytes(item.file.size)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSinglePng(item)}
-                        disabled={isProcessing}
-                        title="Download this resized image as PNG"
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[#f4f4f5] shrink-0 transition-colors"
-                      >
-                        <Download className="h-2.5 w-2.5" />
-                        PNG
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Card>
           )}
