@@ -360,6 +360,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         if (!isMounted) return;
         setDecodedBuffer(buf);
         setDuration(buf.duration);
+        setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
         if (saved.state?.trimStart !== undefined) setTrimStart(saved.state.trimStart);
         if (saved.state?.trimEnd !== undefined) setTrimEnd(saved.state.trimEnd);
         else setTrimEnd(buf.duration);
@@ -451,7 +452,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [compressBitrate, setCompressBitrate] = React.useState("128");
 
   // 10. Split params (PRD A5)
-  const [splitMode, setSplitMode] = React.useState<"equal" | "silence">("equal");
+  const [splitMode, setSplitMode] = React.useState<"point" | "equal" | "silence">("point");
+  const [splitPoint, setSplitPoint] = React.useState(60);
+  const [splitActiveClip, setSplitActiveClip] = React.useState<0 | 1 | null>(null);
   const [equalParts, setEqualParts] = React.useState(4);
   const [silenceThresholdDb, setSilenceThresholdDb] = React.useState(-42);
   const [silenceMinSeconds, setSilenceMinSeconds] = React.useState(0.5);
@@ -479,13 +482,15 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       activeSourceRef.current = null;
     }
     setIsPlaying(false);
+    setSplitActiveClip(null);
   }, []);
 
-  const playAudio = React.useCallback(async (offset = 0) => {
+  const playAudio = React.useCallback(async (offset = 0, splitClip: 0 | 1 | null = null) => {
     if (!decodedBuffer) {
       return;
     }
     stopAudio();
+    setSplitActiveClip(splitClip);
     const myToken = ++playTokenRef.current;
 
     try {
@@ -739,10 +744,22 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       const tick = () => {
         try {
           const activeDur = toolId === "merger" && mergedDuration > 0 ? mergedDuration : duration;
+          const safeSplit = Math.max(0.5, Math.min(Math.max(1, activeDur - 0.5), splitPoint));
           const ctx = getAudioContext();
           const elapsed = ctx.currentTime - playbackStartTimeRef.current;
           const next = playbackStartOffsetRef.current + elapsed;
-          if (toolId === "cutter" && cutterMode === "keep" && next >= trimEnd) {
+          if (toolId === "split" && splitMode === "point" && splitActiveClip !== null) {
+            if (splitActiveClip === 0 && next >= safeSplit) {
+              stopAudio();
+              setCurrentTime(0);
+              return;
+            }
+            if (splitActiveClip === 1 && next >= activeDur) {
+              stopAudio();
+              setCurrentTime(safeSplit);
+              return;
+            }
+          } else if (toolId === "cutter" && cutterMode === "keep" && next >= trimEnd) {
             stopAudio();
             setCurrentTime(trimStart);
             return;
@@ -773,7 +790,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, decodedBuffer, playAudio, stopAudio]);
+  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, splitMode, splitPoint, splitActiveClip, decodedBuffer, playAudio, stopAudio]);
 
   // Component unmount cleanup
   React.useEffect(() => {
@@ -944,6 +961,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       const buf = await decodeAudioFromFile(f);
       setDecodedBuffer(buf);
       setDuration(buf.duration);
+      setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
       setTrimStart(0);
       setTrimEnd(buf.duration);
       setCurrentTime(0);
@@ -1180,6 +1198,99 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setMusicVolume(85);
   };
 
+  const getSplitRanges = React.useCallback(
+    (totalDuration: number): { label: string; startSec: number; endSec: number }[] => {
+      if (splitMode === "point") {
+        const minSplit = Math.min(0.5, totalDuration * 0.1);
+        const maxSplit = Math.max(minSplit + 0.5, totalDuration - minSplit);
+        const safeSplit = Math.max(minSplit, Math.min(maxSplit, splitPoint));
+        return [
+          { label: "audio_1", startSec: 0, endSec: safeSplit },
+          { label: "audio_2", startSec: safeSplit, endSec: totalDuration },
+        ];
+      }
+      const partsCount = splitMode === "equal" ? equalParts : 3;
+      const segmentDuration = totalDuration / partsCount;
+      return Array.from({ length: partsCount }, (_, i) => ({
+        label: `part_${String(i + 1).padStart(2, "0")}`,
+        startSec: i * segmentDuration,
+        endSec: Math.min(totalDuration, (i + 1) * segmentDuration),
+      }));
+    },
+    [splitMode, splitPoint, equalParts]
+  );
+
+  const handleSplitSingleDownload = async (
+    startSec: number,
+    endSec: number,
+    ext: "mp3" | "wav",
+    clipLabel: string
+  ) => {
+    setIsExporting(true);
+    setExportProgress(5);
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      let sourceBuf = decodedBuffer;
+      if (!sourceBuf && file) {
+        sourceBuf = await decodeAudioFromFile(file);
+        setDecodedBuffer(sourceBuf);
+      }
+      if (!sourceBuf) {
+        throw new Error("Please upload an audio file first.");
+      }
+      const kbps = parseInt(bitrate || compressBitrate || "192", 10);
+      const baseName = file?.name.replace(/\.[^/.]+$/, "") || "audio";
+      const segBuf = sliceAudioBuffer(sourceBuf, startSec, endSec);
+      const blob = await exportAudioBlobAsync(segBuf, ext, kbps, setExportProgress);
+      triggerBlobDownload(blob, `${baseName}_${clipLabel}.${ext}`);
+    } catch (err: any) {
+      console.error("Split single export error:", err);
+      alert("Error exporting audio clip. Please try again.");
+    } finally {
+      setIsExporting(false);
+      setExportProgress(0);
+    }
+  };
+
+  const handleSplitDownloadAll = async (ext: "mp3" | "wav") => {
+    setIsExporting(true);
+    setExportProgress(5);
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      let sourceBuf = decodedBuffer;
+      if (!sourceBuf && file) {
+        sourceBuf = await decodeAudioFromFile(file);
+        setDecodedBuffer(sourceBuf);
+      }
+      if (!sourceBuf) {
+        throw new Error("Please upload an audio file first.");
+      }
+      const kbps = parseInt(bitrate || compressBitrate || "192", 10);
+      const baseName = file?.name.replace(/\.[^/.]+$/, "") || "audio";
+      const ranges = getSplitRanges(sourceBuf.duration);
+
+      for (let i = 0; i < ranges.length; i++) {
+        const range = ranges[i];
+        const segBuf = sliceAudioBuffer(sourceBuf, range.startSec, range.endSec);
+        const blob = await exportAudioBlobAsync(segBuf, ext, kbps, (clipPct) => {
+          const overall = Math.min(99, Math.round(((i + clipPct / 100) / ranges.length) * 100));
+          setExportProgress(overall);
+        });
+        triggerBlobDownload(blob, `${baseName}_${range.label}.${ext}`);
+        if (i < ranges.length - 1) {
+          await new Promise((r) => setTimeout(r, 240));
+        }
+      }
+      setExportProgress(100);
+    } catch (err: any) {
+      console.error("Split batch export error:", err);
+      alert("Error exporting split clips. Please try again.");
+    } finally {
+      setIsExporting(false);
+      setExportProgress(0);
+    }
+  };
+
   const handleExport = async (customStem?: "instrumental" | "vocal") => {
     setIsExporting(true);
     setExportProgress(5);
@@ -1204,28 +1315,27 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         // Build ZIP containing split segments (PRD A5)
         const zipData: Record<string, Uint8Array> = {};
         const baseName = file?.name.replace(/\.[^/.]+$/, "") || "audio";
-        const partsCount = splitMode === "equal" ? equalParts : 3;
         const totalDuration = sourceBuf ? sourceBuf.duration : duration;
-        const segmentDuration = totalDuration / partsCount;
+        const ranges = getSplitRanges(totalDuration);
 
-        for (let i = 0; i < partsCount; i++) {
-          const startSec = i * segmentDuration;
-          const endSec = Math.min(totalDuration, (i + 1) * segmentDuration);
-          let segBuf: AudioBuffer;
-          if (sourceBuf) {
-            segBuf = sliceAudioBuffer(sourceBuf, startSec, endSec);
-          } else {
-            segBuf = generateSilenceBuffer(segmentDuration);
-          }
-          const segBlob = exportAudioBlob(segBuf, exportExt, kbps);
+        for (let i = 0; i < ranges.length; i++) {
+          const range = ranges[i];
+          const segBuf = sourceBuf
+            ? sliceAudioBuffer(sourceBuf, range.startSec, range.endSec)
+            : generateSilenceBuffer(Math.max(1, range.endSec - range.startSec));
+          const segBlob = await exportAudioBlobAsync(segBuf, exportExt, kbps, (clipPct) => {
+            const overall = Math.min(95, Math.round(((i + clipPct / 100) / ranges.length) * 95));
+            setExportProgress(overall);
+          });
           const segArrayBuf = await segBlob.arrayBuffer();
-          const partIndexStr = String(i + 1).padStart(2, "0");
-          zipData[`${baseName}_part_${partIndexStr}.${exportExt}`] = new Uint8Array(segArrayBuf);
+          zipData[`${baseName}_${range.label}.${exportExt}`] = new Uint8Array(segArrayBuf);
         }
 
+        setExportProgress(98);
         const zipped = zipSync(zipData);
         const zipBlob = new Blob([zipped.buffer as ArrayBuffer], { type: "application/zip" });
         triggerBlobDownload(zipBlob, `${baseName}_split_segments.zip`);
+        setExportProgress(100);
         return;
       }
 
@@ -1400,44 +1510,44 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {toolName} Workspace
             </span>
           </div>
-          <Button
-            size="sm"
-            onClick={() => {
-              if (toolId === "merger") {
-                if (decodedBuffer && isMerged) {
-                  handleExport();
+          {toolId !== "split" && (
+            <Button
+              size="sm"
+              onClick={() => {
+                if (toolId === "merger") {
+                  if (decodedBuffer && isMerged) {
+                    handleExport();
+                  } else {
+                    executeMerge(true);
+                  }
                 } else {
-                  executeMerge(true);
+                  handleExport();
                 }
-              } else {
-                handleExport();
+              }}
+              disabled={
+                isExporting ||
+                isMerging ||
+                (!file && toolId !== "blank" && toolId !== "merger" && toolId !== "mix") ||
+                (toolId === "merger" && mergeFiles.length === 0)
               }
-            }}
-            disabled={
-              isExporting ||
-              isMerging ||
-              (!file && toolId !== "blank" && toolId !== "merger" && toolId !== "mix") ||
-              (toolId === "merger" && mergeFiles.length === 0)
-            }
-            className="h-7 text-xs px-3"
-          >
-            <Download className="h-3 w-3 mr-1" />
-            {isExporting || isMerging
-              ? "Rendering..."
-              : toolId === "video-to-audio"
-                ? "Extract & Download"
-                : toolId === "vocal-remover"
-                  ? "Download Karaoke"
-                  : toolId === "merger"
-                    ? "Merge & Export"
-                    : toolId === "compress"
-                      ? "Compress & Save"
-                      : toolId === "split"
-                        ? "Split & Download ZIP"
+              className="h-7 text-xs px-3"
+            >
+              <Download className="h-3 w-3 mr-1" />
+              {isExporting || isMerging
+                ? "Rendering..."
+                : toolId === "video-to-audio"
+                  ? "Extract & Download"
+                  : toolId === "vocal-remover"
+                    ? "Download Karaoke"
+                    : toolId === "merger"
+                      ? "Merge & Export"
+                      : toolId === "compress"
+                        ? "Compress & Save"
                         : toolId === "mix"
                           ? "Export Master Mix"
                           : "Export File"}
-          </Button>
+            </Button>
+          )}
         </div>
 
         {/* ========================================================================= */}
@@ -3063,89 +3173,371 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {/* ========================================================================= */}
         {/* 10. SPLIT AUDIO (PRD Section 5.2 A5) */}
         {/* ========================================================================= */}
-        {toolId === "split" && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 p-1 bg-[#f4f4f5] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] text-xs">
-              <button
-                type="button"
-                onClick={() => setSplitMode("equal")}
-                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${splitMode === "equal"
-                  ? "bg-[#fb6b6a] text-white"
-                  : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                  }`}
-              >
-                Split by Equal Parts
-              </button>
-              <button
-                type="button"
-                onClick={() => setSplitMode("silence")}
-                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${splitMode === "silence"
-                  ? "bg-[#fb6b6a] text-white"
-                  : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                  }`}
-              >
-                Silence Detection
-              </button>
-            </div>
+        {toolId === "split" && (() => {
+          const safeTotalDur = Math.max(1, duration);
+          const minSplit = Math.min(0.5, safeTotalDur * 0.1);
+          const maxSplit = Math.max(minSplit + 0.5, safeTotalDur - minSplit);
+          const clampedSplit = Math.max(minSplit, Math.min(maxSplit, splitPoint));
+          const splitPct = Math.max(8, Math.min(92, (clampedSplit / safeTotalDur) * 100));
 
-            {splitMode === "equal" ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#111827] dark:text-[#f4f4f5]">Number of Equal Segments</span>
-                  <span className="font-mono text-[#fb6b6a] font-semibold">{equalParts} Parts (~{(duration / equalParts).toFixed(1)}s each)</span>
-                </div>
-                <Slider
-                  value={[equalParts]}
-                  min={2}
-                  max={16}
-                  step={1}
-                  onValueChange={(v) => setEqualParts(v[0])}
-                />
-                {/* Visual Segment Timeline */}
-                <div className="flex gap-1 pt-1">
-                  {Array.from({ length: equalParts }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="flex-1 py-1 text-center rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]"
-                    >
-                      Part {idx + 1}
+          return (
+            <div className="space-y-4">
+              {/* Mode Switcher Tabs */}
+              <div className="flex items-center gap-1.5 p-1 bg-[#f4f4f5] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] text-xs">
+                {[
+                  { id: "point", label: "Split Point" },
+                  { id: "equal", label: "Equal Parts" },
+                  { id: "silence", label: "Silence Detection" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      stopAudio();
+                      setSplitMode(m.id as "point" | "equal" | "silence");
+                    }}
+                    className={`flex-1 py-1.5 rounded-[4px] font-medium transition-colors ${
+                      splitMode === m.id
+                        ? "bg-[#fb6b6a] text-white"
+                        : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {splitMode === "point" ? (
+                <div className="rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden bg-white dark:bg-[#121215]">
+                  {/* Top Vinyl Preview Stage + Scrub Bar */}
+                  <div className="bg-[#fbfbfb] dark:bg-[#09090b] px-4 pt-6 pb-4 space-y-5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+                    {/* Centered Vinyl Record Disc */}
+                    <div className="flex justify-center">
+                      <div
+                        className={`relative h-32 w-32 rounded-full bg-[#18181c] border-4 border-[#27272a] shadow-lg flex items-center justify-center ${
+                          isPlaying ? "animate-[spin_6s_linear_infinite]" : ""
+                        }`}
+                      >
+                        {/* Vinyl grooves */}
+                        <div className="absolute inset-2.5 rounded-full border border-[#27272a]/80" />
+                        <div className="absolute inset-5 rounded-full border border-[#27272a]/70" />
+                        <div className="absolute inset-8 rounded-full border border-[#27272a]/60" />
+                        {/* Coral center label */}
+                        <div className="h-11 w-11 rounded-full bg-[#fb6b6a] flex items-center justify-center shadow-inner">
+                          <Music className="h-5 w-5 text-white" />
+                        </div>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#111827] dark:text-[#f4f4f5]">Silence Threshold</span>
-                  <span className="font-mono text-[#fb6b6a] font-semibold">{silenceThresholdDb} dB</span>
-                </div>
-                <Slider
-                  value={[silenceThresholdDb]}
-                  min={-60}
-                  max={-20}
-                  step={1}
-                  onValueChange={(v) => setSilenceThresholdDb(v[0])}
-                />
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-[#111827] dark:text-[#f4f4f5]">Min Silence Duration</span>
-                  <span className="font-mono text-[#fb6b6a] font-semibold">{silenceMinSeconds}s</span>
-                </div>
-                <Slider
-                  value={[silenceMinSeconds * 10]}
-                  min={2}
-                  max={20}
-                  step={1}
-                  onValueChange={(v) => setSilenceMinSeconds(v[0] / 10)}
-                />
-              </div>
-            )}
 
-            <div className="flex items-center gap-2 p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-              <FolderArchive className="h-3.5 w-3.5 text-[#fb6b6a] shrink-0" />
-              <span>All split audio chunks will be exported directly as individual lossless tracks in a single ZIP archive.</span>
+                    {/* Inline Player Scrub Bar */}
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={isDecoding}
+                        onClick={() => {
+                          setSplitActiveClip(null);
+                          togglePlayPause();
+                        }}
+                        className="h-7 w-7 rounded-full flex items-center justify-center text-[#111827] dark:text-[#f4f4f5] hover:text-[#fb6b6a] transition-colors disabled:opacity-40 shrink-0"
+                        title={isPlaying ? "Pause" : "Play"}
+                      >
+                        {isPlaying && splitActiveClip === null ? (
+                          <Pause className="h-4 w-4 fill-current" />
+                        ) : (
+                          <Play className="h-4 w-4 fill-current" />
+                        )}
+                      </button>
+
+                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[#a1a1aa] tabular-nums shrink-0">
+                        {formatTime(currentTime)}
+                      </span>
+
+                      <div className="flex-1">
+                        <Slider
+                          value={[Math.min(safeTotalDur, Math.max(0, currentTime))]}
+                          min={0}
+                          max={safeTotalDur}
+                          step={0.1}
+                          onValueChange={(v) => {
+                            const targetSec = v[0];
+                            setSplitActiveClip(null);
+                            setCurrentTime(targetSec);
+                            if (isPlaying) playAudio(targetSec);
+                          }}
+                        />
+                      </div>
+
+                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[#a1a1aa] tabular-nums shrink-0">
+                        {formatTime(duration)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Middle Split Point Slider + Floating Timestamp Pill */}
+                  <div className="px-4 py-5 space-y-5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#fb6b6a]">
+                        Split Point
+                      </span>
+                      <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                        2 Clips
+                      </span>
+                    </div>
+
+                    <div className="relative pt-6 pb-1">
+                      {/* Floating Timestamp Bubble */}
+                      <div
+                        className="absolute top-0 -translate-x-1/2 pointer-events-none transition-[left] duration-75"
+                        style={{ left: `${splitPct}%` }}
+                      >
+                        <div className="px-2.5 py-0.5 rounded-full bg-[#fb6b6a] text-white font-mono text-[11px] font-semibold shadow-sm whitespace-nowrap">
+                          {formatTime(clampedSplit)}
+                        </div>
+                        <div className="w-0 h-0 mx-auto border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[5px] border-t-[#fb6b6a]" />
+                      </div>
+
+                      <Slider
+                        value={[clampedSplit]}
+                        min={minSplit}
+                        max={maxSplit}
+                        step={0.1}
+                        onValueChange={(v) => {
+                          setSplitPoint(Math.round(v[0] * 10) / 10);
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Audio 1 & Audio 2 Clip Rows */}
+                  <div className="divide-y divide-[#e5e7eb] dark:divide-[#27272a]">
+                    {[
+                      {
+                        idx: 0 as const,
+                        label: "Audio 1:",
+                        tag: "audio_1",
+                        startSec: 0,
+                        endSec: clampedSplit,
+                      },
+                      {
+                        idx: 1 as const,
+                        label: "Audio 2:",
+                        tag: "audio_2",
+                        startSec: clampedSplit,
+                        endSec: safeTotalDur,
+                      },
+                    ].map((clip) => {
+                      const isClipPlaying = isPlaying && splitActiveClip === clip.idx;
+                      return (
+                        <div
+                          key={clip.label}
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 hover:bg-[#fbfbfb] dark:hover:bg-[#18181c]/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-semibold text-[#fb6b6a]">
+                              {clip.label}
+                            </span>
+                            <span className="font-mono text-[#111827] dark:text-[#f4f4f5] tabular-nums">
+                              {formatTime(clip.startSec)} - {formatTime(clip.endSec)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isDecoding || isExporting || !decodedBuffer}
+                              onClick={() =>
+                                handleSplitSingleDownload(clip.startSec, clip.endSec, "mp3", clip.tag)
+                              }
+                              title={`Download ${clip.label.replace(":", "")} as MP3`}
+                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                            >
+                              <Download className="h-3 w-3 mr-1" />
+                              MP3
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isDecoding || isExporting || !decodedBuffer}
+                              onClick={() =>
+                                handleSplitSingleDownload(clip.startSec, clip.endSec, "wav", clip.tag)
+                              }
+                              title={`Download ${clip.label.replace(":", "")} as WAV`}
+                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                            >
+                              <Download className="h-3 w-3 mr-1" />
+                              WAV
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={isDecoding || !decodedBuffer}
+                              onClick={() => {
+                                if (isClipPlaying) {
+                                  stopAudio();
+                                } else {
+                                  setCurrentTime(clip.startSec);
+                                  playAudio(clip.startSec, clip.idx);
+                                }
+                              }}
+                              className="h-7 px-5 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-xs font-semibold"
+                            >
+                              {isClipPlaying ? "Pause" : "Play"}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : splitMode === "equal" ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#111827] dark:text-[#f4f4f5]">Number of Equal Segments</span>
+                    <span className="font-mono text-[#fb6b6a] font-semibold">{equalParts} Parts (~{(duration / equalParts).toFixed(1)}s each)</span>
+                  </div>
+                  <Slider
+                    value={[equalParts]}
+                    min={2}
+                    max={16}
+                    step={1}
+                    onValueChange={(v) => setEqualParts(v[0])}
+                  />
+                  {/* Visual Segment Timeline */}
+                  <div className="flex gap-1 pt-1">
+                    {Array.from({ length: equalParts }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="flex-1 py-1 text-center rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]"
+                      >
+                        Part {idx + 1}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#111827] dark:text-[#f4f4f5]">Silence Threshold</span>
+                    <span className="font-mono text-[#fb6b6a] font-semibold">{silenceThresholdDb} dB</span>
+                  </div>
+                  <Slider
+                    value={[silenceThresholdDb]}
+                    min={-60}
+                    max={-20}
+                    step={1}
+                    onValueChange={(v) => setSilenceThresholdDb(v[0])}
+                  />
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-[#111827] dark:text-[#f4f4f5]">Min Silence Duration</span>
+                    <span className="font-mono text-[#fb6b6a] font-semibold">{silenceMinSeconds}s</span>
+                  </div>
+                  <Slider
+                    value={[silenceMinSeconds * 10]}
+                    min={2}
+                    max={20}
+                    step={1}
+                    onValueChange={(v) => setSilenceMinSeconds(v[0] / 10)}
+                  />
+                </div>
+              )}
+
+              {/* All Download Options: Format, Quality, Individual MP3/WAV & ZIP */}
+              <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs">
+                    <FolderArchive className="h-3.5 w-3.5 text-[#fb6b6a] shrink-0" />
+                    <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                      Download Split Tracks
+                    </span>
+                    {isExporting && (
+                      <span className="font-mono text-[11px] text-[#fb6b6a] font-semibold">
+                        Encoding... {exportProgress}%
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Output Format & Bitrate Options (used for ZIP archive) */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center rounded-[5px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5 h-7">
+                      {(["mp3", "wav"] as const).map((fmtOpt) => (
+                        <button
+                          key={`split-fmt-${fmtOpt}`}
+                          type="button"
+                          disabled={isExporting}
+                          onClick={() => setFormat(fmtOpt)}
+                          className={`px-2 h-full text-[10px] font-mono uppercase rounded-[3px] transition-colors ${
+                            format.toLowerCase() === fmtOpt
+                              ? "bg-[#fb6b6a] text-white font-bold"
+                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                          }`}
+                        >
+                          {fmtOpt}
+                        </button>
+                      ))}
+                    </div>
+
+                    {format.toLowerCase() !== "wav" && (
+                      <div className="inline-flex items-center rounded-[5px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5 h-7">
+                        {["128", "192", "320"].map((kbpsOpt) => (
+                          <button
+                            key={`split-kbps-${kbpsOpt}`}
+                            type="button"
+                            disabled={isExporting}
+                            onClick={() => setBitrate(kbpsOpt)}
+                            className={`px-2 h-full text-[10px] font-mono rounded-[3px] transition-colors ${
+                              bitrate === kbpsOpt
+                                ? "bg-[#fb6b6a] text-white font-bold"
+                                : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                            }`}
+                          >
+                            {kbpsOpt}k
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Download Action Buttons: Individual MP3, Individual WAV, and ZIP */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isDecoding || isExporting || !decodedBuffer}
+                    onClick={() => handleSplitDownloadAll("mp3")}
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                  >
+                    <Download className="h-3.5 w-3.5 mr-1.5" />
+                    Download All (MP3)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isDecoding || isExporting || !decodedBuffer}
+                    onClick={() => handleSplitDownloadAll("wav")}
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                  >
+                    <Download className="h-3.5 w-3.5 mr-1.5" />
+                    Download All (WAV)
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={isDecoding || isExporting || !decodedBuffer}
+                    onClick={() => handleExport()}
+                    className="h-8 text-xs bg-[#fb6b6a] hover:bg-[#ea5857] text-white"
+                  >
+                    <FolderArchive className="h-3.5 w-3.5 mr-1.5" />
+                    {`Download ZIP (${format.toLowerCase() === "wav" ? "WAV" : "MP3"})`}
+                  </Button>
+                </div>
+
+                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  Download individual clips in MP3 or WAV, export all clips at once, or bundle every split track into a single ZIP archive.
+                </p>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* 11. MIX AUDIO (PRD Section 5.2 A7) */}
@@ -3281,7 +3673,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         )}
 
         {/* Player Transport Bar */}
-        {toolId !== "blank" && toolId !== "cutter" && (
+        {toolId !== "blank" && toolId !== "cutter" && !(toolId === "split" && splitMode === "point") && (
           <div className="flex items-center justify-between pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
             <div className="flex items-center gap-2">
               <Button
