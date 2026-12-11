@@ -127,45 +127,52 @@ export function OverviewShowcase() {
       {/* ===================================================================== */}
       {/* HERO SECTION                                                          */}
       {/* ===================================================================== */}
-      <section className="relative overflow-hidden rounded-[12px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] p-6 sm:p-10 lg:p-12">
-        {/* Animated ambient glow */}
+      <section className="relative overflow-hidden rounded-[12px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none p-6 sm:p-10 lg:p-12">
+        {/* Light theme single top-right radial glow; dark theme preserves original glows */}
         <div
           aria-hidden="true"
-          className="animate-glow-pulse pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[#fb6b6a]/15 blur-3xl"
+          className="pointer-events-none absolute inset-0 dark:hidden"
+          style={{
+            background: "radial-gradient(600px circle at 100% 0%, rgba(220, 74, 52, 0.07), transparent 60%)",
+          }}
         />
         <div
           aria-hidden="true"
-          className="animate-glow-pulse pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-[#fb6b6a]/10 blur-3xl"
+          className="hidden dark:block animate-glow-pulse pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[#fb6b6a]/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="hidden dark:block animate-glow-pulse pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-[#fb6b6a]/10 blur-3xl"
         />
 
         <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Hero Copy & About Edito */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="animate-fade-up inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+            <div className="animate-fade-up inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] border border-[var(--border)] dark:border-[#27272a] bg-[#F1EDE4] dark:bg-[#18181c] text-[11px] font-mono text-[var(--text-body)] dark:text-[#a1a1aa]">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10b981] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10b981]" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#15803D] dark:bg-[#10b981] opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#15803D] dark:bg-[#10b981]" />
               </span>
               <span>100% IN-BROWSER • ZERO SERVER UPLOADS • FREE FOREVER</span>
             </div>
 
-            <h1 className="animate-fade-up animate-delay-1 text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#111827] dark:text-[#f4f4f5] leading-[1.12]">
+            <h1 className="animate-fade-up animate-delay-1 text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5] leading-[1.12]">
               Your All-in-One Browser{" "}
-              <span className="text-[#fb6b6a]">Music &amp; Creative Studio</span>
+              <span className="text-[var(--accent)] dark:text-[#fb6b6a]">Music &amp; Creative Studio</span>
             </h1>
 
             <div className="animate-fade-up animate-delay-2 space-y-2.5 max-w-xl">
-              <p className="text-sm sm:text-base text-[#111827] dark:text-[#f4f4f5] font-medium leading-relaxed">
-                <strong>Edito</strong> is a fast, privacy-first web creative suite built for musicians, podcasters, designers, and video editors — combining 20+ studio utilities in one clean workspace without queues, watermarks, or paywalls.
+              <p className="text-sm sm:text-base text-[var(--text-body)] dark:text-[#f4f4f5] font-medium leading-relaxed">
+                <strong className="text-[var(--text-primary)] dark:text-[#f4f4f5]">Edito</strong> is a fast, privacy-first web creative suite built for musicians, podcasters, designers, and video editors — combining 20+ studio utilities in one clean workspace without queues, watermarks, or paywalls.
               </p>
-              <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
                 Separate song stems, isolate karaoke vocals, merge or split audio tracks, remove photo and video watermarks, cut out image backgrounds, and batch-resize media right on your own device using Web Audio, WebAssembly, and WebGPU — with zero sign-up and zero data ever leaving your browser.
               </p>
             </div>
 
             <div className="animate-fade-up animate-delay-3 flex flex-wrap items-center gap-3 pt-1">
               <Link href="/">
-                <Button className="relative overflow-hidden h-10 px-5 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#ea5857] text-white transition-transform duration-200 hover:-translate-y-0.5">
+                <Button className="relative overflow-hidden h-10 px-5 text-xs font-semibold bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white transition-transform duration-200 hover:-translate-y-0.5">
                   <span
                     aria-hidden="true"
                     className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
@@ -177,31 +184,31 @@ export function OverviewShowcase() {
               <Link href="/stems">
                 <Button
                   variant="outline"
-                  className="h-10 px-4 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                  className="h-10 px-4 text-xs font-semibold bg-[var(--bg-card)] dark:bg-transparent border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-primary)] dark:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-[#18181c] dark:hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
                 >
-                  <AudioLines className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <AudioLines className="h-3.5 w-3.5 mr-1.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
                   <span>Stem Separator</span>
                 </Button>
               </Link>
               <Link href="/creative/remove-background">
                 <Button
                   variant="outline"
-                  className="h-10 px-4 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                  className="h-10 px-4 text-xs font-semibold bg-[var(--bg-card)] dark:bg-transparent border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-primary)] dark:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-[#18181c] dark:hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
                   <span>Background Remover</span>
                 </Button>
               </Link>
             </div>
 
             {/* Key Stats Strip */}
-            <div className="animate-fade-up animate-delay-4 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="animate-fade-up animate-delay-4 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[var(--border)] dark:border-[#27272a]">
               {stats.map((s) => (
                 <div key={s.label}>
-                  <div className="text-base sm:text-lg font-bold font-mono text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-base sm:text-lg font-bold font-mono text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     {s.value}
                   </div>
-                  <div className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa]">
                     {s.label}
                   </div>
                 </div>
@@ -211,37 +218,42 @@ export function OverviewShowcase() {
 
           {/* Right Hero Floating Studio Workspace Card with Live Animated Waveform */}
           <div className="lg:col-span-5 animate-fade-up animate-delay-2">
-            <div className="animate-float-slow rounded-[10px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#09090b] p-4 space-y-3.5 shadow-sm">
-              <div className="flex items-center justify-between pb-2.5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="animate-float-slow rounded-[10px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#09090b] p-4 space-y-3.5 shadow-none">
+              <div className="flex items-center justify-between pb-2.5 border-b border-[var(--border)] dark:border-[#27272a]">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#fb6b6a]" />
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] dark:bg-[#fb6b6a]" />
+                  <span className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     Edito Studio Workspace
                   </span>
                 </div>
-                <Badge variant="outline" className="text-[10px] font-mono text-[#10b981] border-[#10b981]/30">
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-mono bg-[#E6F6EC] border-[#9ED9B5] text-[#0F6B3F] dark:bg-transparent dark:text-[#10b981] dark:border-[#10b981]/30"
+                >
                   Local Sandbox Active
                 </Badge>
               </div>
 
               {/* Animated Live Equalizer Waveform Track Preview + Sweeping Playhead */}
-              <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] space-y-2">
+              <div className="p-3 rounded-[6px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-mono font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
-                    <Mic2 className="h-3.5 w-3.5 text-[#fb6b6a]" />
+                  <span className="font-mono font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                    <Mic2 className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
                     Multitrack Audio &amp; Stem Engine
                   </span>
-                  <span className="font-mono text-[10px] text-[#fb6b6a]">48 kHz DSP</span>
+                  <span className="font-mono text-[10px] font-semibold text-[var(--accent-text)] dark:text-[#fb6b6a]">48 kHz DSP</span>
                 </div>
                 <div className="relative h-14 flex items-end gap-1 px-1 overflow-hidden">
                   {previewWaveform.map((h, i) => (
                     <div
                       key={i}
-                      className="flex-1 rounded-[1px] animate-wave-bar"
+                      className={`flex-1 rounded-[1px] animate-wave-bar ${
+                        i < 12
+                          ? "bg-[var(--accent)] dark:bg-[#fb6b6a]/92"
+                          : "bg-[#C5CAD6] dark:bg-[#6b7280]/40"
+                      }`}
                       style={{
                         height: `${h}%`,
-                        backgroundColor: i < 12 ? "#fb6b6a" : "#6b7280",
-                        opacity: i < 12 ? 0.92 : 0.4,
                         animationDelay: `${(i % 7) * 130}ms`,
                         animationDuration: `${1.1 + (i % 4) * 0.25}s`,
                       }}
@@ -250,7 +262,7 @@ export function OverviewShowcase() {
                   {/* Sweeping animated playhead */}
                   <div className="pointer-events-none absolute inset-y-0 left-0 right-4">
                     <div className="h-full w-full animate-playhead-sweep">
-                      <div className="h-full w-[2px] bg-[#fb6b6a] shadow-[0_0_8px_rgba(251,107,106,0.85)]" />
+                      <div className="h-full w-[2px] bg-[var(--accent)] dark:bg-[#fb6b6a] shadow-[0_0_8px_rgba(220,74,52,0.55)] dark:shadow-[0_0_8px_rgba(251,107,106,0.85)]" />
                     </div>
                   </div>
                 </div>
@@ -260,64 +272,64 @@ export function OverviewShowcase() {
               <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/audio/merger"
-                  className="group p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+                  className="group p-2.5 rounded-[6px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                    <ArrowRight className="h-3 w-3 text-[#6b7280] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
+                    <Layers className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+                    <ArrowRight className="h-3 w-3 text-[#8A90A0] dark:text-[#6b7280] group-hover:text-[var(--accent-text)] dark:group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     Audio Merger
                   </div>
-                  <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[10px] text-[var(--text-muted)] dark:text-[#a1a1aa]">
                     Crossfade &amp; Waveform
                   </div>
                 </Link>
 
                 <Link
                   href="/audio/split"
-                  className="group p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+                  className="group p-2.5 rounded-[6px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <Scissors className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                    <ArrowRight className="h-3 w-3 text-[#6b7280] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
+                    <Scissors className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+                    <ArrowRight className="h-3 w-3 text-[#8A90A0] dark:text-[#6b7280] group-hover:text-[var(--accent-text)] dark:group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     Split Audio
                   </div>
-                  <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[10px] text-[var(--text-muted)] dark:text-[#a1a1aa]">
                     MP3, WAV &amp; ZIP Clips
                   </div>
                 </Link>
 
                 <Link
                   href="/creative/resize-image"
-                  className="group p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+                  className="group p-2.5 rounded-[6px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <Maximize className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                    <ArrowRight className="h-3 w-3 text-[#6b7280] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
+                    <Maximize className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+                    <ArrowRight className="h-3 w-3 text-[#8A90A0] dark:text-[#6b7280] group-hover:text-[var(--accent-text)] dark:group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     Image Resizer
                   </div>
-                  <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[10px] text-[var(--text-muted)] dark:text-[#a1a1aa]">
                     Batch PNG &amp; Presets
                   </div>
                 </Link>
 
                 <Link
                   href="/creative/photo-editor"
-                  className="group p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+                  className="group p-2.5 rounded-[6px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <Wand2 className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                    <ArrowRight className="h-3 w-3 text-[#6b7280] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
+                    <Wand2 className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+                    <ArrowRight className="h-3 w-3 text-[#8A90A0] dark:text-[#6b7280] group-hover:text-[var(--accent-text)] dark:group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     Photo Canvas
                   </div>
-                  <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[10px] text-[var(--text-muted)] dark:text-[#a1a1aa]">
                     Filters, Crop &amp; Draw
                   </div>
                 </Link>
@@ -331,14 +343,14 @@ export function OverviewShowcase() {
       {/* CONTINUOUS TOOL CAPABILITIES MARQUEE                                  */}
       {/* ===================================================================== */}
       <ScrollReveal direction="up">
-        <div className="relative overflow-hidden rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] py-2.5">
+        <div className="relative overflow-hidden rounded-[8px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#121215] py-2.5">
           <div className="animate-marquee flex items-center gap-3">
             {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
               <span
                 key={`${item}-${idx}`}
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] text-[11px] font-mono text-[#111827] dark:text-[#f4f4f5] whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#18181c] text-[11px] font-mono text-[var(--text-primary)] dark:text-[#f4f4f5] whitespace-nowrap"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#fb6b6a]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] dark:bg-[#fb6b6a]" />
                 {item}
               </span>
             ))}
@@ -352,14 +364,14 @@ export function OverviewShowcase() {
       <section className="space-y-5">
         <ScrollReveal direction="left">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#fb6b6a] uppercase tracking-wider mb-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[var(--accent-text)] dark:text-[#fb6b6a] uppercase tracking-wider mb-1">
               <Sliders className="h-3.5 w-3.5" />
               <span>About Edito • How It Works</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5]">
               Built to Replace Slow, Upload-Heavy Cloud Editors
             </h2>
-            <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] dark:text-[#a1a1aa] mt-1 leading-relaxed">
               Most online editors force you to upload personal songs, family photos, and raw video clips to remote servers just to trim a track or remove a background. Edito runs the entire studio directly inside your browser for instant speed and total privacy.
             </p>
           </div>
@@ -370,19 +382,19 @@ export function OverviewShowcase() {
             const Icon = item.icon;
             return (
               <ScrollReveal key={item.step} delayMs={idx * 100} direction="up">
-                <Card className="h-full group p-5 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:-translate-y-1.5 transition-all duration-300">
+                <Card className="h-full group p-5 border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a] hover:-translate-y-1.5 transition-all duration-300">
                   <div className="flex items-center justify-between mb-3">
-                    <div className="h-9 w-9 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#fb6b6a] group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300">
+                    <div className="h-9 w-9 rounded-[6px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#18181c] flex items-center justify-center text-[var(--accent-text)] dark:text-[#fb6b6a] group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300">
                       <Icon className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-xs font-bold text-[#fb6b6a] bg-[#fb6b6a]/10 px-2 py-0.5 rounded-[4px] group-hover:bg-[#fb6b6a] group-hover:text-white transition-colors">
+                    <span className="font-mono text-xs font-bold text-[var(--accent-text)] dark:text-[#fb6b6a] bg-[var(--accent-soft)] dark:bg-[#fb6b6a]/10 px-2 py-0.5 rounded-[4px] group-hover:bg-[var(--accent-btn)] dark:group-hover:bg-[#fb6b6a] group-hover:text-white transition-colors">
                       STEP {item.step}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-[#111827] dark:text-[#f4f4f5]">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
+                  <p className="text-xs text-[var(--text-muted)] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
                     {item.desc}
                   </p>
                 </Card>
@@ -399,16 +411,16 @@ export function OverviewShowcase() {
         <ScrollReveal direction="left">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Three Creative Suites in One Workspace
               </h2>
-              <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+              <p className="text-xs text-[var(--text-muted)] dark:text-[#a1a1aa] mt-0.5">
                 Switch effortlessly between audio engineering, photo processing, and video utilities.
               </p>
             </div>
             <Link
               href="/"
-              className="text-xs font-medium text-[#fb6b6a] hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold text-[var(--accent-text)] dark:text-[#fb6b6a] hover:underline inline-flex items-center gap-1"
             >
               View all tools
               <ArrowRight className="h-3.5 w-3.5" />
@@ -422,19 +434,19 @@ export function OverviewShowcase() {
             const isCardLink = "isCardLink" in pillar && pillar.isCardLink;
             const cardInner = (
               <Card
-                className={`h-full p-5 flex flex-col justify-between border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a]/60 hover:-translate-y-1.5 transition-all duration-300 ${
+                className={`h-full p-5 flex flex-col justify-between border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a]/60 hover:-translate-y-1.5 transition-all duration-300 ${
                   isCardLink ? "cursor-pointer group" : ""
                 }`}
               >
                 <div className="space-y-3">
-                  <div className="h-9 w-9 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#fb6b6a] group-hover:scale-110 transition-transform duration-300">
+                  <div className="h-9 w-9 rounded-[6px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#18181c] flex items-center justify-center text-[var(--accent-text)] dark:text-[#fb6b6a] group-hover:scale-110 transition-transform duration-300">
                     <Icon className="h-4.5 w-4.5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)] dark:text-[#f4f4f5] group-hover:text-[var(--accent-text)] dark:group-hover:text-[#fb6b6a] transition-colors">
                       {pillar.title}
                     </h3>
-                    <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+                    <p className="text-xs text-[var(--text-muted)] dark:text-[#a1a1aa] mt-1 leading-relaxed">
                       {pillar.desc}
                     </p>
                   </div>
@@ -442,18 +454,18 @@ export function OverviewShowcase() {
                     {pillar.highlights.map((item) => (
                       <li
                         key={item}
-                        className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] flex items-center gap-1.5"
+                        className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa] flex items-center gap-1.5"
                       >
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#fb6b6a] shrink-0" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] dark:bg-[#fb6b6a] shrink-0" />
                         <span>{item}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="pt-4 mt-4 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="pt-4 mt-4 border-t border-[var(--border)] dark:border-[#27272a]">
                   {isCardLink ? (
-                    <div className="w-full h-8 px-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] group-hover:border-[#fb6b6a] group-hover:text-[#fb6b6a] flex items-center justify-between text-xs font-medium transition-colors">
+                    <div className="w-full h-8 px-3 rounded-[6px] border border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-primary)] dark:text-[#f4f4f5] group-hover:bg-[#FBF8F2] group-hover:border-[#CFC6B3] group-hover:text-[var(--accent-text)] dark:group-hover:bg-transparent dark:group-hover:border-[#fb6b6a] dark:group-hover:text-[#fb6b6a] flex items-center justify-between text-xs font-medium transition-colors">
                       <span>{pillar.cta}</span>
                       <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition-transform duration-200" />
                     </div>
@@ -462,7 +474,7 @@ export function OverviewShowcase() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="w-full h-8 text-xs justify-between border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                        className="w-full h-8 text-xs justify-between bg-[var(--bg-card)] dark:bg-transparent border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-primary)] dark:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] hover:text-[var(--accent-text)] dark:hover:bg-[#18181c] dark:hover:border-[#fb6b6a] dark:hover:text-[#fb6b6a]"
                       >
                         <span>{pillar.cta}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -496,14 +508,14 @@ export function OverviewShowcase() {
       {/* ===================================================================== */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ScrollReveal direction="left" delayMs={60}>
-          <Card className="h-full p-5 border-[#10b981]/30 bg-[#10b981]/5 dark:bg-[#10b981]/10 space-y-3 hover:-translate-y-0.5 transition-transform duration-300">
+          <Card className="h-full p-5 border-[#9ED9B5] dark:border-[#10b981]/30 bg-[#E6F6EC] dark:bg-[#10b981]/10 space-y-3 hover:-translate-y-0.5 transition-transform duration-300">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-[#111827] dark:text-[#f4f4f5]">
+              <span className="text-sm font-bold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Edito Browser Studio
               </span>
-              <Badge className="bg-[#10b981] text-white text-[10px]">Client-Side</Badge>
+              <Badge className="bg-[#0F6B3F] dark:bg-[#10b981] text-white text-[10px]">Client-Side</Badge>
             </div>
-            <ul className="space-y-2 text-xs text-[#111827] dark:text-[#e4e4e7]">
+            <ul className="space-y-2 text-xs text-[var(--text-primary)] dark:text-[#e4e4e7]">
               {[
                 "Zero server uploads — media never leaves your computer or phone",
                 "Instant export with no cloud render queues or daily credit limits",
@@ -511,7 +523,7 @@ export function OverviewShowcase() {
                 "Active session auto-wipes from browser storage when you close the app",
               ].map((point) => (
                 <li key={point} className="flex items-start gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#10b981] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="h-4 w-4 text-[#0F6B3F] dark:text-[#10b981] shrink-0 mt-0.5" />
                   <span>{point}</span>
                 </li>
               ))}
@@ -520,14 +532,14 @@ export function OverviewShowcase() {
         </ScrollReveal>
 
         <ScrollReveal direction="right" delayMs={140}>
-          <Card className="h-full p-5 border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] space-y-3 hover:-translate-y-0.5 transition-transform duration-300">
+          <Card className="h-full p-5 border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#121215] space-y-3 hover:-translate-y-0.5 transition-transform duration-300">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-[#111827] dark:text-[#f4f4f5]">
+              <span className="text-sm font-bold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Traditional Online Tools
               </span>
-              <Badge variant="outline" className="text-[10px]">Cloud Servers</Badge>
+              <Badge variant="outline" className="text-[10px] border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-body)] dark:bg-transparent dark:border-[#27272a] dark:text-[#a1a1aa]">Cloud Servers</Badge>
             </div>
-            <ul className="space-y-2 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+            <ul className="space-y-2 text-xs text-[var(--text-muted)] dark:text-[#a1a1aa]">
               {[
                 "Uploads gigabytes of private tracks, photos, and videos to remote servers",
                 "Slow upload times, queue wait timers, and file size caps",
@@ -535,7 +547,7 @@ export function OverviewShowcase() {
                 "Requires account creation and keeps uploaded assets on third-party storage",
               ].map((point) => (
                 <li key={point} className="flex items-start gap-2">
-                  <XCircle className="h-4 w-4 text-[#ef4444]/80 shrink-0 mt-0.5" />
+                  <XCircle className="h-4 w-4 text-[var(--accent-text)] dark:text-[#ef4444]/80 shrink-0 mt-0.5" />
                   <span>{point}</span>
                 </li>
               ))}
@@ -547,44 +559,44 @@ export function OverviewShowcase() {
       {/* ===================================================================== */}
       {/* PRIVACY & ARCHITECTURE HIGHLIGHTS                                     */}
       {/* ===================================================================== */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-6 border-t border-[#e5e7eb] dark:border-[#27272a]">
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-6 border-t border-[var(--border)] dark:border-[#27272a]">
         <ScrollReveal delayMs={0}>
-          <div className="h-full p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#10b981]/50 hover:-translate-y-0.5 transition-all duration-300">
+          <div className="h-full p-4 rounded-[8px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none hover:border-[#9ED9B5] dark:hover:border-[#10b981]/50 hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center gap-2 mb-1.5">
-              <ShieldCheck className="h-4 w-4 text-[#10b981]" />
-              <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <ShieldCheck className="h-4 w-4 text-[#0F6B3F] dark:text-[#10b981]" />
+              <h3 className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Zero Server Uploads
               </h3>
             </div>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+            <p className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
               Every audio file, image, and video clip stays inside your browser sandbox. Nothing is uploaded or stored on external cloud servers.
             </p>
           </div>
         </ScrollReveal>
 
         <ScrollReveal delayMs={100}>
-          <div className="h-full p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a]/50 hover:-translate-y-0.5 transition-all duration-300">
+          <div className="h-full p-4 rounded-[8px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a]/50 hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center gap-2 mb-1.5">
-              <Zap className="h-4 w-4 text-[#fb6b6a]" />
-              <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Zap className="h-4 w-4 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+              <h3 className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Instant Native Performance
               </h3>
             </div>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+            <p className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
               Built on Web Audio API, Canvas 2D, WebAssembly, and WebGPU for fast neural cutout, stem separation, and millisecond audio cuts.
             </p>
           </div>
         </ScrollReveal>
 
         <ScrollReveal delayMs={200}>
-          <div className="h-full p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] hover:border-[#fb6b6a]/50 hover:-translate-y-0.5 transition-all duration-300">
+          <div className="h-full p-4 rounded-[8px] border border-[#E8E2D5] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] shadow-[var(--shadow)] dark:shadow-none hover:border-[var(--accent-text)] dark:hover:border-[#fb6b6a]/50 hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center gap-2 mb-1.5">
-              <Lock className="h-4 w-4 text-[#fb6b6a]" />
-              <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Lock className="h-4 w-4 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+              <h3 className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
                 Session-Only Local Projects
               </h3>
             </div>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+            <p className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
               Your active session survives accidental page refreshes locally and wipes automatically when you close the web app.
             </p>
           </div>

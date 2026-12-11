@@ -87,7 +87,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
         />
       </head>
-      <body className="min-h-screen bg-white dark:bg-[#09090b] text-[#111827] dark:text-[#f4f4f5] selection:bg-[#fb6b6a] selection:text-white">
+      <body className="min-h-screen bg-[var(--bg-page)] dark:bg-[#09090b] text-[var(--text-primary)] dark:text-[#f4f4f5] selection:bg-[var(--accent)] dark:selection:bg-[#fb6b6a] selection:text-white">
         <ThemeProvider>
           <ResponsiveShell>{children}</ResponsiveShell>
         </ThemeProvider>
