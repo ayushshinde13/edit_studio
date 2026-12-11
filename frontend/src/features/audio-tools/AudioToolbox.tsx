@@ -37,6 +37,7 @@ import {
   Clock,
   ArrowUp,
   ArrowDown,
+  AudioLines,
 } from "lucide-react";
 import { fetchSongLyrics, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
@@ -51,6 +52,8 @@ import {
   audioBufferToWav,
   audioBufferToMp3,
   exportAudioBlob,
+  exportAudioBlobAsync,
+  triggerBlobDownload,
   sliceAudioBuffer,
   removeAudioSegment,
   applyAudioFades,
@@ -440,6 +443,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [mergeElapsedTime, setMergeElapsedTime] = React.useState(0);
   const [isMerged, setIsMerged] = React.useState(false);
   const [mergedDuration, setMergedDuration] = React.useState(0);
+  const mergerScrubbingRef = React.useRef(false);
+  const playTokenRef = React.useRef(0);
 
   // 9. Compress params
   const [compressionRatio, setCompressionRatio] = React.useState(60);
@@ -461,28 +466,35 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
   // Export state
   const [isExporting, setIsExporting] = React.useState(false);
+  const [exportProgress, setExportProgress] = React.useState(0);
 
   const stopAudio = React.useCallback(() => {
+    playTokenRef.current += 1;
     if (activeSourceRef.current) {
       try {
+        activeSourceRef.current.onended = null;
         activeSourceRef.current.stop();
         activeSourceRef.current.disconnect();
-      } catch {}
+      } catch { }
       activeSourceRef.current = null;
     }
     setIsPlaying(false);
   }, []);
 
-  const playAudio = React.useCallback((offset = 0) => {
+  const playAudio = React.useCallback(async (offset = 0) => {
     if (!decodedBuffer) {
       return;
     }
     stopAudio();
+    const myToken = ++playTokenRef.current;
 
     try {
       const ctx = getAudioContext();
       if (ctx.state === "suspended") {
-        ctx.resume();
+        await ctx.resume();
+      }
+      if (myToken !== playTokenRef.current) {
+        return;
       }
 
       const source = ctx.createBufferSource();
@@ -675,7 +687,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       playbackStartOffsetRef.current = safeOffset;
 
       source.onended = () => {
-        setIsPlaying(false);
+        if (activeSourceRef.current === source) {
+          activeSourceRef.current = null;
+          setIsPlaying(false);
+        }
       };
       setIsPlaying(true);
     } catch (e) {
@@ -723,6 +738,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     if (isPlaying && decodedBuffer) {
       const tick = () => {
         try {
+          const activeDur = toolId === "merger" && mergedDuration > 0 ? mergedDuration : duration;
           const ctx = getAudioContext();
           const elapsed = ctx.currentTime - playbackStartTimeRef.current;
           const next = playbackStartOffsetRef.current + elapsed;
@@ -731,7 +747,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             setCurrentTime(trimStart);
             return;
           } else if (toolId === "cutter" && cutterMode === "remove" && next >= trimStart && next < trimEnd) {
-            if (trimEnd < duration - 0.05) {
+            if (trimEnd < activeDur - 0.05) {
               setCurrentTime(trimEnd);
               playAudio(trimEnd);
             } else {
@@ -739,12 +755,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               setCurrentTime(0);
             }
             return;
-          } else if (next >= duration) {
+          } else if (next >= activeDur) {
             stopAudio();
             setCurrentTime(0);
             return;
           }
-          setCurrentTime(next);
+          if (!mergerScrubbingRef.current) {
+            setCurrentTime(next);
+          }
           animId = requestAnimationFrame(tick);
         } catch {
           animId = requestAnimationFrame(tick);
@@ -755,7 +773,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPlaying, duration, trimStart, trimEnd, toolId, cutterMode, decodedBuffer, playAudio, stopAudio]);
+  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, decodedBuffer, playAudio, stopAudio]);
 
   // Component unmount cleanup
   React.useEffect(() => {
@@ -764,7 +782,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         try {
           activeSourceRef.current.stop();
           activeSourceRef.current.disconnect();
-        } catch {}
+        } catch { }
         activeSourceRef.current = null;
       }
     };
@@ -785,7 +803,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           musicGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
           musicGainRef.current.gain.setTargetAtTime(mVol, ctx.currentTime, 0.015);
         }
-      } catch {}
+      } catch { }
     }
   }, [vocalMuted, vocalVolume, musicMuted, musicVolume, toolId]);
 
@@ -796,7 +814,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         const ctx = getAudioContext();
         const effectiveRate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
         activeSourceRef.current.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-      } catch {}
+      } catch { }
     }
   }, [pitchSemitones, toolId]);
 
@@ -806,7 +824,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       try {
         const ctx = getAudioContext();
         activeSourceRef.current.playbackRate.setValueAtTime(speedVal, ctx.currentTime);
-      } catch {}
+      } catch { }
     }
   }, [speedVal, toolId]);
 
@@ -817,37 +835,70 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         const ctx = getAudioContext();
         const vol = cutterMuted ? 0 : cutterVolume / 100;
         cutterGainRef.current.gain.setTargetAtTime(vol, ctx.currentTime, 0.015);
-      } catch {}
+      } catch { }
     }
   }, [cutterMuted, cutterVolume, toolId]);
 
-  // Compute mirrored waveform peaks from decoded audio buffer
+  // Compute mirrored waveform peaks from decoded audio buffer across all channels
   const cutterWaveBars = React.useMemo(() => {
-    const barCount = 140;
+    const barCount = 180;
     if (!decodedBuffer) {
       return Array.from({ length: barCount }, (_, idx) => {
         const wave = Math.abs(Math.sin(idx * 0.27) * 0.55 + Math.cos(idx * 0.13) * 0.3);
         return Math.max(12, Math.min(92, Math.round(wave * 85)));
       });
     }
-    const ch = decodedBuffer.getChannelData(0);
-    const step = Math.max(1, Math.floor(ch.length / barCount));
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < decodedBuffer.numberOfChannels; c++) {
+      channels.push(decodedBuffer.getChannelData(c));
+    }
+    const totalLen = decodedBuffer.length;
+    const step = Math.max(1, Math.floor(totalLen / barCount));
     const bars: number[] = [];
     let maxVal = 0.01;
     for (let i = 0; i < barCount; i++) {
       const start = i * step;
-      const end = Math.min(ch.length, start + step);
+      const end = Math.min(totalLen, start + step);
       let peak = 0;
-      const stride = Math.max(1, Math.floor((end - start) / 24));
+      const stride = Math.max(1, Math.floor((end - start) / 200));
       for (let s = start; s < end; s += stride) {
-        const v = Math.abs(ch[s]);
-        if (v > peak) peak = v;
+        for (let c = 0; c < channels.length; c++) {
+          const v = Math.abs(channels[c][s]);
+          if (v > peak) peak = v;
+        }
       }
       if (peak > maxVal) maxVal = peak;
       bars.push(peak);
     }
-    return bars.map((p) => Math.max(8, Math.min(96, Math.round((p / maxVal) * 94))));
+    return bars.map((p) => Math.max(4, Math.min(98, Math.round((p / maxVal) * 96))));
   }, [decodedBuffer]);
+
+  const safeMergedDur = Math.max(0.01, mergedDuration || duration || 0.01);
+  const mergedPlayheadPct = Math.max(0, Math.min(100, (currentTime / safeMergedDur) * 100));
+
+  const mergedTrackSegments = React.useMemo(() => {
+    const segments: { idx: number; name: string; startPct: number; widthPct: number; startSec: number }[] = [];
+    let segCursor = 0;
+    mergeFiles.forEach((mf, idx) => {
+      const dur = trackDurations[idx] || 0;
+      if (dur <= 0) return;
+      const startSec = segCursor;
+      const endSec = Math.min(safeMergedDur, startSec + dur);
+      const startPct = (startSec / safeMergedDur) * 100;
+      const widthPct = Math.max(2, ((endSec - startSec) / safeMergedDur) * 100);
+      segments.push({ idx, name: mf.name, startPct, widthPct, startSec });
+      segCursor = Math.max(0, endSec - crossfadeSecs);
+    });
+    return segments;
+  }, [mergeFiles, trackDurations, crossfadeSecs, safeMergedDur]);
+
+  const calcMergerSeekSec = React.useCallback(
+    (clientX: number, rect: DOMRect) => {
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      return Math.round(ratio * safeMergedDur * 100) / 100;
+    },
+    [safeMergedDur]
+  );
 
   // Pointer drag handling for Cutter waveform handles & scrub playhead
   React.useEffect(() => {
@@ -972,7 +1023,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         URL.revokeObjectURL(url);
       };
       a.src = url;
-    } catch {}
+    } catch { }
   };
 
   const handleAddMergeFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1072,6 +1123,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       setMergeStage("Finalizing merged audio buffer...");
       await new Promise((r) => setTimeout(r, 80));
 
+      stopAudio();
       setDecodedBuffer(merged);
       setDuration(merged.duration);
       setMergedDuration(merged.duration);
@@ -1086,13 +1138,15 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       if (autoDownload) {
         const effectiveExt = format.toLowerCase().trim() === "wav" ? "wav" : "mp3";
         const effectiveKbps = parseInt(bitrate || compressBitrate || "192", 10);
-        const blob = exportAudioBlob(merged, effectiveExt, effectiveKbps);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `edito_merged_tracks_${Date.now()}.${effectiveExt}`;
-        a.click();
-        URL.revokeObjectURL(url);
+        setIsExporting(true);
+        setExportProgress(5);
+        try {
+          const blob = await exportAudioBlobAsync(merged, effectiveExt, effectiveKbps, setExportProgress);
+          triggerBlobDownload(blob, `edito_merged_tracks_${Date.now()}.${effectiveExt}`);
+        } finally {
+          setIsExporting(false);
+          setExportProgress(0);
+        }
       }
     } catch (err: any) {
       console.error("Merge error:", err);
@@ -1128,7 +1182,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
   const handleExport = async (customStem?: "instrumental" | "vocal") => {
     setIsExporting(true);
-    await new Promise((r) => setTimeout(r, 400));
+    setExportProgress(5);
+    await new Promise((r) => setTimeout(r, 60));
 
     try {
       let sourceBuf = decodedBuffer;
@@ -1170,12 +1225,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
         const zipped = zipSync(zipData);
         const zipBlob = new Blob([zipped.buffer as ArrayBuffer], { type: "application/zip" });
-        const zipUrl = URL.createObjectURL(zipBlob);
-        const aZip = document.createElement("a");
-        aZip.href = zipUrl;
-        aZip.download = `${baseName}_split_segments.zip`;
-        aZip.click();
-        URL.revokeObjectURL(zipUrl);
+        triggerBlobDownload(zipBlob, `${baseName}_split_segments.zip`);
         return;
       }
 
@@ -1237,11 +1287,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         effectiveKbps = parseInt(compressBitrate || "128", 10);
       }
 
-      // Export genuine sound as MP3 or WAV
-      const blob = exportAudioBlob(exportBuf, effectiveExt, effectiveKbps);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
+      // Export genuine sound as MP3 or WAV (chunked non-blocking with progress)
+      const blob = await exportAudioBlobAsync(exportBuf, effectiveExt, effectiveKbps, (pct) => {
+        setExportProgress(pct);
+        if (toolId === "cutter") {
+          setCutterExportProgress(pct);
+        }
+      });
 
       let filename = `edito_${toolId}_${Date.now()}.${effectiveExt}`;
       if (toolId === "vocal-remover") {
@@ -1266,14 +1318,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         filename = `edito_multitrack_mix_${Date.now()}.${exportExt}`;
       }
 
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, filename);
     } catch (err) {
       console.error("Export error:", err);
       alert("Error exporting audio file. Please try again.");
     } finally {
       setIsExporting(false);
+      setExportProgress(0);
       setCutterExportProgress(0);
     }
   };
@@ -1313,17 +1364,17 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   {file
                     ? file.name
                     : toolId === "video-to-audio"
-                    ? "Select or drag a video file (MP4, WebM, MOV, MKV)"
-                    : toolId === "vocal-remover"
-                    ? "Select or drag any song to remove vocals"
-                    : "Select or drag an audio file"}
+                      ? "Select or drag a video file (MP4, WebM, MOV, MKV)"
+                      : toolId === "vocal-remover"
+                        ? "Select or drag any song to remove vocals"
+                        : "Select or drag an audio file"}
                 </span>
                 <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
                   {file
                     ? `${formatBytes(file.size)} • Ready for processing`
                     : toolId === "video-to-audio"
-                    ? "MP4, WebM, MOV, AVI, MKV • Instant In-Browser Audio Extraction"
-                    : "MP3, WAV, AAC, FLAC, M4A, OGG • 100% Client-Side DSP"}
+                      ? "MP4, WebM, MOV, AVI, MKV • Instant In-Browser Audio Extraction"
+                      : "MP3, WAV, AAC, FLAC, M4A, OGG • 100% Client-Side DSP"}
                 </span>
               </div>
             </div>
@@ -1353,7 +1404,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             size="sm"
             onClick={() => {
               if (toolId === "merger") {
-                executeMerge(true);
+                if (decodedBuffer && isMerged) {
+                  handleExport();
+                } else {
+                  executeMerge(true);
+                }
               } else {
                 handleExport();
               }
@@ -1370,18 +1425,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             {isExporting || isMerging
               ? "Rendering..."
               : toolId === "video-to-audio"
-              ? "Extract & Download"
-              : toolId === "vocal-remover"
-              ? "Download Karaoke"
-              : toolId === "merger"
-              ? "Merge & Export"
-              : toolId === "compress"
-              ? "Compress & Save"
-              : toolId === "split"
-              ? "Split & Download ZIP"
-              : toolId === "mix"
-              ? "Export Master Mix"
-              : "Export File"}
+                ? "Extract & Download"
+                : toolId === "vocal-remover"
+                  ? "Download Karaoke"
+                  : toolId === "merger"
+                    ? "Merge & Export"
+                    : toolId === "compress"
+                      ? "Compress & Save"
+                      : toolId === "split"
+                        ? "Split & Download ZIP"
+                        : toolId === "mix"
+                          ? "Export Master Mix"
+                          : "Export File"}
           </Button>
         </div>
 
@@ -1438,11 +1493,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         if (next) setVocalVolume(0);
                         else setVocalVolume(80);
                       }}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${
-                        vocalMuted || vocalVolume === 0
-                          ? "bg-[#fb6b6a] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                      }`}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${vocalMuted || vocalVolume === 0
+                        ? "bg-[#fb6b6a] text-white border-transparent"
+                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                        }`}
                     >
                       {vocalMuted || vocalVolume === 0 ? "Muted" : "Mute"}
                     </button>
@@ -1482,11 +1536,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     <button
                       type="button"
                       onClick={() => setMusicMuted(!musicMuted)}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${
-                        musicMuted
-                          ? "bg-[#38bdf8] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                      }`}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${musicMuted
+                        ? "bg-[#38bdf8] text-white border-transparent"
+                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                        }`}
                     >
                       {musicMuted ? "Muted" : "Mute"}
                     </button>
@@ -1522,11 +1575,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <button
                     key={st}
                     onClick={() => setPitchSemitones(st)}
-                    className={`h-7 px-2 rounded-[3px] border transition-colors ${
-                      pitchSemitones === st
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                    }`}
+                    className={`h-7 px-2 rounded-[3px] border transition-colors ${pitchSemitones === st
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                      }`}
                   >
                     {st > 0 ? `+${st}` : st}
                   </button>
@@ -1554,22 +1606,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       <button
                         type="button"
                         onClick={() => setLyricsMode("karaoke")}
-                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors ${
-                          lyricsMode === "karaoke"
-                            ? "bg-[#fb6b6a] text-white"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                        }`}
+                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors ${lyricsMode === "karaoke"
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          }`}
                       >
                         Karaoke Sync
                       </button>
                       <button
                         type="button"
                         onClick={() => setLyricsMode("edit")}
-                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                          lyricsMode === "edit"
-                            ? "bg-[#fb6b6a] text-white"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                        }`}
+                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsMode === "edit"
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          }`}
                       >
                         Full / Edit
                       </button>
@@ -1580,22 +1630,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       <button
                         type="button"
                         onClick={() => handleSwitchScript("hinglish")}
-                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                          lyricsScript === "hinglish"
-                            ? "bg-[#fb6b6a] text-white font-medium"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                        }`}
+                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsScript === "hinglish"
+                          ? "bg-[#fb6b6a] text-white font-medium"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          }`}
                       >
                         Hinglish
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSwitchScript("hindi")}
-                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                          lyricsScript === "hindi"
-                            ? "bg-[#fb6b6a] text-white font-medium"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                        }`}
+                        className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsScript === "hindi"
+                          ? "bg-[#fb6b6a] text-white font-medium"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          }`}
                       >
                         हिंदी (Hindi)
                       </button>
@@ -1716,11 +1764,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           <div
                             key={idx}
                             onClick={() => playAudio(line.time)}
-                            className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${
-                              isActive
-                                ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
-                                : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                            }`}
+                            className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${isActive
+                              ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
+                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                              }`}
                           >
                             <span>{line.text}</span>
                             <span className="font-mono text-[10px] opacity-60 ml-2 shrink-0">{formatTime(line.time)}</span>
@@ -1867,11 +1914,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       key={fmt}
                       type="button"
                       onClick={() => setFormat(fmt)}
-                      className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${
-                        format === fmt
-                          ? "bg-[#fb6b6a] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                      }`}
+                      className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${format === fmt
+                        ? "bg-[#fb6b6a] text-white border-transparent"
+                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        }`}
                     >
                       {fmt}
                     </button>
@@ -1887,11 +1933,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       key={br}
                       type="button"
                       onClick={() => setBitrate(br)}
-                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
-                        bitrate === br
-                          ? "bg-[#fb6b6a] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                      }`}
+                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${bitrate === br
+                        ? "bg-[#fb6b6a] text-white border-transparent"
+                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        }`}
                     >
                       {br}k
                     </button>
@@ -1907,22 +1952,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <button
                     type="button"
                     onClick={() => setVideoChannels("stereo")}
-                    className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${
-                      videoChannels === "stereo"
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                    }`}
+                    className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${videoChannels === "stereo"
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      }`}
                   >
                     Stereo (2.0)
                   </button>
                   <button
                     type="button"
                     onClick={() => setVideoChannels("mono")}
-                    className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${
-                      videoChannels === "mono"
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                    }`}
+                    className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${videoChannels === "mono"
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      }`}
                   >
                     Mono (1.0)
                   </button>
@@ -2089,9 +2132,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 >
                   <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
                   <div
-                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${
-                      cutterActiveHandle === "start" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
-                    }`}
+                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${cutterActiveHandle === "start" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                      }`}
                     style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
                   />
                 </div>
@@ -2113,9 +2155,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 >
                   <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
                   <div
-                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${
-                      cutterActiveHandle === "end" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
-                    }`}
+                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${cutterActiveHandle === "end" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                      }`}
                     style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
                   />
                 </div>
@@ -2203,11 +2244,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         key={m}
                         type="button"
                         onClick={() => setCutterMode(m)}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase transition-colors ${
-                          cutterMode === m
-                            ? "bg-[#fb6b6a] text-white"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                        }`}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase transition-colors ${cutterMode === m
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                          }`}
                       >
                         {m}
                       </button>
@@ -2301,11 +2341,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         setFadeInDuration(Number(e.target.value));
                         setFadeIn(true);
                       }}
-                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${
-                        fadeIn
-                          ? "text-[#111827] dark:text-[#f4f4f5]"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
-                      }`}
+                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeIn
+                        ? "text-[#111827] dark:text-[#f4f4f5]"
+                        : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                        }`}
                     >
                       {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
                         <option key={`fi-${sec}`} value={sec}>
@@ -2326,11 +2365,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         setFadeOutDuration(Number(e.target.value));
                         setFadeOut(true);
                       }}
-                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${
-                        fadeOut
-                          ? "text-[#111827] dark:text-[#f4f4f5]"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
-                      }`}
+                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeOut
+                        ? "text-[#111827] dark:text-[#f4f4f5]"
+                        : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                        }`}
                     >
                       {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
                         <option key={`fo-${sec}`} value={sec}>
@@ -2406,11 +2444,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     key={fmt}
                     type="button"
                     onClick={() => setFormat(fmt)}
-                    className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${
-                      format === fmt
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                    }`}
+                    className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${format === fmt
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      }`}
                   >
                     {fmt}
                   </button>
@@ -2426,11 +2463,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     key={br}
                     type="button"
                     onClick={() => setBitrate(br)}
-                    className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
-                      bitrate === br
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                    }`}
+                    className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${bitrate === br
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      }`}
                   >
                     {br}k
                   </button>
@@ -2635,10 +2671,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
             )}
 
-            {/* Merged Success Panel */}
+            {/* Merged Success Panel + Interactive Merged Audio Track */}
             {isMerged && !isMerging && (
               <div className="p-4 rounded-[6px] border border-[#10b981]/40 bg-[#10b981]/5 dark:bg-[#10b981]/10 space-y-3 animate-in fade-in">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 text-[#10b981]">
                     <CheckCircle2 className="h-4 w-4" />
                     <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
@@ -2649,26 +2685,212 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     Total Duration: {formatTime(mergedDuration)}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-                  The combined audio is ready in your browser. You can listen right now using the transport controls below or download the file.
-                </p>
-                <div className="flex items-center gap-2 pt-1">
+
+                {/* Interactive Merged Audio Track Waveform */}
+                <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <AudioLines className="h-3.5 w-3.5 text-[#10b981]" />
+                      <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                        Merged Audio Track
+                      </span>
+                      <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                        ({mergeFiles.length} tracks joined)
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] font-semibold text-[#10b981]">
+                      {formatTime(currentTime)} / {formatTime(safeMergedDur)}
+                    </span>
+                  </div>
+
+                  {/* Track Segment Timeline Bar */}
+                  {mergedTrackSegments.length > 0 && (
+                    <div className="relative h-5 w-full rounded-[4px] bg-[#fbfbfb] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden flex items-center">
+                      {mergedTrackSegments.map((seg) => (
+                        <button
+                          key={`seg-${seg.idx}`}
+                          type="button"
+                          onClick={() => {
+                            setCurrentTime(seg.startSec);
+                            playAudio(seg.startSec);
+                          }}
+                          title={`Jump to #${seg.idx + 1} ${seg.name} (${formatTime(seg.startSec)})`}
+                          className="absolute top-0 bottom-0 flex items-center px-1.5 text-[9px] font-mono truncate border-r border-[#fb6b6a]/40 hover:bg-[#10b981]/15 transition-colors text-[#6b7280] dark:text-[#a1a1aa]"
+                          style={{
+                            left: `${seg.startPct}%`,
+                            width: `${Math.min(100 - seg.startPct, seg.widthPct)}%`,
+                          }}
+                        >
+                          <span className="font-bold text-[#fb6b6a] mr-1">#{seg.idx + 1}</span>
+                          <span className="truncate">{seg.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Scrubbable Waveform Track (Explicit height + crisp SVG bars) */}
+                  <div
+                    className="relative w-full rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] overflow-hidden select-none cursor-pointer touch-none"
+                    style={{ height: "96px", minHeight: "96px" }}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      mergerScrubbingRef.current = true;
+                      const sec = calcMergerSeekSec(e.clientX, e.currentTarget.getBoundingClientRect());
+                      setCurrentTime(sec);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!mergerScrubbingRef.current) return;
+                      const sec = calcMergerSeekSec(e.clientX, e.currentTarget.getBoundingClientRect());
+                      setCurrentTime(sec);
+                    }}
+                    onPointerUp={(e) => {
+                      if (!mergerScrubbingRef.current) return;
+                      mergerScrubbingRef.current = false;
+                      try {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      } catch { }
+                      const sec = calcMergerSeekSec(e.clientX, e.currentTarget.getBoundingClientRect());
+                      setCurrentTime(sec);
+                      playAudio(sec);
+                    }}
+                    onPointerCancel={() => {
+                      mergerScrubbingRef.current = false;
+                    }}
+                  >
+                    {/* Played progress tint */}
+                    <div
+                      className="absolute inset-y-0 left-0 bg-[#10b981]/15 pointer-events-none"
+                      style={{ width: `${mergedPlayheadPct}%` }}
+                    />
+
+                    {/* Crossfade Join Boundary Lines */}
+                    {mergedTrackSegments.slice(1).map((seg) => (
+                      <div
+                        key={`join-${seg.idx}`}
+                        className="absolute inset-y-0 w-px border-l border-dashed border-[#fb6b6a]/70 pointer-events-none"
+                        style={{ left: `${seg.startPct}%` }}
+                      />
+                    ))}
+
+                    {/* SVG Mirrored Waveform Bars */}
+                    <svg
+                      viewBox={`0 0 ${cutterWaveBars.length} 100`}
+                      preserveAspectRatio="none"
+                      className="block w-full h-full pointer-events-none"
+                      style={{ width: "100%", height: "96px" }}
+                    >
+                      {cutterWaveBars.map((h, idx) => {
+                        const barPct = ((idx + 0.5) / cutterWaveBars.length) * 100;
+                        const isPassed = barPct <= mergedPlayheadPct;
+                        const upperH = Math.max(4, h * 0.56);
+                        const lowerH = Math.max(3, h * 0.26);
+                        return (
+                          <g key={`m-bar-${idx}`}>
+                            <rect
+                              x={idx + 0.18}
+                              y={64 - upperH}
+                              width={0.64}
+                              height={upperH}
+                              rx={0.2}
+                              fill={isPassed ? "#10b981" : "#6b7280"}
+                              fillOpacity={isPassed ? 0.95 : 0.45}
+                            />
+                            <rect
+                              x={idx + 0.18}
+                              y={66}
+                              width={0.64}
+                              height={lowerH}
+                              rx={0.2}
+                              fill={isPassed ? "#10b981" : "#6b7280"}
+                              fillOpacity={isPassed ? 0.55 : 0.22}
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {/* Playhead Line */}
+                    <div
+                      className="absolute inset-y-0 w-[2px] bg-[#fb6b6a] pointer-events-none shadow-[0_0_8px_rgba(251,107,106,0.75)]"
+                      style={{ left: `calc(${mergedPlayheadPct}% - 1px)` }}
+                    >
+                      <span className="absolute top-1 left-1.5 px-1 py-0.5 rounded bg-[#fb6b6a] text-white font-mono text-[9px] font-bold leading-none whitespace-nowrap">
+                        {formatTime(currentTime)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <span>Click or drag anywhere on the waveform to scrub the merged track</span>
+                    <span>Crossfade: {crossfadeSecs}s</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
                     size="sm"
-                    onClick={() => playAudio(0)}
+                    onClick={togglePlayPause}
                     className="h-8 text-xs bg-[#10b981] hover:bg-[#059669] text-white"
                   >
-                    <Play className="h-3.5 w-3.5 mr-1" />
-                    Play Merged Song
+                    {isPlaying ? (
+                      <>
+                        <Pause className="h-3.5 w-3.5 mr-1" />
+                        Pause Merged Song
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 mr-1" />
+                        Play Merged Song
+                      </>
+                    )}
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
+                    onClick={() => {
+                      setCurrentTime(0);
+                      playAudio(0);
+                    }}
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                    Restart
+                  </Button>
+                  <div className="inline-flex items-center rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] p-0.5 h-8">
+                    {(["mp3", "wav"] as const).map((fmtOpt) => (
+                      <button
+                        key={fmtOpt}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => setFormat(fmtOpt)}
+                        className={`px-2 h-full text-[10px] font-mono uppercase rounded-[4px] transition-colors ${
+                          format.toLowerCase() === fmtOpt
+                            ? "bg-[#10b981] text-white font-bold"
+                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                        }`}
+                      >
+                        {fmtOpt}
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isExporting}
                     onClick={() => handleExport()}
                     className="h-8 text-xs border-[#10b981]/40 hover:bg-[#10b981]/10"
                   >
-                    <Download className="h-3.5 w-3.5 mr-1 text-[#10b981]" />
-                    Download Merged File
+                    {isExporting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin text-[#10b981]" />
+                        {`Encoding ${format.toLowerCase() === "wav" ? "WAV" : "MP3"}... ${exportProgress}%`}
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5 mr-1 text-[#10b981]" />
+                        {`Download Merged ${format.toLowerCase() === "wav" ? "WAV" : "MP3"}`}
+                      </>
+                    )}
                   </Button>
                 </div>
               </div>
@@ -2711,11 +2933,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       key={br}
                       type="button"
                       onClick={() => setCompressBitrate(br)}
-                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
-                        compressBitrate === br
-                          ? "bg-[#fb6b6a] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
-                      }`}
+                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${compressBitrate === br
+                        ? "bg-[#fb6b6a] text-white border-transparent"
+                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        }`}
                     >
                       {br}k
                     </button>
@@ -2782,11 +3003,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <button
                     key={s}
                     onClick={() => setSpeedVal(s)}
-                    className={`px-1.5 py-0.5 rounded-[3px] border ${
-                      speedVal === s
-                        ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                    }`}
+                    className={`px-1.5 py-0.5 rounded-[3px] border ${speedVal === s
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                      }`}
                   >
                     {s}x
                   </button>
@@ -2849,22 +3069,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               <button
                 type="button"
                 onClick={() => setSplitMode("equal")}
-                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${
-                  splitMode === "equal"
-                    ? "bg-[#fb6b6a] text-white"
-                    : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                }`}
+                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${splitMode === "equal"
+                  ? "bg-[#fb6b6a] text-white"
+                  : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                  }`}
               >
                 Split by Equal Parts
               </button>
               <button
                 type="button"
                 onClick={() => setSplitMode("silence")}
-                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${
-                  splitMode === "silence"
-                    ? "bg-[#fb6b6a] text-white"
-                    : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                }`}
+                className={`flex-1 py-1 rounded-[4px] font-medium transition-colors ${splitMode === "silence"
+                  ? "bg-[#fb6b6a] text-white"
+                  : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                  }`}
               >
                 Silence Detection
               </button>
@@ -2987,11 +3205,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             prev.map((t, i) => (i === idx ? { ...t, muted: !t.muted } : t))
                           )
                         }
-                        className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${
-                          trk.muted
-                            ? "bg-red-500 text-white border-transparent"
-                            : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                        }`}
+                        className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${trk.muted
+                          ? "bg-red-500 text-white border-transparent"
+                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          }`}
                       >
                         Mute
                       </button>
@@ -3002,11 +3219,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             prev.map((t, i) => (i === idx ? { ...t, solo: !t.solo } : { ...t, solo: false }))
                           )
                         }
-                        className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${
-                          trk.solo
-                            ? "bg-[#38bdf8] text-white border-transparent"
-                            : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                        }`}
+                        className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${trk.solo
+                          ? "bg-[#38bdf8] text-white border-transparent"
+                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          }`}
                       >
                         Solo
                       </button>

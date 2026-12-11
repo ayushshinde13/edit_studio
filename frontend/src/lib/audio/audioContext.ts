@@ -107,6 +107,105 @@ export function exportAudioBlob(buffer: AudioBuffer, format: string, kbps = 192)
   return audioBufferToWav(buffer);
 }
 
+const SUPPORTED_MP3_RATES = new Set([16000, 22050, 24000, 32000, 44100, 48000]);
+
+async function ensureMp3CompatibleBuffer(buffer: AudioBuffer): Promise<AudioBuffer> {
+  if (SUPPORTED_MP3_RATES.has(buffer.sampleRate)) {
+    return buffer;
+  }
+  const targetRate = 44100;
+  const targetLen = Math.max(1, Math.round(buffer.duration * targetRate));
+  const offline = new OfflineAudioContext(Math.min(buffer.numberOfChannels, 2), targetLen, targetRate);
+  const src = offline.createBufferSource();
+  src.buffer = buffer;
+  src.connect(offline.destination);
+  src.start(0);
+  return await offline.startRendering();
+}
+
+/**
+ * Non-blocking chunked MP3/WAV exporter with progress callback so large multi-minute tracks never freeze the UI.
+ */
+export async function exportAudioBlobAsync(
+  buffer: AudioBuffer,
+  format: string,
+  kbps = 192,
+  onProgress?: (percent: number) => void
+): Promise<Blob> {
+  const cleanFmt = format.toLowerCase().trim();
+  if (cleanFmt !== "mp3") {
+    onProgress?.(50);
+    await new Promise((r) => setTimeout(r, 0));
+    const wavBlob = audioBufferToWav(buffer);
+    onProgress?.(100);
+    return wavBlob;
+  }
+
+  onProgress?.(5);
+  const safeBuf = await ensureMp3CompatibleBuffer(buffer);
+  const channels = Math.min(safeBuf.numberOfChannels, 2);
+  const sampleRate = safeBuf.sampleRate;
+  const mp3encoder = new Mp3Encoder(channels, sampleRate, kbps);
+  const mp3Data: Uint8Array[] = [];
+
+  const left = safeBuf.getChannelData(0);
+  const right = channels > 1 ? safeBuf.getChannelData(1) : undefined;
+  const numSamples = safeBuf.length;
+  const leftInt16 = new Int16Array(numSamples);
+  const rightInt16 = right ? new Int16Array(numSamples) : undefined;
+
+  for (let i = 0; i < numSamples; i++) {
+    const sL = Math.max(-1, Math.min(1, left[i]));
+    leftInt16[i] = sL < 0 ? sL * 0x8000 : sL * 0x7fff;
+    if (right && rightInt16) {
+      const sR = Math.max(-1, Math.min(1, right[i]));
+      rightInt16[i] = sR < 0 ? sR * 0x8000 : sR * 0x7fff;
+    }
+  }
+
+  onProgress?.(15);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const sampleBlockSize = 1152;
+  const yieldStride = sampleBlockSize * 350; // ~400k samples (~9s audio) per yield
+
+  for (let i = 0; i < numSamples; i += sampleBlockSize) {
+    const leftChunk = leftInt16.subarray(i, i + sampleBlockSize);
+    const rightChunk = rightInt16 ? rightInt16.subarray(i, i + sampleBlockSize) : undefined;
+    const mp3buf = mp3encoder.encodeBuffer(leftChunk, rightChunk);
+    if (mp3buf.length > 0) {
+      mp3Data.push(mp3buf);
+    }
+    if (i > 0 && i % yieldStride === 0) {
+      const pct = Math.min(96, Math.round(15 + (i / numSamples) * 81));
+      onProgress?.(pct);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  const end = mp3encoder.flush();
+  if (end.length > 0) {
+    mp3Data.push(end);
+  }
+  onProgress?.(100);
+  return new Blob(mp3Data as BlobPart[], { type: "audio/mpeg" });
+}
+
+/**
+ * Safely triggers a browser file download without premature Blob URL revocation.
+ */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.style.display = "none";
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 /**
  * Slices an AudioBuffer from startSeconds to endSeconds
  */
