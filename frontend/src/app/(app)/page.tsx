@@ -14,10 +14,12 @@ import {
   Cpu,
   Mic2,
   FileAudio,
+  Layers,
 } from "lucide-react";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
+import { Button } from "@/design-system/primitives/button";
 
 export const metadata: Metadata = constructMetadata({
   title: "Edito — Free Music & Creative Studio",
@@ -120,18 +122,118 @@ export default function HomePage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 md:py-12">
-      {/* Header / Intro Section */}
-      <div className="max-w-2xl mb-8">
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-3">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />
-          <span>ZERO SERVER UPLOADS • LOCAL EXECUTION</span>
+      {/* Hero Section */}
+      <section className="relative overflow-hidden rounded-[12px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] p-6 sm:p-8 lg:p-10 mb-8">
+        <div
+          aria-hidden="true"
+          className="animate-glow-pulse pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-[#fb6b6a]/15 blur-3xl"
+        />
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="animate-fade-up inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10b981] opacity-75" />
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#10b981]" />
+              </span>
+              <span>ZERO SERVER UPLOADS • LOCAL EXECUTION</span>
+            </div>
+            <h1 className="animate-fade-up animate-delay-1 text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#111827] dark:text-[#f4f4f5] leading-[1.15]">
+              Create, Edit &amp; Master{" "}
+              <span className="text-[#fb6b6a]">Right in Your Browser</span>
+            </h1>
+            <p className="animate-fade-up animate-delay-2 text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] max-w-xl leading-relaxed">
+              Sleek, high-performance studio for audio engineering, stem separation, image processing, and video trimming. No sign-up, no subscriptions, and zero data leaves your device.
+            </p>
+            <div className="animate-fade-up animate-delay-3 flex flex-wrap items-center gap-2.5 pt-1">
+              <Link href="/stems">
+                <Button className="h-9 px-4 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#ea5857] text-white transition-transform duration-200 hover:-translate-y-0.5">
+                  <AudioLines className="h-3.5 w-3.5 mr-1.5" />
+                  <span>Open Stem Separator</span>
+                </Button>
+              </Link>
+              <Link href="/audio">
+                <Button
+                  variant="outline"
+                  className="h-9 px-3.5 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <Scissors className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <span>Audio Hub</span>
+                </Button>
+              </Link>
+              <Link href="/creative">
+                <Button
+                  variant="outline"
+                  className="h-9 px-3.5 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <span>Photo Studio</span>
+                </Button>
+              </Link>
+              <Link href="/video">
+                <Button
+                  variant="outline"
+                  className="h-9 px-3.5 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <Video className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <span>Video Studio</span>
+                </Button>
+              </Link>
+              <Link href="/overview">
+                <Button
+                  variant="outline"
+                  className="h-9 px-3.5 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <span>Studio Overview</span>
+                  <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="animate-fade-up animate-delay-2 lg:col-span-5 grid grid-cols-2 gap-2.5">
+            <Link
+              href="/audio/merger"
+              className="group p-3 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#09090b] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+            >
+              <Layers className="h-4 w-4 text-[#fb6b6a] mb-1.5 group-hover:scale-110 transition-transform" />
+              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">Audio Merger</div>
+              <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">Crossfade &amp; Waveform</div>
+            </Link>
+            <Link
+              href="/audio/split"
+              className="group p-3 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#09090b] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+            >
+              <Scissors className="h-4 w-4 text-[#fb6b6a] mb-1.5 group-hover:scale-110 transition-transform" />
+              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">Split Audio</div>
+              <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">MP3, WAV &amp; ZIP</div>
+            </Link>
+            <Link
+              href="/creative/remove-background"
+              className="group p-3 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#09090b] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+            >
+              <Sparkles className="h-4 w-4 text-[#fb6b6a] mb-1.5 group-hover:scale-110 transition-transform" />
+              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">BG Remover</div>
+              <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">Transparent Cutout</div>
+            </Link>
+            <Link
+              href="/creative/resize-image"
+              className="group p-3 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#09090b] hover:border-[#fb6b6a] hover:-translate-y-0.5 transition-all duration-200"
+            >
+              <Maximize className="h-4 w-4 text-[#fb6b6a] mb-1.5 group-hover:scale-110 transition-transform" />
+              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">Bulk Resizer</div>
+              <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">Old/New Size &amp; PNG</div>
+            </Link>
+          </div>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-          What would you like to create?
-        </h1>
-        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
-          Sleek, high-performance browser studio for audio engineering, image processing, and video trimming. No sign-up, no subscriptions, zero data leaves your device.
-        </p>
+      </section>
+
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+          All Studio Tools
+        </h2>
+        <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+          {cards.length} Featured Suites
+        </span>
       </div>
 
       {/* Primary Hub Cards Grid per Spec 4 & 5 */}

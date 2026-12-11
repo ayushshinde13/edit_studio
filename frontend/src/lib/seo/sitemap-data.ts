@@ -18,6 +18,30 @@ export function getSitemapRoutes(): SitemapEntry[] {
       priority: 1.0,
     },
     {
+      url: `${SITE_URL}/overview`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.95,
+    },
+    {
+      url: `${SITE_URL}/overview/audio-hub`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/overview/creative-photo`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/overview/video-studio`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
       url: `${SITE_URL}/stems`,
       lastModified: new Date(),
       changeFrequency: "weekly",
@@ -31,6 +55,12 @@ export function getSitemapRoutes(): SitemapEntry[] {
     },
     {
       url: `${SITE_URL}/creative`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: `${SITE_URL}/video`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.9,

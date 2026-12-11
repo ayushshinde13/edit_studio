@@ -59,11 +59,22 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
   }, []);
 
   const navTabs = [
+    { label: "Overview", href: "/overview" },
     { label: "All Tools", href: "/" },
     { label: "Audio Hub", href: "/audio" },
-    { label: "Creative Studio", href: "/creative" },
+    { label: "Photo Studio", href: "/creative" },
+    { label: "Video Studio", href: "/video" },
     { label: "Local Projects", href: "/studio" },
   ];
+
+  const videoRoutePrefixes = [
+    "/video",
+    "/creative/remove-video-watermark",
+    "/creative/resize-video",
+    "/creative/video-editor",
+    "/creative/video-to-audio",
+  ];
+  const isVideoRoute = videoRoutePrefixes.some((prefix) => pathname.startsWith(prefix));
 
   const filteredTools = TOOLS.filter(
     (t) =>
@@ -77,7 +88,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
         <div className="container mx-auto flex h-13 max-w-7xl items-center justify-between px-4">
           {/* Left: Brand mark */}
           <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2.5 group">
+            <Link href="/overview" className="flex items-center gap-2.5 group">
               <Image
                 src="/logo1.png"
                 alt="Edito Logo"
@@ -98,7 +109,11 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
               const isActive =
                 tab.href === "/"
                   ? pathname === "/"
-                  : pathname.startsWith(tab.href);
+                  : tab.href === "/video"
+                    ? isVideoRoute
+                    : tab.href === "/creative"
+                      ? pathname.startsWith("/creative") && !isVideoRoute
+                      : pathname.startsWith(tab.href);
               return (
                 <Link
                   key={tab.href}

@@ -129,3 +129,144 @@ body {
   animation: edito-scan-sweep 2.2s ease-in-out infinite;
   will-change: transform;
 }
+
+/* Overview Page Smooth GPU-Composited Animations */
+@keyframes edito-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes edito-wave-bar {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes edito-float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes edito-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+}
+
+.animate-fade-up {
+  animation: edito-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-delay-1 {
+  animation-delay: 80ms;
+}
+
+.animate-delay-2 {
+  animation-delay: 160ms;
+}
+
+.animate-delay-3 {
+  animation-delay: 240ms;
+}
+
+.animate-delay-4 {
+  animation-delay: 320ms;
+}
+
+.animate-wave-bar {
+  transform-origin: bottom center;
+  animation: edito-wave-bar 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-slow {
+  animation: edito-float-slow 5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-glow-pulse {
+  animation: edito-glow-pulse 6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes edito-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes edito-playhead-sweep {
+  0% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.7;
+  }
+}
+
+@keyframes edito-shimmer {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: edito-marquee 26s linear infinite;
+  will-change: transform;
+}
+
+.animate-playhead-sweep {
+  animation: edito-playhead-sweep 4.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.animate-shimmer {
+  animation: edito-shimmer 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-wave-bar,
+  .animate-float-slow,
+  .animate-glow-pulse,
+  .animate-marquee,
+  .animate-playhead-sweep,
+  .animate-shimmer {
+    animation: none;
+  }
+}

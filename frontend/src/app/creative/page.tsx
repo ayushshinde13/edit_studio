@@ -6,21 +6,20 @@ import {
   Eraser,
   Sparkles,
   Grid,
-  Video,
-  FileAudio,
   ShieldCheck,
   Flame,
   ArrowRight,
   Smile,
+  Video,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
 import { constructMetadata } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = constructMetadata({
-  title: "Creative Photo & Video Studio Hub",
+  title: "Photo Studio Hub — Free Browser Image & Retouch Tools",
   description:
-    "Free client-side visual tools: Canvas Photo Editor, Bulk Image Resizer, Watermark Remover, Background Replacer, Collage Maker, and Video Trimmer.",
+    "Free client-side photo tools: Canvas Photo Editor, Bulk Image Resizer, Watermark Remover, Background Replacer, Collage Maker, Filters, and Face Retouch.",
   path: "/creative",
 });
 
@@ -46,13 +45,6 @@ export default function CreativeHubPage() {
       desc: "Brush mask unwanted watermarks; local inpainting erases marks seamlessly.",
       icon: Eraser,
       badge: "Smart Inpaint",
-    },
-    {
-      title: "Video Watermark Remover",
-      href: "/creative/remove-video-watermark",
-      desc: "Erase TikTok, Reels, CapCut, timestamps, and logos with real-time client-side inpainting.",
-      icon: Video,
-      badge: "Video Studio",
     },
     {
       title: "Background Remover & Replacer",
@@ -82,43 +74,33 @@ export default function CreativeHubPage() {
       icon: Smile,
       badge: "Portrait",
     },
-    {
-      title: "Video Trimmer & Speed Editor",
-      href: "/creative/video-editor",
-      desc: "Trim video clips, adjust playback rate, mute audio, and export MP4.",
-      icon: Video,
-      badge: "Trimmer",
-    },
-    {
-      title: "Video Resizer & Aspect Ratio",
-      href: "/creative/resize-video",
-      desc: "Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact pixels with blur fill or crop.",
-      icon: Maximize,
-      badge: "Video Resize",
-    },
-    {
-      title: "Extract Audio from Video",
-      href: "/creative/video-to-audio",
-      desc: "Rip clean MP3 or WAV audio tracks from video files with zero wait time.",
-      icon: FileAudio,
-      badge: "Rip MP3",
-    },
   ];
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
       {/* Header */}
-      <div className="max-w-2xl mb-8">
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-3">
-          <ShieldCheck className="h-3 w-3 text-[#10b981]" />
-          <span>CANVAS & NEURAL MODELS • ZERO UPLOADS</span>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+        <div className="max-w-2xl">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-3">
+            <ShieldCheck className="h-3 w-3 text-[#10b981]" />
+            <span>CANVAS &amp; NEURAL MODELS • ZERO UPLOADS</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            Creative Photo Studio
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
+            High-precision image editing, background removal, resizing, and retouching running privately inside your browser memory.
+          </p>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-          Creative Photo & Video Studio
-        </h1>
-        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
-          High-precision visual manipulation tools running privately inside your browser memory.
-        </p>
+
+        <Link
+          href="/video"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-xs font-medium text-[#111827] dark:text-[#f4f4f5] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors shrink-0 self-start sm:self-auto"
+        >
+          <Video className="h-3.5 w-3.5 text-[#fb6b6a]" />
+          <span>Open Video Studio</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
 
       {/* Grid of Tools */}

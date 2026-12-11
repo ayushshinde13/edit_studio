@@ -5,20 +5,10 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   AudioLines,
-  Scissors,
   Wand2,
-  Eraser,
-  Maximize,
   Video,
-  Mic2,
-  FileAudio,
-  Layers,
-  Sparkles,
   Sliders,
-  Volume2,
-  Split,
   FolderHeart,
-  Settings,
   ShieldCheck,
   Cpu,
   Zap,
@@ -43,17 +33,21 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
     { label: "Volume Booster & Normalizer", href: "/audio/volume" },
   ];
 
-  const creativeTools = [
+  const photoTools = [
     { label: "Full Photo Editor Canvas", href: "/creative/photo-editor" },
     { label: "Remove Watermark (Inpainting)", href: "/creative/remove-watermark" },
-    { label: "Remove Video Watermark", href: "/creative/remove-video-watermark" },
-    { label: "Background Cutout (U2-Net)", href: "/creative/remove-background" },
+    { label: "Background Cutout", href: "/creative/remove-background" },
     { label: "Bulk Image Resizer", href: "/creative/resize-image" },
-    { label: "Video Resizer & Ratio", href: "/creative/resize-video" },
     { label: "Creative Collage Maker", href: "/creative/make-collage" },
     { label: "Cinematic Photo Filters", href: "/creative/apply-effects" },
     { label: "Portrait Face Retouch", href: "/creative/retouch" },
+  ];
+
+  const videoTools = [
+    { label: "Remove Video Watermark", href: "/creative/remove-video-watermark" },
+    { label: "Video Resizer & Ratio", href: "/creative/resize-video" },
     { label: "Video Clip Trimmer", href: "/creative/video-editor" },
+    { label: "Extract Audio from Video", href: "/creative/video-to-audio" },
   ];
 
   const studioFeatures = [
@@ -78,10 +72,10 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
     <footer className="w-full border-t border-[#e5e7eb] dark:border-[#27272a] bg-[#fcfcfd] dark:bg-[#0c0c0e] text-[#111827] dark:text-[#f4f4f5] transition-colors pb-16 md:pb-6">
       {/* Main Multi-Column Links Section */}
       <div className="container mx-auto max-w-7xl px-4 py-10">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-8">
           {/* Column 1: Brand & Studio Bio */}
           <div className="lg:col-span-1 space-y-4">
-            <Link href="/" className="flex items-center gap-2.5 group inline-flex">
+            <Link href="/overview" className="flex items-center gap-2.5 group inline-flex">
               <Image
                 src="/logo1.png"
                 alt="Edito Logo"
@@ -139,18 +133,38 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
             </ul>
           </div>
 
-          {/* Column 3: Creative Hub */}
+          {/* Column 3: Photo Studio */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827] dark:text-white flex items-center gap-1.5">
               <Wand2 className="h-3.5 w-3.5 text-[#38bdf8]" />
-              <span>Creative Hub</span>
+              <span>Photo Studio</span>
             </h3>
             <ul className="space-y-2 text-xs">
-              {creativeTools.map((t) => (
+              {photoTools.map((t) => (
                 <li key={t.label}>
                   <Link
                     href={t.href}
                     className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#38bdf8] dark:hover:text-[#38bdf8] transition-colors flex items-center justify-between group"
+                  >
+                    <span className="truncate">{t.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Column 4: Video Studio */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827] dark:text-white flex items-center gap-1.5">
+              <Video className="h-3.5 w-3.5 text-[#fb6b6a]" />
+              <span>Video Studio</span>
+            </h3>
+            <ul className="space-y-2 text-xs">
+              {videoTools.map((t) => (
+                <li key={t.label}>
+                  <Link
+                    href={t.href}
+                    className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] dark:hover:text-[#fb6b6a] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
                   </Link>
