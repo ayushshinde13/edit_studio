@@ -17,13 +17,15 @@ import {
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/design-system/primitives/badge";
 import { analytics } from "@/lib/analytics/tracker";
+import { applyPortraitRetouch } from "@/lib/image/imageProcessing";
 
 export default function RetouchPage() {
   const [imageSrc, setImageSrc] = React.useState<string | null>(null);
   const [fileName, setFileName] = React.useState<string>("");
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [isDragging, setIsDragging] = React.useState(false);
+  const [imageVersion, setImageVersion] = React.useState(0);
   const [smoothing, setSmoothing] = React.useState(35);
   const [blemishReduction, setBlemishReduction] = React.useState(40);
   const [eyeBrightness, setEyeBrightness] = React.useState(25);
@@ -35,24 +37,64 @@ export default function RetouchPage() {
 
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const originalImageRef = React.useRef<HTMLImageElement | null>(null);
+  const previewBaseDataRef = React.useRef<ImageData | null>(null);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const objectUrlRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
+
+  const loadImageFile = React.useCallback((file: File) => {
+    const isImage =
+      file.type.startsWith("image/") ||
+      /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
+    if (!isImage) {
+      setUploadError("Please select a valid JPG, PNG, or WebP image.");
+      return;
+    }
+
+    setUploadError(null);
+    setFileName(file.name);
+
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
+
+    const img = new Image();
+    img.onload = () => {
+      originalImageRef.current = img;
+      previewBaseDataRef.current = null;
+      setImageSrc(url);
+      setImageVersion((v) => v + 1);
+      analytics.track({ action: "tool_open", tool: "retouch", category: "image" });
+    };
+    img.onerror = () => {
+      setUploadError("Unable to decode that image file. Try JPG, PNG, or WebP.");
+    };
+    img.src = url;
+  }, []);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setFileName(file.name);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        setImageSrc(result);
-        const img = new Image();
-        img.src = result;
-        img.onload = () => {
-          originalImageRef.current = img;
-          renderRetouch(img, smoothing, blemishReduction, eyeBrightness, teethBrightening, warmth, sliderPosition);
-        };
-      };
-      reader.readAsDataURL(file);
-      analytics.track({ action: "tool_open", tool: "retouch", category: "image" });
+      loadImageFile(file);
+    }
+    e.target.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      loadImageFile(file);
     }
   };
 
@@ -68,10 +110,10 @@ export default function RetouchPage() {
     ) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) return;
 
-      const maxDim = 1200;
+      const maxDim = 1000;
       let w = img.width;
       let h = img.height;
       if (w > maxDim || h > maxDim) {
@@ -84,51 +126,68 @@ export default function RetouchPage() {
         }
       }
 
-      canvas.width = w;
-      canvas.height = h;
-
-      // 1. Draw Retouched version across the whole canvas
-      ctx.save();
-      // Bilateral-like smoothing filter + warmth
-      const blurRadius = (smoothVal / 100) * 1.8;
-      const brightBonus = 100 + (eyeVal + teethVal) * 0.12;
-      const contrastBonus = 100 + blemishVal * 0.08;
-
-      ctx.filter = `blur(${blurRadius}px) brightness(${brightBonus}%) contrast(${contrastBonus}%)`;
-      ctx.drawImage(img, 0, 0, w, h);
-      ctx.restore();
-
-      // Apply warmth wash
-      if (warmthVal > 0) {
-        ctx.fillStyle = `rgba(251, 107, 106, ${(warmthVal / 100) * 0.08})`;
-        ctx.fillRect(0, 0, w, h);
+      if (canvas.width !== w || canvas.height !== h || !previewBaseDataRef.current) {
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+        previewBaseDataRef.current = ctx.getImageData(0, 0, w, h);
       }
 
-      // 2. Draw Before split on the left side
-      const splitX = (w * splitPos) / 100;
-      if (splitPos < 100) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, splitX, h);
-        ctx.clip();
-        ctx.filter = "none";
-        ctx.drawImage(img, 0, 0, w, h);
-        ctx.restore();
+      const baseData = previewBaseDataRef.current;
+      const retouched = applyPortraitRetouch(baseData, {
+        smoothing: smoothVal,
+        blemishReduction: blemishVal,
+        eyeBrightness: eyeVal,
+        teethBrightening: teethVal,
+        warmth: warmthVal,
+      });
 
-        // Split line
+      const splitX = Math.round((w * splitPos) / 100);
+      if (splitPos < 100 && splitX > 0) {
+        // Keep left side original ("Before") and right side retouched ("After")
+        const combined = new ImageData(new Uint8ClampedArray(retouched.data), w, h);
+        const orig = baseData.data;
+        const out = combined.data;
+        for (let y = 0; y < h; y++) {
+          const rowByteStart = y * w * 4;
+          const rowByteSplit = rowByteStart + splitX * 4;
+          out.set(orig.subarray(rowByteStart, rowByteSplit), rowByteStart);
+        }
+        ctx.putImageData(combined, 0, 0);
+      } else {
+        ctx.putImageData(retouched, 0, 0);
+      }
+
+      if (splitPos > 0 && splitPos < 100) {
+        ctx.save();
         ctx.strokeStyle = "#fb6b6a";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(splitX, 0);
         ctx.lineTo(splitX, h);
         ctx.stroke();
+
+        // Crisp Before / After labels along top edge
+        ctx.font = "600 11px monospace";
+        const drawLabel = (text: string, x: number, alignRight = false) => {
+          const padX = 7;
+          const boxW = ctx.measureText(text).width + padX * 2;
+          const boxX = alignRight ? x - boxW - 8 : x + 8;
+          ctx.fillStyle = "rgba(9, 9, 11, 0.72)";
+          ctx.fillRect(boxX, 10, boxW, 20);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(text, boxX + padX, 24);
+        };
+        if (splitX > 70) drawLabel("BEFORE", splitX, true);
+        if (w - splitX > 70) drawLabel("AFTER", splitX, false);
+        ctx.restore();
       }
     },
     []
   );
 
   React.useEffect(() => {
-    if (originalImageRef.current) {
+    if (originalImageRef.current && imageSrc) {
       renderRetouch(
         originalImageRef.current,
         smoothing,
@@ -139,13 +198,13 @@ export default function RetouchPage() {
         sliderPosition
       );
     }
-  }, [smoothing, blemishReduction, eyeBrightness, teethBrightening, warmth, sliderPosition, renderRetouch]);
+  }, [imageSrc, imageVersion, smoothing, blemishReduction, eyeBrightness, teethBrightening, warmth, sliderPosition, renderRetouch]);
 
   const handleExport = () => {
     if (!canvasRef.current || !originalImageRef.current) return;
     setIsProcessing(true);
 
-    // Render fully retouched image without split line for export
+    // Render fully retouched full-resolution image without split line for export
     const exportCanvas = document.createElement("canvas");
     const img = originalImageRef.current;
     exportCanvas.width = img.width;
@@ -153,17 +212,16 @@ export default function RetouchPage() {
     const expCtx = exportCanvas.getContext("2d");
 
     if (expCtx) {
-      const blurRadius = (smoothing / 100) * 2;
-      const brightBonus = 100 + (eyeBrightness + teethBrightening) * 0.12;
-      const contrastBonus = 100 + blemishReduction * 0.08;
-
-      expCtx.filter = `blur(${blurRadius}px) brightness(${brightBonus}%) contrast(${contrastBonus}%)`;
       expCtx.drawImage(img, 0, 0, img.width, img.height);
-
-      if (warmth > 0) {
-        expCtx.fillStyle = `rgba(251, 107, 106, ${(warmth / 100) * 0.08})`;
-        expCtx.fillRect(0, 0, img.width, img.height);
-      }
+      const fullSource = expCtx.getImageData(0, 0, img.width, img.height);
+      const retouchedFull = applyPortraitRetouch(fullSource, {
+        smoothing,
+        blemishReduction,
+        eyeBrightness,
+        teethBrightening,
+        warmth,
+      });
+      expCtx.putImageData(retouchedFull, 0, 0);
 
       const mime = exportFormat === "png" ? "image/png" : exportFormat === "jpeg" ? "image/jpeg" : "image/webp";
       const dataUrl = exportCanvas.toDataURL(mime, 0.95);
@@ -203,32 +261,75 @@ export default function RetouchPage() {
         </p>
       </div>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleImageUpload}
+        className="hidden"
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Center Canvas Stage */}
         <div className="lg:col-span-8 flex flex-col gap-4">
           <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden">
             {!imageSrc ? (
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#e5e7eb] dark:border-[#27272a] rounded-[8px] p-12 text-center cursor-pointer hover:border-[#fb6b6a] transition-colors w-full h-[400px]">
-                <Smile className="h-10 w-10 text-[#6b7280] dark:text-[#a1a1aa] mb-3 group-hover:text-[#fb6b6a]" />
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`flex flex-col items-center justify-center border-2 border-dashed rounded-[8px] p-12 text-center cursor-pointer transition-colors w-full h-[400px] ${
+                  isDragging
+                    ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
+                    : "border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]"
+                }`}
+              >
+                <Smile className="h-10 w-10 text-[#6b7280] dark:text-[#a1a1aa] mb-3" />
                 <span className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5]">
                   Upload Portrait or Selfie
                 </span>
                 <span className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1">
                   Supports JPG, PNG, WebP up to 4000px. No upload to server.
                 </span>
-                <Button size="sm" variant="outline" className="mt-4 pointer-events-none">
-                  <Upload className="h-3.5 w-3.5 mr-1" />
+                <span className="mt-4 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] text-[11px] font-medium text-[#111827] dark:text-[#f4f4f5] bg-transparent hover:border-[#fb6b6a] transition-colors">
+                  <Upload className="h-3.5 w-3.5" />
                   Select Image
-                </Button>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-              </label>
+                </span>
+                {uploadError && (
+                  <span className="mt-3 text-xs text-red-500 font-medium">
+                    {uploadError}
+                  </span>
+                )}
+              </div>
             ) : (
               <div className="relative w-full flex flex-col items-center">
+                <div className="w-full flex items-center justify-between mb-3">
+                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] truncate max-w-[260px]">
+                    {fileName}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-7 text-[11px] px-2.5"
+                  >
+                    <Upload className="h-3 w-3 mr-1" />
+                    Change Image
+                  </Button>
+                </div>
                 <canvas
                   ref={canvasRef}
                   className="max-w-full max-h-[500px] object-contain rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] shadow-sm"

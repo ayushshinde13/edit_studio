@@ -557,16 +557,60 @@ export function removeBackgroundCanvas(
   return result;
 }
 
+export type ShaderEffectId =
+  | "retro"
+  | "cyberpunk"
+  | "glitch"
+  | "vignette"
+  | "blackwhite"
+  | "warm";
+
 // Creative Filters & Effects
 export function applyShaderEffect(
   canvas: HTMLCanvasElement,
-  effect: "retro" | "cyberpunk" | "glitch" | "vignette" | "blackwhite" | "warm"
+  effect: ShaderEffectId,
+  intensity = 100
 ) {
+  const factor = Math.max(0, Math.min(200, intensity)) / 100;
+  if (factor === 0) return;
+
   const ctx = canvas.getContext("2d")!;
   const width = canvas.width;
   const height = canvas.height;
   const imgData = ctx.getImageData(0, 0, width, height);
   const d = imgData.data;
+
+  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+
+  if (effect === "glitch") {
+    const shiftPx = Math.round(10 * factor);
+    if (shiftPx > 0) {
+      const src = new Uint8ClampedArray(d);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const dstIdx = (y * width + x) * 4;
+          const rx = Math.min(width - 1, x + shiftPx);
+          const bx = Math.max(0, x - shiftPx);
+          d[dstIdx] = src[(y * width + rx) * 4];
+          d[dstIdx + 2] = src[(y * width + bx) * 4 + 2];
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // Deterministic horizontal glitch bands scaled smoothly by intensity
+      const bands = [
+        { yRatio: 0.26, hRatio: 0.06, offset: Math.round(16 * factor) },
+        { yRatio: 0.62, hRatio: 0.05, offset: -Math.round(12 * factor) },
+      ];
+      for (const band of bands) {
+        const sliceH = Math.max(1, Math.floor(height * band.hRatio));
+        const sliceY = Math.max(0, Math.min(height - sliceH, Math.floor(height * band.yRatio)));
+        const slice = ctx.getImageData(0, sliceY, width, sliceH);
+        ctx.putImageData(slice, band.offset, sliceY);
+      }
+    }
+    return;
+  }
 
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
@@ -575,45 +619,258 @@ export function applyShaderEffect(
 
     if (effect === "blackwhite") {
       const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-      d[i] = avg;
-      d[i + 1] = avg;
-      d[i + 2] = avg;
+      const bwBlend = Math.min(1, factor);
+      const contrastBoost = factor > 1 ? 1 + (factor - 1) * 0.55 : 1;
+      const boostedAvg = clampByte((avg - 128) * contrastBoost + 128);
+      d[i] = clampByte(r + (boostedAvg - r) * bwBlend);
+      d[i + 1] = clampByte(g + (boostedAvg - g) * bwBlend);
+      d[i + 2] = clampByte(b + (boostedAvg - b) * bwBlend);
     } else if (effect === "retro") {
-      d[i] = Math.min(255, r * 1.2 + 20);
-      d[i + 1] = Math.min(255, g * 1.0 + 10);
-      d[i + 2] = Math.max(0, b * 0.8 - 10);
+      const tr = r * 1.2 + 20;
+      const tg = g * 1.0 + 10;
+      const tb = b * 0.8 - 10;
+      d[i] = clampByte(r + (tr - r) * factor);
+      d[i + 1] = clampByte(g + (tg - g) * factor);
+      d[i + 2] = clampByte(b + (tb - b) * factor);
     } else if (effect === "cyberpunk") {
-      d[i] = Math.min(255, r * 1.3);
-      d[i + 1] = Math.max(0, g * 0.7);
-      d[i + 2] = Math.min(255, b * 1.4 + 20);
+      const tr = r * 1.3;
+      const tg = g * 0.7;
+      const tb = b * 1.4 + 20;
+      d[i] = clampByte(r + (tr - r) * factor);
+      d[i + 1] = clampByte(g + (tg - g) * factor);
+      d[i + 2] = clampByte(b + (tb - b) * factor);
     } else if (effect === "warm") {
-      d[i] = Math.min(255, r * 1.15);
-      d[i + 1] = Math.min(255, g * 1.05);
-      d[i + 2] = Math.max(0, b * 0.85);
+      const tr = r * 1.15;
+      const tg = g * 1.05;
+      const tb = b * 0.85;
+      d[i] = clampByte(r + (tr - r) * factor);
+      d[i + 1] = clampByte(g + (tg - g) * factor);
+      d[i + 2] = clampByte(b + (tb - b) * factor);
     }
   }
 
   ctx.putImageData(imgData, 0, 0);
 
   if (effect === "vignette") {
+    const innerRadius = width * Math.max(0.14, 0.3 / Math.max(1, factor * 0.85));
     const gradient = ctx.createRadialGradient(
       width / 2,
       height / 2,
-      width * 0.3,
+      innerRadius,
       width / 2,
       height / 2,
       width * 0.7
     );
     gradient.addColorStop(0, "rgba(0,0,0,0)");
-    gradient.addColorStop(1, "rgba(0,0,0,0.65)");
+    gradient.addColorStop(1, `rgba(0,0,0,${Math.min(0.95, 0.65 * factor)})`);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
-  } else if (effect === "glitch") {
-    // Add RGB shift bands
-    const sliceH = Math.floor(height * 0.08);
-    const sliceY = Math.floor(Math.random() * (height - sliceH));
-    const slice = ctx.getImageData(0, sliceY, width, sliceH);
-    ctx.putImageData(slice, 15, sliceY);
   }
+}
+
+export interface PortraitRetouchOptions {
+  smoothing: number;
+  blemishReduction: number;
+  eyeBrightness: number;
+  teethBrightening: number;
+  warmth: number;
+}
+
+function fastSeparableBoxBlurRGB(
+  src: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius: number
+): Uint8ClampedArray {
+  const len = width * height;
+  const temp = new Float32Array(len * 3);
+  const out = new Uint8ClampedArray(len * 3);
+  const windowSize = radius * 2 + 1;
+
+  // Horizontal pass
+  for (let y = 0; y < height; y++) {
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+    const rowStart = y * width;
+
+    for (let k = -radius; k <= radius; k++) {
+      const cx = Math.max(0, Math.min(width - 1, k));
+      const idx = (rowStart + cx) * 4;
+      sumR += src[idx];
+      sumG += src[idx + 1];
+      sumB += src[idx + 2];
+    }
+
+    for (let x = 0; x < width; x++) {
+      const tIdx = (rowStart + x) * 3;
+      temp[tIdx] = sumR / windowSize;
+      temp[tIdx + 1] = sumG / windowSize;
+      temp[tIdx + 2] = sumB / windowSize;
+
+      const remX = Math.max(0, x - radius);
+      const addX = Math.min(width - 1, x + radius + 1);
+      const remIdx = (rowStart + remX) * 4;
+      const addIdx = (rowStart + addX) * 4;
+      sumR += src[addIdx] - src[remIdx];
+      sumG += src[addIdx + 1] - src[remIdx + 1];
+      sumB += src[addIdx + 2] - src[remIdx + 2];
+    }
+  }
+
+  // Vertical pass
+  for (let x = 0; x < width; x++) {
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+
+    for (let k = -radius; k <= radius; k++) {
+      const cy = Math.max(0, Math.min(height - 1, k));
+      const tIdx = (cy * width + x) * 3;
+      sumR += temp[tIdx];
+      sumG += temp[tIdx + 1];
+      sumB += temp[tIdx + 2];
+    }
+
+    for (let y = 0; y < height; y++) {
+      const oIdx = (y * width + x) * 3;
+      out[oIdx] = Math.round(sumR / windowSize);
+      out[oIdx + 1] = Math.round(sumG / windowSize);
+      out[oIdx + 2] = Math.round(sumB / windowSize);
+
+      const remY = Math.max(0, y - radius);
+      const addY = Math.min(height - 1, y + radius + 1);
+      const remIdx = (remY * width + x) * 3;
+      const addIdx = (addY * width + x) * 3;
+      sumR += temp[addIdx] - temp[remIdx];
+      sumG += temp[addIdx + 1] - temp[remIdx + 1];
+      sumB += temp[addIdx + 2] - temp[remIdx + 2];
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Applies visible, pixel-level portrait retouch adjustments (edge-preserving skin
+ * smoothing, local blemish/redness healing, crisp eye clarity, teeth whitening,
+ * and golden warmth glow) onto a copy of `sourceData`.
+ */
+export function applyPortraitRetouch(
+  sourceData: ImageData,
+  options: PortraitRetouchOptions
+): ImageData {
+  const { width, height, data: src } = sourceData;
+  const out = new ImageData(new Uint8ClampedArray(src), width, height);
+  const dst = out.data;
+
+  const smoothF = Math.max(0, Math.min(100, options.smoothing)) / 100;
+  const blemishF = Math.max(0, Math.min(100, options.blemishReduction)) / 100;
+  const eyeF = Math.max(0, Math.min(100, options.eyeBrightness)) / 100;
+  const teethF = Math.max(0, Math.min(100, options.teethBrightening)) / 100;
+  const warmF = Math.max(0, Math.min(100, options.warmth)) / 100;
+
+  if (smoothF === 0 && blemishF === 0 && eyeF === 0 && teethF === 0 && warmF === 0) {
+    return out;
+  }
+
+  const blurRadius = Math.max(3, Math.min(10, Math.round(Math.min(width, height) * 0.008)));
+  const blurred = fastSeparableBoxBlurRGB(src, width, height, blurRadius);
+
+  const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
+
+  for (let i = 0, p = 0; i < src.length; i += 4, p += 3) {
+    let r = src[i];
+    let g = src[i + 1];
+    let b = src[i + 2];
+
+    const br = blurred[p];
+    const bg = blurred[p + 1];
+    const bb = blurred[p + 2];
+
+    // Skin-likelihood weighting (favors warm human skin hues without ruining background)
+    const isSkinLike = r > 55 && r > g && g > b * 0.85 && r - Math.min(g, b) > 10;
+    const skinWeight = isSkinLike ? 1.0 : 0.42;
+
+    const edgeDiff = (Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb)) / 3;
+    const edgePreserve = Math.max(0, 1 - edgeDiff / 36);
+
+    // 1. Skin Smoothing: edge-preserving frequency separation toward soft blur
+    if (smoothF > 0) {
+      const mix = Math.min(0.88, smoothF * 0.88 * edgePreserve * skinWeight);
+      r = r + (br - r) * mix;
+      g = g + (bg - g) * mix;
+      b = b + (bb - b) * mix;
+    }
+
+    // 2. Blemish Reduction: heal local dark spots & redness spikes toward neighborhood
+    if (blemishF > 0) {
+      const pixLum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const blurLum = 0.299 * br + 0.587 * bg + 0.114 * bb;
+      const darkSpot = Math.max(0, (blurLum - pixLum) / 22);
+      const rednessSpike = Math.max(0, ((r - g) - (br - bg)) / 18);
+      const spotMask = Math.min(1, darkSpot * 0.85 + rednessSpike * 0.75 + 0.28 * edgePreserve);
+      const healMix = Math.min(0.9, blemishF * spotMask * (isSkinLike ? 1.0 : 0.55));
+      r = r + (br - r) * healMix;
+      g = g + (bg - g) * healMix;
+      b = b + (bb - b) * healMix;
+      // Gentle tone evenness lift on darker spots
+      if (darkSpot > 0.1) {
+        const lift = blemishF * 10 * Math.min(1, darkSpot);
+        r += lift;
+        g += lift;
+        b += lift;
+      }
+    }
+
+    // 3. Brighten Eyes: crisp micro-detail pop + catchlight/sclera lift
+    if (eyeF > 0) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const detailStrength = eyeF * 0.55;
+      r += (r - br) * detailStrength;
+      g += (g - bg) * detailStrength;
+      b += (b - bb) * detailStrength;
+      // Clean highlight/midtone sparkle without washing out shadows
+      const highlightWeight = Math.max(0, Math.min(1, (lum - 45) / 160));
+      const pop = eyeF * 20 * highlightWeight;
+      r += pop;
+      g += pop;
+      b += pop * 1.05;
+    }
+
+    // 4. Smile & Teeth Whitening: neutralize yellow warmth on bright whites and boost luminance
+    if (teethF > 0) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const rgAvg = (r + g) * 0.5;
+      const warmthExcess = Math.max(0, rgAvg - b);
+      const brightNeutralMask =
+        Math.max(0, Math.min(1, (lum - 105) / 95)) *
+        Math.max(0.2, 1 - Math.abs(r - g) / 70);
+      if (brightNeutralMask > 0) {
+        const blueLift = Math.min(36, warmthExcess * 0.75) * teethF * brightNeutralMask;
+        const whiteBoost = 24 * teethF * brightNeutralMask;
+        r += whiteBoost * 0.75;
+        g += whiteBoost * 0.85;
+        b += whiteBoost + blueLift;
+      }
+    }
+
+    // 5. Warm Tone Glow: golden-peach studio warmth + midtone radiance
+    if (warmF > 0) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const midtoneMask = Math.sin(Math.min(1, Math.max(0, lum / 255)) * Math.PI);
+      const glow = 0.45 + 0.55 * midtoneMask;
+      r += 24 * warmF * glow;
+      g += 10 * warmF * glow;
+      b -= 15 * warmF * glow;
+    }
+
+    dst[i] = clampByte(r);
+    dst[i + 1] = clampByte(g);
+    dst[i + 2] = clampByte(b);
+    dst[i + 3] = src[i + 3];
+  }
+
+  return out;
 }
 

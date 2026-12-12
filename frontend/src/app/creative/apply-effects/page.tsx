@@ -3,34 +3,39 @@
 import * as React from "react";
 import {
   Flame,
-  Upload,
   Download,
-  Sparkles,
   Sliders,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/design-system/primitives/card";
-import { applyShaderEffect } from "@/lib/image/imageProcessing";
+import { Slider } from "@/design-system/primitives/slider";
+import { Card } from "@/design-system/primitives/card";
+import { applyShaderEffect, type ShaderEffectId } from "@/lib/image/imageProcessing";
 
-const SHADERS = [
+const SHADERS: ReadonlyArray<{ id: ShaderEffectId; name: string; desc: string }> = [
   { id: "retro", name: "Vintage 1980", desc: "Warm highlights and rich nostalgic fade" },
   { id: "cyberpunk", name: "Cyberpunk Neon", desc: "Electric blues and hot magenta contrast" },
   { id: "vignette", name: "Cinematic Vignette", desc: "Soft dark edge falloff framing" },
   { id: "glitch", name: "RGB Glitch Slice", desc: "Chromatic aberration and horizontal slice" },
   { id: "blackwhite", name: "Noir Mono", desc: "High dynamic range black and white" },
   { id: "warm", name: "Golden Sunset", desc: "Amber golden hour warmth" },
-] as const;
+];
 
 export default function ApplyEffectsPage() {
   const [imageSrc, setImageSrc] = React.useState<string | null>(null);
-  const [activeShader, setActiveShader] = React.useState<string>("retro");
+  const [activeShader, setActiveShader] = React.useState<ShaderEffectId>("retro");
+  const [intensity, setIntensity] = React.useState<number>(100);
+  const [imageVersion, setImageVersion] = React.useState<number>(0);
 
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const baseImageDataRef = React.useRef<ImageData | null>(null);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) {
-      setImageSrc(URL.createObjectURL(f));
+      setImageSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(f);
+      });
     }
   };
 
@@ -39,16 +44,34 @@ export default function ApplyEffectsPage() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    let cancelled = false;
     const img = new Image();
     img.src = imageSrc;
     img.onload = () => {
+      if (cancelled) return;
       canvas.width = Math.min(img.width, 900);
       canvas.height = (img.height / img.width) * canvas.width;
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      applyShaderEffect(canvas, activeShader as any);
+      baseImageDataRef.current = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      setImageVersion((v) => v + 1);
     };
-  }, [imageSrc, activeShader]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageSrc]);
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
+    const baseData = baseImageDataRef.current;
+    if (!canvas || !baseData) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.putImageData(baseData, 0, 0);
+    applyShaderEffect(canvas, activeShader, intensity);
+  }, [activeShader, intensity, imageVersion]);
 
   const handleExport = () => {
     const canvas = canvasRef.current;
@@ -114,6 +137,42 @@ export default function ApplyEffectsPage() {
           </div>
 
           <div className="lg:col-span-4 space-y-4">
+            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <Sliders className="h-3.5 w-3.5 text-[#fb6b6a]" />
+                  <span>Effect Intensity</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#fb6b6a]">
+                    {intensity}%
+                  </span>
+                  {intensity !== 100 && (
+                    <button
+                      type="button"
+                      onClick={() => setIntensity(100)}
+                      className="text-[10px] font-medium text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+              <Slider
+                value={[intensity]}
+                min={0}
+                max={200}
+                step={1}
+                aria-label="Effect intensity"
+                onValueChange={(v) => setIntensity(v[0])}
+              />
+              <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                <span>0% (Original)</span>
+                <span>100%</span>
+                <span>200% (Max)</span>
+              </div>
+            </Card>
+
             <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
               <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
                 Select Filter Preset
