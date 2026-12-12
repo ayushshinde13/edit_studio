@@ -294,6 +294,7 @@ export function drawTemplateUnderlayMotif(
   ctx: CanvasRenderingContext2D,
   template: CollageTemplatePreset,
   caption: string,
+  subCaption: string,
   w: number,
   h: number
 ) {
@@ -335,7 +336,7 @@ export function drawTemplateUnderlayMotif(
     ctx.fillStyle = "rgba(244, 244, 245, 0.85)";
     ctx.font = `600 ${Math.round(w * 0.028)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "left";
-    ctx.fillText(template.defaultSubCaption || "Curated Styles", w * 0.56, h * 0.16, w * 0.38);
+    ctx.fillText(subCaption, w * 0.56, h * 0.16, w * 0.38);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = `800 ${Math.round(w * 0.056)}px Inter, system-ui, sans-serif`;
@@ -362,7 +363,7 @@ export function drawTemplateUnderlayMotif(
     ctx.textBaseline = "middle";
     ctx.fillText("COLLAGE", w * 0.04, barY);
     ctx.textAlign = "right";
-    ctx.fillText("STUDIO ARCHIVE", w * 0.96, barY);
+    ctx.fillText((subCaption || "STUDIO ARCHIVE").toUpperCase(), w * 0.96, barY);
   } else if (template.motif === "film-sprockets") {
     const holeW = Math.max(10, Math.round(w * 0.024));
     const holeH = Math.max(15, Math.round(h * 0.02));
@@ -382,7 +383,9 @@ export function drawTemplateUnderlayMotif(
     ["1A", "2A", "3A"].forEach((code, idx) => {
       const y = h * (0.205 + idx * 0.28);
       ctx.fillText(code, leftX + holeW + w * 0.032, y);
-      ctx.fillText("PORTRA 400", rightX - w * 0.042, y);
+      if (subCaption.trim()) {
+        ctx.fillText(subCaption.toUpperCase(), rightX - w * 0.042, y, w * 0.11);
+      }
     });
   } else if (template.motif === "airmail-postcard") {
     const stripe = Math.max(12, Math.round(w * 0.02));
@@ -416,6 +419,13 @@ export function drawTemplateUnderlayMotif(
     ctx.beginPath();
     ctx.arc(sx - w * 0.02, sy + stampH * 0.55, w * 0.045, 0, Math.PI * 2);
     ctx.stroke();
+    if (subCaption.trim()) {
+      ctx.fillStyle = "rgba(120, 53, 15, 0.72)";
+      ctx.font = `700 ${Math.max(10, Math.round(w * 0.016))}px ui-monospace, monospace`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(subCaption.toUpperCase(), margin, sy + stampH * 0.25, w * 0.56);
+    }
   } else if (template.motif === "gold-filigree") {
     const grad = ctx.createLinearGradient(0, 0, w, h);
     grad.addColorStop(0, "#d4af37");
@@ -460,6 +470,7 @@ export function drawTemplateOverlayMotif(
   ctx: CanvasRenderingContext2D,
   template: CollageTemplatePreset,
   caption: string,
+  subCaption: string,
   w: number,
   h: number
 ) {
@@ -510,18 +521,19 @@ export function drawTemplateOverlayMotif(
     ctx.fillText("Studio", 0, 2);
     ctx.restore();
 
-    // Right Pink Perforated Ticket ("Your favorite way to make memories pop")
+    // Right Pink Perforated Ticket
     drawTicketStub(ctx, w * 0.77, h * 0.36, w * 0.36, h * 0.25, -10, "#fbcfe8", "left");
     ctx.save();
     ctx.translate(w * 0.77, h * 0.36);
     ctx.rotate((-10 * Math.PI) / 180);
     ctx.fillStyle = "#1c1917";
-    ctx.font = `600 ${Math.round(w * 0.025)}px Georgia, serif`;
+    ctx.font = `600 ${Math.round(w * 0.024)}px Georgia, serif`;
     ctx.textAlign = "left";
-    ctx.fillText("Your favorite way", -w * 0.08, -h * 0.055);
-    ctx.fillText("to make", -w * 0.08, -h * 0.02);
+    if (subCaption.trim()) {
+      ctx.fillText(subCaption, -w * 0.08, -h * 0.042, w * 0.22);
+    }
     ctx.font = `italic 700 ${Math.round(w * 0.034)}px Georgia, serif`;
-    ctx.fillText(caption || "memories pop", -w * 0.055, h * 0.048, w * 0.22);
+    ctx.fillText(caption, -w * 0.055, h * 0.042, w * 0.22);
     ctx.restore();
 
     // Bottom Mint Perforated Ticket ("Create • Decorate • Share")
@@ -586,7 +598,7 @@ export function drawTemplateOverlayMotif(
     ctx.font = `700 ${Math.round(w * 0.025)}px ui-monospace, monospace`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`REC  ${template.defaultSubCaption || "1:06:00"}`, padX + w * 0.025, topY);
+    ctx.fillText(`REC  ${subCaption || "1:06:00"}`, padX + w * 0.025, topY);
 
     // Battery icon right top
     const bx = w - padX - w * 0.055;
@@ -612,7 +624,8 @@ export function drawSlotAttachment(
   attachment: TemplateAttachment | undefined,
   boxW: number,
   boxH: number,
-  canvasW: number
+  canvasW: number,
+  tapeOverrides?: { before?: string; after?: string }
 ) {
   if (!attachment || attachment === "none") return;
   ctx.save();
@@ -650,7 +663,10 @@ export function drawSlotAttachment(
       ctx.fillRect(-tapeW / 2, -cell / 2, tapeW, cell);
     }
   } else if (attachment === "tape-before" || attachment === "tape-after") {
-    const label = attachment === "tape-before" ? "Before" : "After";
+    const label =
+      attachment === "tape-before"
+        ? (tapeOverrides?.before?.trim() || "Before")
+        : (tapeOverrides?.after?.trim() || "After");
     const tapeW = Math.max(76, Math.round(boxW * 0.56));
     const tapeH = Math.max(24, Math.round(canvasW * 0.042));
     const py = attachment === "tape-before" ? -boxH * 0.42 : boxH * 0.38;
@@ -697,10 +713,11 @@ export function drawTemplateCaption(
   ctx: CanvasRenderingContext2D,
   template: CollageTemplatePreset,
   caption: string,
+  subCaption: string,
   canvasW: number,
   canvasH: number
 ) {
-  if (!template.captionBox || !caption.trim()) return;
+  if (!template.captionBox || (!caption.trim() && !subCaption.trim())) return;
   const { cx, cy, w, h, variant } = template.captionBox;
   const x = cx * canvasW;
   const y = cy * canvasH;
@@ -733,8 +750,28 @@ export function drawTemplateCaption(
     ctx.font = `italic 600 ${Math.round(canvasW * 0.044)}px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(caption, 0, 0, bw * 0.92);
+    const hasSub = Boolean(subCaption.trim());
+    if (caption.trim()) {
+      ctx.fillText(caption, 0, hasSub ? -bh * 0.14 : 0, bw * 0.92);
+    }
+    if (hasSub) {
+      ctx.font = `600 ${Math.max(10, Math.round(canvasW * 0.015))}px ui-monospace, monospace`;
+      ctx.fillText(subCaption.toUpperCase(), 0, caption.trim() ? bh * 0.24 : 0, bw * 0.9);
+    }
   } else if (variant === "search-pill") {
+    if (subCaption.trim()) {
+      ctx.save();
+      ctx.fillStyle = "rgba(24, 24, 27, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.26, -bh * 1.15, bw * 0.52, bh * 0.52, bh * 0.26);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `600 ${Math.round(bh * 0.24)}px ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(subCaption.toUpperCase(), 0, -bh * 0.89, bw * 0.46);
+      ctx.restore();
+    }
     ctx.save();
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "rgba(0, 0, 0, 0.25)";
@@ -745,7 +782,6 @@ export function drawTemplateCaption(
     ctx.fill();
     ctx.restore();
 
-    // Text left & magnifying glass right
     ctx.fillStyle = "#18181b";
     ctx.font = `600 ${Math.round(bh * 0.42)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "left";
@@ -774,22 +810,31 @@ export function drawTemplateCaption(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(caption.toUpperCase(), 0, 1, bw * 0.88);
+    if (subCaption.trim()) {
+      ctx.fillStyle = "rgba(63, 63, 70, 0.85)";
+      ctx.font = `600 ${Math.round(bh * 0.28)}px ui-monospace, monospace`;
+      ctx.fillText(subCaption.toUpperCase(), 0, bh * 0.88, bw * 0.88);
+    }
   } else if (variant === "recap-stack") {
     ctx.shadowColor = "rgba(0,0,0,0.45)";
     ctx.shadowBlur = 14;
     ctx.fillStyle = template.accentColor;
     const lines = caption.trim().split(/\s+/);
-    const l1 = lines[0] || "AUG";
-    const l2 = lines.slice(1).join(" ") || "UST";
+    const l1 = lines[0] || "";
+    const l2 = lines.slice(1).join(" ");
     ctx.font = `900 ${Math.round(canvasW * 0.13)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(l1.toUpperCase(), 0, -bh * 0.24, bw);
-    ctx.fillText(l2.toUpperCase(), 0, bh * 0.08, bw);
-    if (template.defaultSubCaption) {
+    if (l2) {
+      ctx.fillText(l1.toUpperCase(), 0, -bh * 0.24, bw);
+      ctx.fillText(l2.toUpperCase(), 0, bh * 0.08, bw);
+    } else if (l1) {
+      ctx.fillText(l1.toUpperCase(), 0, -bh * 0.06, bw);
+    }
+    if (subCaption.trim()) {
       ctx.fillStyle = "#ffffff";
       ctx.font = `italic 600 ${Math.round(canvasW * 0.055)}px Georgia, serif`;
-      ctx.fillText(template.defaultSubCaption, 0, bh * 0.36, bw);
+      ctx.fillText(subCaption, 0, bh * 0.36, bw);
     }
   } else if (variant === "day-in-life") {
     ctx.shadowColor = "rgba(0,0,0,0.4)";
@@ -797,20 +842,27 @@ export function drawTemplateCaption(
     ctx.fillStyle = template.accentColor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const words = caption.trim().split(/\s+/);
-    const row1 = words.slice(0, 2).join(" ") || "a day";
-    const row2 = words[2] || "in my";
-    const row3 = words.slice(3).join(" ") || "life";
-    ctx.font = `800 ${Math.round(canvasW * 0.105)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(row1, 0, -bh * 0.24, bw);
-    ctx.font = `italic 500 ${Math.round(canvasW * 0.105)}px Georgia, serif`;
-    ctx.fillText(row2, 0, 0, bw);
-    ctx.font = `800 ${Math.round(canvasW * 0.105)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(row3, 0, bh * 0.24, bw);
-    if (template.defaultSubCaption) {
-      ctx.fillStyle = "rgba(255,255,255,0.86)";
+    const words = caption.trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 3) {
+      const row1 = words.slice(0, 2).join(" ");
+      const row2 = words[2];
+      const row3 = words.slice(3).join(" ");
+      ctx.font = `800 ${Math.round(canvasW * 0.105)}px Inter, system-ui, sans-serif`;
+      ctx.fillText(row1, 0, -bh * 0.24, bw);
+      ctx.font = `italic 500 ${Math.round(canvasW * 0.105)}px Georgia, serif`;
+      ctx.fillText(row2, 0, 0, bw);
+      if (row3) {
+        ctx.font = `800 ${Math.round(canvasW * 0.105)}px Inter, system-ui, sans-serif`;
+        ctx.fillText(row3, 0, bh * 0.24, bw);
+      }
+    } else if (words.length > 0) {
+      ctx.font = `800 ${Math.round(canvasW * 0.105)}px Inter, system-ui, sans-serif`;
+      ctx.fillText(caption, 0, -bh * 0.04, bw);
+    }
+    if (subCaption.trim()) {
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
       ctx.font = `600 ${Math.round(canvasW * 0.025)}px ui-monospace, monospace`;
-      ctx.fillText(template.defaultSubCaption, 0, bh * 0.44, bw);
+      ctx.fillText(subCaption, 0, bh * 0.44, bw);
     }
   } else if (variant === "birthday-script") {
     ctx.shadowColor = "rgba(0,0,0,0.65)";
@@ -819,14 +871,16 @@ export function drawTemplateCaption(
     ctx.font = `italic 700 ${Math.round(canvasW * 0.082)}px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(caption, 0, -bh * 0.12, bw);
-    if (template.defaultSubCaption) {
+    if (caption.trim()) {
+      ctx.fillText(caption, 0, -bh * 0.12, bw);
+    }
+    if (subCaption.trim()) {
       ctx.shadowBlur = 0;
       ctx.fillStyle = "#f4f4f5";
       ctx.fillRect(-bw * 0.36, bh * 0.18, bw * 0.72, bh * 0.24);
       ctx.fillStyle = "#18181b";
       ctx.font = `700 ${Math.round(canvasW * 0.025)}px ui-monospace, monospace`;
-      ctx.fillText(template.defaultSubCaption, 0, bh * 0.30, bw * 0.68);
+      ctx.fillText(subCaption, 0, bh * 0.30, bw * 0.68);
     }
   } else if (variant === "summer-serif") {
     ctx.shadowColor = "rgba(0,0,0,0.35)";
@@ -835,10 +889,12 @@ export function drawTemplateCaption(
     ctx.font = `500 ${Math.round(canvasW * 0.085)}px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(caption.toUpperCase(), 0, -bh * 0.08, bw);
-    if (template.defaultSubCaption) {
+    if (caption.trim()) {
+      ctx.fillText(caption.toUpperCase(), 0, -bh * 0.08, bw);
+    }
+    if (subCaption.trim()) {
       ctx.font = `italic 500 ${Math.round(canvasW * 0.07)}px Georgia, serif`;
-      ctx.fillText(template.defaultSubCaption, 0, bh * 0.25, bw);
+      ctx.fillText(subCaption, 0, bh * 0.25, bw);
     }
   } else if (variant === "ribbon") {
     ctx.save();
@@ -851,20 +907,30 @@ export function drawTemplateCaption(
     ctx.fill();
     ctx.restore();
     ctx.fillStyle = "#18181b";
-    ctx.font = `700 ${Math.round(canvasW * 0.034)}px Georgia, serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(caption, 0, 0, bw * 0.88);
+    const hasSub = Boolean(subCaption.trim());
+    if (caption.trim()) {
+      ctx.font = `700 ${Math.round(canvasW * 0.032)}px Georgia, serif`;
+      ctx.fillText(caption, 0, hasSub ? -bh * 0.16 : 0, bw * 0.88);
+    }
+    if (hasSub) {
+      ctx.fillStyle = "rgba(63, 63, 70, 0.78)";
+      ctx.font = `600 ${Math.max(9, Math.round(canvasW * 0.013))}px ui-monospace, monospace`;
+      ctx.fillText(subCaption.toUpperCase(), 0, caption.trim() ? bh * 0.24 : 0, bw * 0.88);
+    }
   } else if (variant === "editorial") {
     ctx.fillStyle = template.accentColor;
     ctx.font = `700 ${Math.round(canvasW * 0.04)}px Georgia, "Times New Roman", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(caption, 0, -bh * 0.08, bw * 0.94);
-    if (template.defaultSubCaption) {
+    if (caption.trim()) {
+      ctx.fillText(caption, 0, -bh * 0.08, bw * 0.94);
+    }
+    if (subCaption.trim()) {
       ctx.fillStyle = "rgba(100, 116, 139, 0.88)";
       ctx.font = `600 ${Math.max(9, Math.round(canvasW * 0.012))}px ui-monospace, monospace`;
-      ctx.fillText(template.defaultSubCaption, 0, bh * 0.30, bw * 0.9);
+      ctx.fillText(subCaption.toUpperCase(), 0, bh * 0.30, bw * 0.9);
     }
   } else if (variant === "plaque") {
     ctx.fillStyle = template.texture === "midnight" ? "#0f172a" : "#1e293b";
@@ -936,7 +1002,8 @@ export function drawSlotBox(
   isSelected: boolean,
   isSwapSource: boolean,
   forExport: boolean,
-  canvasW: number
+  canvasW: number,
+  tapeOverrides?: { before?: string; after?: string }
 ) {
   ctx.save();
   ctx.translate(spec.cx, spec.cy);
@@ -1096,7 +1163,7 @@ export function drawSlotBox(
     ctx.restore();
   }
 
-  drawSlotAttachment(ctx, spec.attachment, spec.w, spec.h, canvasW);
+  drawSlotAttachment(ctx, spec.attachment, spec.w, spec.h, canvasW, tapeOverrides);
 
   if (!forExport && (isSelected || isSwapSource)) {
     ctx.strokeStyle = isSwapSource ? "#38bdf8" : "#fb6b6a";

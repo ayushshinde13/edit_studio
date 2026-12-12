@@ -206,6 +206,7 @@ export default function MakeCollagePage() {
   const [selectedGridId, setSelectedGridId] = React.useState<string>("bento-2-3");
   const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("our-memories");
   const [templateCaption, setTemplateCaption] = React.useState<string>("Our memories");
+  const [templateSubCaption, setTemplateSubCaption] = React.useState<string>("COLLAGE • STUDIO EDITION");
 
   const [slots, setSlots] = React.useState<CollageSlotState[]>(() =>
     Array.from({ length: MAX_SLOTS }, () => createEmptySlot())
@@ -337,6 +338,7 @@ export default function MakeCollagePage() {
     setSelectedTemplateId(template.id);
     setBgColor(template.defaultBg);
     setTemplateCaption(template.defaultCaption);
+    setTemplateSubCaption(template.defaultSubCaption ?? "");
     setSwapSourceIndex(null);
   };
 
@@ -404,7 +406,7 @@ export default function MakeCollagePage() {
       drawTemplateBackdrop(ctx, mode === "template" ? activeTemplate : null, bgColor, w, h);
 
       if (mode === "template") {
-        drawTemplateUnderlayMotif(ctx, activeTemplate, templateCaption, w, h);
+        drawTemplateUnderlayMotif(ctx, activeTemplate, templateCaption, templateSubCaption, w, h);
       }
 
       const computed = computeSlots(w, h);
@@ -425,13 +427,14 @@ export default function MakeCollagePage() {
           selectedSlotIndex === spec.index,
           swapSourceIndex === spec.index,
           forExport,
-          w
+          w,
+          { before: templateCaption, after: templateSubCaption }
         );
       }
 
       if (mode === "template") {
-        drawTemplateOverlayMotif(ctx, activeTemplate, templateCaption, w, h);
-        drawTemplateCaption(ctx, activeTemplate, templateCaption, w, h);
+        drawTemplateOverlayMotif(ctx, activeTemplate, templateCaption, templateSubCaption, w, h);
+        drawTemplateCaption(ctx, activeTemplate, templateCaption, templateSubCaption, w, h);
       }
     },
     [
@@ -440,6 +443,7 @@ export default function MakeCollagePage() {
       mode,
       activeTemplate,
       templateCaption,
+      templateSubCaption,
       computeSlots,
       borderRadius,
       slots,
@@ -1014,22 +1018,32 @@ export default function MakeCollagePage() {
                   </div>
                 </div>
 
-                {(activeTemplate.captionBox ||
-                  activeTemplate.motif === "ticket-scrapbook" ||
-                  activeTemplate.motif === "style-sidebar") && (
-                  <div className="space-y-1 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="space-y-1">
                     <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] block">
-                      Template Caption
+                      Primary Headline Text
                     </span>
                     <Input
                       type="text"
                       value={templateCaption}
                       onChange={(e) => setTemplateCaption(e.target.value)}
-                      placeholder="Write collage title (e.g. Our memories)..."
+                      placeholder="Primary headline (leave empty to hide)..."
                       className="h-8 text-xs"
                     />
                   </div>
-                )}
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] block">
+                      Secondary Subtitle Text
+                    </span>
+                    <Input
+                      type="text"
+                      value={templateSubCaption}
+                      onChange={(e) => setTemplateSubCaption(e.target.value)}
+                      placeholder="Secondary subtitle / plaque (leave empty to hide)..."
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
               </div>
             )}
           </Card>

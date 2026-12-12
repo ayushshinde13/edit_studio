@@ -340,7 +340,8 @@ export const COLLAGE_TEMPLATES: ReadonlyArray<CollageTemplatePreset> = [
     secondaryBg: "#f2cfc0",
     texture: "peach-kraft",
     motif: "before-after",
-    defaultCaption: "Before → After",
+    defaultCaption: "Before",
+    defaultSubCaption: "After",
     accentColor: "#18181b",
     captionBox: null,
     slots: [
@@ -444,6 +445,7 @@ export const COLLAGE_TEMPLATES: ReadonlyArray<CollageTemplatePreset> = [
     texture: "paper",
     motif: "search-bar",
     defaultCaption: "June Picnic Photo Dump",
+    defaultSubCaption: "WEEKEND ARCHIVE",
     accentColor: "#18181b",
     captionBox: { cx: 0.50, cy: 0.88, w: 0.74, h: 0.085, variant: "search-pill" },
     slots: [
@@ -464,6 +466,7 @@ export const COLLAGE_TEMPLATES: ReadonlyArray<CollageTemplatePreset> = [
     texture: "linen",
     motif: "gingham-picnic",
     defaultCaption: "Photo Collage",
+    defaultSubCaption: "Sunny Picnic",
     accentColor: "#fffbeb",
     captionBox: { cx: 0.54, cy: 0.54, w: 0.40, h: 0.14, variant: "sunburst" },
     slots: [
@@ -502,6 +505,7 @@ export const COLLAGE_TEMPLATES: ReadonlyArray<CollageTemplatePreset> = [
     texture: "paper",
     motif: "none",
     defaultCaption: "OUTFIT CHECK",
+    defaultSubCaption: "DAILY LOOKBOOK",
     accentColor: "#3f3f46",
     captionBox: { cx: 0.50, cy: 0.87, w: 0.66, h: 0.065, variant: "outfit-pill" },
     slots: [
