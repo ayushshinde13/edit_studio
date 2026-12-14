@@ -3,49 +3,75 @@
 import * as React from "react";
 import {
   FileAudio,
-  Upload,
-  Download,
   Sparkles,
   Video,
   CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/design-system/primitives/card";
+import { Card } from "@/design-system/primitives/card";
 import { Label } from "@/components/ui/label";
-import { getAudioContext, exportAudioBlob, decodeAudioFromFile } from "@/lib/audio/audioContext";
+import { exportAudioBlob, decodeAudioFromFile } from "@/lib/audio/audioContext";
 import { formatBytes } from "@/lib/utils";
+import { VIDEO_FILE_ACCEPT } from "@/lib/video/videoMedia";
+import { extractAudioWithFFmpeg } from "@/lib/video/ffmpegTranscode";
 
 export default function VideoToAudioPage() {
   const [file, setFile] = React.useState<File | null>(null);
   const [format, setFormat] = React.useState<"mp3" | "wav">("mp3");
   const [isExtracting, setIsExtracting] = React.useState(false);
   const [extractedUrl, setExtractedUrl] = React.useState<string | null>(null);
+  const [extractError, setExtractError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (extractedUrl) URL.revokeObjectURL(extractedUrl);
+    };
+  }, [extractedUrl]);
+
+  const loadVideoFile = (f: File | undefined | null) => {
+    if (!f) return;
+    if (extractedUrl) URL.revokeObjectURL(extractedUrl);
+    setFile(f);
+    setExtractedUrl(null);
+    setExtractError(null);
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (f) {
-      setFile(f);
-      setExtractedUrl(null);
-    }
+    e.target.value = "";
+    loadVideoFile(f);
   };
 
   const handleExtract = async () => {
     if (!file) return;
     setIsExtracting(true);
+    setExtractError(null);
 
     try {
-      const audioBuffer = await decodeAudioFromFile(file);
-      const audioBlob = exportAudioBlob(audioBuffer, format);
+      let audioBlob: Blob;
+      try {
+        const audioBuffer = await decodeAudioFromFile(file);
+        audioBlob = exportAudioBlob(audioBuffer, format);
+      } catch {
+        // Fallback to FFmpeg WASM demuxing for containers like MKV/AVI/AC3
+        audioBlob = await extractAudioWithFFmpeg(file, format);
+      }
+
       const url = URL.createObjectURL(audioBlob);
+      if (extractedUrl) URL.revokeObjectURL(extractedUrl);
       setExtractedUrl(url);
 
       const a = document.createElement("a");
       a.href = url;
       a.download = `${file.name.replace(/\.[^/.]+$/, "")}_extracted.${format}`;
       a.click();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Audio extraction error:", err);
-      alert("Could not extract audio track. Ensure the video contains a valid audio stream.");
+      setExtractError(
+        err instanceof Error
+          ? err.message
+          : "Could not extract audio track. Ensure the video contains a valid audio stream."
+      );
     } finally {
       setIsExtracting(false);
     }
@@ -66,7 +92,22 @@ export default function VideoToAudioPage() {
       </div>
 
       <Card className="p-6 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-        <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+        {extractError && (
+          <div className="p-2.5 rounded-[4px] border border-red-500/40 bg-red-500/10 text-[11px] text-red-500 flex items-center justify-between gap-2">
+            <span>{extractError}</span>
+            <button type="button" onClick={() => setExtractError(null)} className="underline shrink-0">
+              Dismiss
+            </button>
+          </div>
+        )}
+        <label
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            loadVideoFile(e.dataTransfer.files?.[0]);
+          }}
+          className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+        >
           <Video className="h-8 w-8 text-[#fb6b6a] mb-2" />
           <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
             {file ? file.name : "Select or drag a video file"}
@@ -76,7 +117,7 @@ export default function VideoToAudioPage() {
           </span>
           <input
             type="file"
-            accept="video/*"
+            accept={VIDEO_FILE_ACCEPT}
             onChange={handleFileUpload}
             className="hidden"
           />

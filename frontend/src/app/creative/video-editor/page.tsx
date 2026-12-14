@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import fixWebmDuration from "fix-webm-duration";
 import {
   Video,
   Upload,
@@ -16,9 +15,20 @@ import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { formatTime } from "@/lib/utils";
-
-const MIN_CLIP_GAP = 0.5;
+import { formatBytes, formatTime } from "@/lib/utils";
+import {
+  VIDEO_FILE_ACCEPT,
+  MIN_VIDEO_CLIP_GAP as MIN_CLIP_GAP,
+  safePlayVideo as safePlayMedia,
+  safePauseVideo as safePauseMedia,
+  resolveVideoDuration,
+  exportProcessedVideo,
+  triggerVideoDownload,
+} from "@/lib/video/videoMedia";
+import {
+  transcodeVideoForBrowser,
+  fastCopyTrimWithFFmpeg,
+} from "@/lib/video/ffmpegTranscode";
 
 function parseTimeInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -61,9 +71,14 @@ export default function VideoEditorPage() {
   const [isExporting, setIsExporting] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
   const [exportError, setExportError] = React.useState<string | null>(null);
+  const [transcodeStatus, setTranscodeStatus] = React.useState<{
+    message: string;
+    percent: number;
+  } | null>(null);
   const [exportedClip, setExportedClip] = React.useState<{
     url: string;
     fileName: string;
+    sizeBytes: number;
   } | null>(null);
   const [activeTimelineDrag, setActiveTimelineDrag] = React.useState<
     "start" | "end" | "playhead" | null
@@ -78,6 +93,10 @@ export default function VideoEditorPage() {
   const dragTargetRef = React.useRef<"start" | "end" | "playhead" | null>(null);
   const cancelExportRef = React.useRef(false);
   const isExportingRef = React.useRef(false);
+  const isTranscodingRef = React.useRef(false);
+  const hasAutoTranscodedRef = React.useRef(false);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const exportedCardRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     return () => {
@@ -123,36 +142,17 @@ export default function VideoEditorPage() {
     [duration, trimStart]
   );
 
-  const safePlayVideo = React.useCallback(async (video: HTMLVideoElement): Promise<boolean> => {
-    const pending = video.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
-      }
-      throw err;
-    });
-    playPromiseRef.current = pending;
-    await pending;
-    playPromiseRef.current = null;
-    return !video.paused;
-  }, []);
+  const safePlayVideo = React.useCallback(
+    (video: HTMLVideoElement) => safePlayMedia(video, playPromiseRef),
+    []
+  );
 
-  const safePauseVideo = React.useCallback(async (video: HTMLVideoElement) => {
-    if (playPromiseRef.current) {
-      try {
-        await playPromiseRef.current;
-      } catch {
-        // Ignore abort/autoplay rejections before pausing
-      }
-      playPromiseRef.current = null;
-    }
-    if (!video.paused) {
-      video.pause();
-    }
-  }, []);
+  const safePauseVideo = React.useCallback(
+    (video: HTMLVideoElement) => safePauseMedia(video, playPromiseRef),
+    []
+  );
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
+  const loadVideoFile = React.useCallback((f: File | undefined | null) => {
     if (!f) return;
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
@@ -161,6 +161,10 @@ export default function VideoEditorPage() {
       URL.revokeObjectURL(exportedUrlRef.current);
       exportedUrlRef.current = null;
     }
+    uploadedFileRef.current = f;
+    hasAutoTranscodedRef.current = false;
+    isTranscodingRef.current = false;
+    setTranscodeStatus(null);
     setExportedClip(null);
     setExportError(null);
     const url = URL.createObjectURL(f);
@@ -168,18 +172,73 @@ export default function VideoEditorPage() {
     setIsPlaying(false);
     setCurrentTime(0);
     setVideoSrc(url);
+  }, []);
+
+  const handleUnsupportedCodec = React.useCallback(async () => {
+    const rawFile = uploadedFileRef.current;
+    if (!rawFile || hasAutoTranscodedRef.current || isTranscodingRef.current) {
+      setExportError(
+        "Unable to recognise or decode this video format in your browser (try H.264 MP4 or VP8/VP9 WebM)."
+      );
+      return;
+    }
+    hasAutoTranscodedRef.current = true;
+    isTranscodingRef.current = true;
+    setExportError(null);
+    setTranscodeStatus({
+      message: "Unsupported codec detected — auto-converting to H.264 MP4 in browser...",
+      percent: 8,
+    });
+    try {
+      const converted = await transcodeVideoForBrowser(rawFile, (message, percent) => {
+        setTranscodeStatus({ message, percent });
+      });
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = converted.url;
+      uploadedFileRef.current = new File([converted.blob], converted.fileName, {
+        type: converted.mimeType,
+      });
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setVideoSrc(converted.url);
+    } catch (err) {
+      console.error("Browser auto-transcode failed:", err);
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Unable to convert this video codec in your browser."
+      );
+    } finally {
+      isTranscodingRef.current = false;
+      setTranscodeStatus(null);
+    }
+  }, []);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    loadVideoFile(f);
   };
 
-  const onLoadedMetadata = () => {
-    if (videoRef.current) {
-      const d = Math.max(MIN_CLIP_GAP, videoRef.current.duration || 60);
-      const roundedDur = Math.round(d * 10) / 10;
-      setDuration(roundedDur);
-      setTrimStart(0);
-      setTrimEnd(roundedDur);
-      setDraftStart(null);
-      setDraftEnd(null);
+  React.useEffect(() => {
+    if (exportedClip) {
+      exportedCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
+  }, [exportedClip]);
+
+  const onLoadedMetadata = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      await handleUnsupportedCodec();
+      return;
+    }
+    const resolvedDur = await resolveVideoDuration(video, 60);
+    setDuration(resolvedDur);
+    setTrimStart(0);
+    setTrimEnd(resolvedDur);
+    setDraftStart(null);
+    setDraftEnd(null);
   };
 
   const onTimeUpdate = () => {
@@ -245,6 +304,7 @@ export default function VideoEditorPage() {
     e: React.PointerEvent<HTMLDivElement>,
     target: "start" | "end" | "playhead"
   ) => {
+    if (isExportingRef.current) return;
     e.stopPropagation();
     const container = timelineRef.current;
     if (!container) return;
@@ -297,234 +357,123 @@ export default function VideoEditorPage() {
     if (!video || !videoSrc) return;
 
     setExportError(null);
-    if (exportedUrlRef.current) {
-      URL.revokeObjectURL(exportedUrlRef.current);
-      exportedUrlRef.current = null;
-    }
+    const prevExportUrl = exportedUrlRef.current;
+    exportedUrlRef.current = null;
     setExportedClip(null);
+    if (prevExportUrl) {
+      setTimeout(() => URL.revokeObjectURL(prevExportUrl), 250);
+    }
     cancelExportRef.current = false;
     isExportingRef.current = true;
     setIsExporting(true);
     setExportProgress(2);
 
     try {
-      await safePauseVideo(video);
       setIsPlaying(false);
 
-      // Seek to trimStart cleanly without hanging if playhead is already at trimStart
-      if (Math.abs(video.currentTime - trimStart) > 0.04) {
-        await new Promise<void>((resolve) => {
-          let settled = false;
-          const done = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            video.removeEventListener("seeked", done);
-            resolve();
-          };
-          const timer = setTimeout(done, 800);
-          video.addEventListener("seeked", done, { once: true });
-          video.currentTime = trimStart;
+      const mediaDur =
+        video.duration && Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : 0;
+      const effectiveDuration = duration > 0 ? duration : mediaDur;
+
+      let rawStart = trimStart;
+      let rawEnd = trimEnd;
+      if (draftStart !== null) {
+        const parsedStart = parseTimeInput(draftStart);
+        if (parsedStart !== null) rawStart = parsedStart;
+        setDraftStart(null);
+      }
+      if (draftEnd !== null) {
+        const parsedEnd = parseTimeInput(draftEnd);
+        if (parsedEnd !== null) rawEnd = parsedEnd;
+        setDraftEnd(null);
+      }
+
+      const safeTrimStart = Math.max(
+        0,
+        Math.min(rawStart, Math.max(0, effectiveDuration - MIN_CLIP_GAP))
+      );
+      const safeTrimEnd = Math.max(
+        safeTrimStart + MIN_CLIP_GAP,
+        Math.min(rawEnd, Math.max(MIN_CLIP_GAP, effectiveDuration))
+      );
+      if (safeTrimStart !== trimStart) setTrimStart(safeTrimStart);
+      if (safeTrimEnd !== trimEnd) setTrimEnd(safeTrimEnd);
+
+      const clipDur = Math.max(MIN_CLIP_GAP, safeTrimEnd - safeTrimStart);
+      const copyDur =
+        safeTrimEnd >= effectiveDuration - 0.1 ? clipDur + 0.5 : clipDur;
+
+      let result: { blob: Blob; extension: string } | null = null;
+
+      // Fast lossless stream-copy trim when starting near 0s at 1.0x speed
+      if (safeTrimStart <= 0.1 && playbackSpeed === 1.0 && uploadedFileRef.current) {
+        setExportProgress(25);
+        const fastRes = await fastCopyTrimWithFFmpeg(
+          uploadedFileRef.current,
+          copyDur,
+          muteAudio
+        );
+        if (fastRes && !cancelExportRef.current) {
+          result = fastRes;
+          setExportProgress(99);
+        }
+      }
+
+      if (!result && !cancelExportRef.current) {
+        result = await exportProcessedVideo({
+          video,
+          playPromiseRef,
+          duration: effectiveDuration,
+          trimStart: safeTrimStart,
+          trimEnd: safeTrimEnd,
+          playbackSpeed,
+          muteAudio,
+          onProgress: (pct, timeSec) => {
+            setExportProgress(pct);
+            setCurrentTime(timeSec);
+          },
+          isCancelled: () => cancelExportRef.current,
         });
       }
 
-      if (cancelExportRef.current) return;
-
-      // Offscreen canvas capture ensures frames record reliably across all video codecs
-      const vw = video.videoWidth || 1280;
-      const vh = video.videoHeight || 720;
-      const offscreen = document.createElement("canvas");
-      offscreen.width = vw;
-      offscreen.height = vh;
-      const offCtx = offscreen.getContext("2d");
-      if (offCtx && video.readyState >= 2) {
-        offCtx.drawImage(video, 0, 0, vw, vh);
-      }
-
-      const canvasStream = offscreen.captureStream(30);
-
-      type CaptureVideoElement = HTMLVideoElement & {
-        captureStream?: () => MediaStream;
-        mozCaptureStream?: () => MediaStream;
-      };
-      const capVideo = video as CaptureVideoElement;
-
-      let audioTracks: MediaStreamTrack[] = [];
-      if (!muteAudio) {
-        try {
-          const vStream =
-            typeof capVideo.captureStream === "function"
-              ? capVideo.captureStream()
-              : typeof capVideo.mozCaptureStream === "function"
-                ? capVideo.mozCaptureStream()
-                : null;
-          if (vStream) {
-            audioTracks = vStream.getAudioTracks();
-          }
-        } catch (err) {
-          console.warn("Audio track capture skipped:", err);
-        }
-      }
-
-      const combinedStream = new MediaStream([
-        ...canvasStream.getVideoTracks(),
-        ...audioTracks,
-      ]);
-
-      let mimeType = "";
-      let extension = "webm";
-      if (typeof MediaRecorder !== "undefined") {
-        const candidates: Array<{ mime: string; ext: string }> = [
-          { mime: "video/webm;codecs=vp9,opus", ext: "webm" },
-          { mime: "video/webm;codecs=vp8,opus", ext: "webm" },
-          { mime: "video/webm", ext: "webm" },
-          { mime: "video/mp4", ext: "mp4" },
-        ];
-        const chosen = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime));
-        if (chosen) {
-          mimeType = chosen.mime;
-          extension = chosen.ext;
-        }
-      }
-
-      let recorder: MediaRecorder;
-      try {
-        recorder = mimeType
-          ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 6_000_000 })
-          : new MediaRecorder(combinedStream);
-      } catch {
-        recorder = new MediaRecorder(combinedStream);
-        mimeType = recorder.mimeType || "video/webm";
-        extension = mimeType.includes("mp4") ? "mp4" : "webm";
-      }
-
-      const recordedChunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          recordedChunks.push(event.data);
-        }
-      };
-
-      const totalTrimDuration = Math.max(0.5, trimEnd - trimStart);
-
-      const finishExport = async () => {
-        await safePauseVideo(video);
-        isExportingRef.current = false;
-
-        if (cancelExportRef.current || recordedChunks.length === 0) {
-          if (!cancelExportRef.current && recordedChunks.length === 0) {
-            setExportError("Could not capture trimmed video frames in this browser.");
-          }
-          setIsExporting(false);
-          setExportProgress(0);
-          return;
-        }
-
-        const effectiveMime = recorder.mimeType || mimeType || "video/webm";
-        const rawBlob = new Blob(recordedChunks, { type: effectiveMime });
-        let finalBlob = rawBlob;
-
-        const actualClipMs = Math.round((totalTrimDuration / Math.max(0.25, playbackSpeed)) * 1000);
-        if (effectiveMime.includes("webm")) {
-          try {
-            finalBlob = await Promise.race([
-              fixWebmDuration(rawBlob, actualClipMs),
-              new Promise<Blob>((res) => setTimeout(() => res(rawBlob), 1500)),
-            ]);
-          } catch (e) {
-            console.warn("Could not patch WebM duration:", e);
-          }
-        }
-
-        const finalExt = effectiveMime.includes("mp4") ? "mp4" : extension;
-        const outputFileName = `edito_trimmed_${Date.now()}.${finalExt}`;
-        const downloadUrl = URL.createObjectURL(finalBlob);
-        exportedUrlRef.current = downloadUrl;
-        setExportedClip({ url: downloadUrl, fileName: outputFileName });
-
-        const a = document.createElement("a");
-        a.href = downloadUrl;
-        a.download = outputFileName;
-        a.style.display = "none";
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          if (a.parentNode) document.body.removeChild(a);
-        }, 1000);
-
+      if (cancelExportRef.current) {
         setIsExporting(false);
         setExportProgress(0);
-        video.currentTime = trimStart;
-        setCurrentTime(trimStart);
-      };
-
-      recorder.onstop = finishExport;
-
-      recorder.start(100);
-      video.playbackRate = playbackSpeed;
-      video.muted = muteAudio;
-
-      try {
-        await safePlayVideo(video);
-      } catch {
-        // Retry muted if browser blocks unmuted programmatic playback
-        video.muted = true;
-        await safePlayVideo(video);
+        return;
       }
 
-      const startWallTime = performance.now();
-      let isStopping = false;
+      if (!result) {
+        setExportError("Could not capture trimmed video frames in this browser.");
+        setIsExporting(false);
+        setExportProgress(0);
+        return;
+      }
 
-      const stopRecording = () => {
-        if (isStopping) return;
-        isStopping = true;
-        video.removeEventListener("ended", stopRecording);
-        try {
-          if (recorder.state === "recording") {
-            recorder.requestData();
-            recorder.stop();
-          }
-        } catch (err) {
-          console.warn("Stop recorder error:", err);
-        }
-      };
+      const outputFileName = `edito_trimmed_${Date.now()}.${result.extension}`;
+      const downloadUrl = URL.createObjectURL(result.blob);
+      exportedUrlRef.current = downloadUrl;
+      setExportedClip({
+        url: downloadUrl,
+        fileName: outputFileName,
+        sizeBytes: result.blob.size,
+      });
+      triggerVideoDownload(downloadUrl, outputFileName);
 
-      video.addEventListener("ended", stopRecording, { once: true });
-
-      const monitorLoop = () => {
-        if (cancelExportRef.current) {
-          stopRecording();
-          return;
-        }
-
-        if (offCtx && video.readyState >= 2) {
-          offCtx.drawImage(video, 0, 0, vw, vh);
-        }
-
-        const elapsed = Math.max(0, video.currentTime - trimStart);
-        setCurrentTime(video.currentTime);
-        const pct = Math.min(99, Math.max(2, Math.round((elapsed / totalTrimDuration) * 100)));
-        setExportProgress(pct);
-
-        const wallElapsed = performance.now() - startWallTime;
-        const hasPlayedEnough = wallElapsed > 300 || elapsed > 0.1;
-
-        if (hasPlayedEnough && (video.ended || video.currentTime >= trimEnd - 0.03)) {
-          stopRecording();
-        } else {
-          requestAnimationFrame(monitorLoop);
-        }
-      };
-
-      requestAnimationFrame(monitorLoop);
+      setIsExporting(false);
+      setExportProgress(0);
+      video.currentTime = safeTrimStart;
+      setCurrentTime(safeTrimStart);
     } catch (err) {
       console.error("Video trim export error:", err);
-      isExportingRef.current = false;
       setIsExporting(false);
       setExportProgress(0);
       setExportError(
         err instanceof Error ? err.message : "Failed to trim and export video clip."
       );
+    } finally {
+      isExportingRef.current = false;
     }
   };
 
@@ -539,7 +488,7 @@ export default function VideoEditorPage() {
       <input
         ref={changeFileInputRef}
         type="file"
-        accept="video/*"
+        accept={VIDEO_FILE_ACCEPT}
         onChange={handleFileUpload}
         className="hidden"
       />
@@ -581,7 +530,7 @@ export default function VideoEditorPage() {
             )}
             <Button
               onClick={handleExport}
-              disabled={isExporting}
+              disabled={isExporting || Boolean(transcodeStatus)}
               className="h-8 text-xs px-3"
             >
               <Download className="h-3 w-3 mr-1" />
@@ -590,6 +539,21 @@ export default function VideoEditorPage() {
           </div>
         )}
       </div>
+
+      {transcodeStatus && (
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span>{transcodeStatus.message}</span>
+            <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
+          </div>
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+            <div
+              className="bg-[#fb6b6a] h-full transition-all duration-150"
+              style={{ width: `${transcodeStatus.percent}%` }}
+            />
+          </div>
+        </Card>
+      )}
 
       {exportError && (
         <div className="p-3 rounded-[6px] border border-red-500/40 bg-red-500/10 text-xs text-red-500 flex items-center justify-between">
@@ -602,11 +566,14 @@ export default function VideoEditorPage() {
 
       {exportedClip && (
         <div className="p-3 rounded-[6px] border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400 flex flex-wrap items-center justify-between gap-2">
-          <span>Trimmed video clip rendered and ready: <span className="font-mono">{exportedClip.fileName}</span></span>
+          <span>
+            Trimmed video clip ready ({formatBytes(exportedClip.sizeBytes)}):{" "}
+            <span className="font-mono">{exportedClip.fileName}</span>
+          </span>
           <a
             href={exportedClip.url}
             download={exportedClip.fileName}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
           >
             <Download className="h-3 w-3" />
             Download Clip
@@ -616,17 +583,24 @@ export default function VideoEditorPage() {
 
       {!videoSrc ? (
         <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              loadVideoFile(e.dataTransfer.files?.[0]);
+            }}
+            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+          >
             <Video className="h-8 w-8 text-[#fb6b6a] mb-2" />
             <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-              Select a video file to trim
+              Select or drop a video file to trim
             </span>
             <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
-              Supports MP4, WebM, MOV (In-browser WebCodecs)
+              Supports MP4, WebM, MOV, MKV (In-browser WebCodecs)
             </span>
             <input
               type="file"
-              accept="video/*"
+              accept={VIDEO_FILE_ACCEPT}
               onChange={handleFileUpload}
               className="hidden"
             />
@@ -639,8 +613,15 @@ export default function VideoEditorPage() {
               <video
                 ref={videoRef}
                 src={videoSrc}
+                preload="auto"
+                playsInline
                 onLoadedMetadata={onLoadedMetadata}
                 onTimeUpdate={onTimeUpdate}
+                onError={() => {
+                  if (videoSrc) {
+                    void handleUnsupportedCodec();
+                  }
+                }}
                 muted={muteAudio}
                 className="max-h-[400px] w-auto rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]"
               />
@@ -782,12 +763,13 @@ export default function VideoEditorPage() {
                 </span>
                 <button
                   type="button"
+                  disabled={isExporting}
                   onClick={() => {
                     setTrimStart(0);
                     setTrimEnd(duration);
                     if (videoRef.current) videoRef.current.currentTime = 0;
                   }}
-                  className="inline-flex items-center gap-1 text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                  className="inline-flex items-center gap-1 text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] disabled:opacity-50"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Full Clip
@@ -801,14 +783,16 @@ export default function VideoEditorPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={isExporting}
                       onClick={() => applyTrimStart(currentTime, false)}
-                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-emerald-500 hover:text-emerald-500 transition-colors"
+                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-emerald-500 hover:text-emerald-500 transition-colors disabled:opacity-50"
                       title="Set Start to current playhead"
                     >
                       Set Now
                     </button>
                     <Input
                       type="text"
+                      disabled={isExporting}
                       value={draftStart ?? formatTime(trimStart)}
                       aria-label="Trim start time"
                       onFocus={() => setDraftStart(formatTime(trimStart))}
@@ -832,6 +816,7 @@ export default function VideoEditorPage() {
                   min={0}
                   max={duration}
                   step={0.1}
+                  disabled={isExporting}
                   onValueChange={(v) => applyTrimStart(v[0], true)}
                 />
               </div>
@@ -843,14 +828,16 @@ export default function VideoEditorPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={isExporting}
                       onClick={() => applyTrimEnd(currentTime, false)}
-                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors"
+                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors disabled:opacity-50"
                       title="Set End to current playhead"
                     >
                       Set Now
                     </button>
                     <Input
                       type="text"
+                      disabled={isExporting}
                       value={draftEnd ?? formatTime(trimEnd)}
                       aria-label="Trim end time"
                       onFocus={() => setDraftEnd(formatTime(trimEnd))}
@@ -874,6 +861,7 @@ export default function VideoEditorPage() {
                   min={0}
                   max={duration}
                   step={0.1}
+                  disabled={isExporting}
                   onValueChange={(v) => applyTrimEnd(v[0], true)}
                 />
                 <p className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
@@ -890,8 +878,9 @@ export default function VideoEditorPage() {
                   {[0.5, 1.0, 1.5, 2.0].map((s) => (
                     <button
                       key={s}
+                      disabled={isExporting}
                       onClick={() => setPlaybackSpeed(s)}
-                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
+                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
                         playbackSpeed === s
                           ? "bg-[#fb6b6a] text-white border-transparent"
                           : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
@@ -905,9 +894,41 @@ export default function VideoEditorPage() {
 
               <div className="flex items-center justify-between pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
                 <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Mute Audio</Label>
-                <Switch checked={muteAudio} onCheckedChange={setMuteAudio} />
+                <Switch
+                  checked={muteAudio}
+                  onCheckedChange={setMuteAudio}
+                  disabled={isExporting}
+                />
               </div>
             </Card>
+
+            {exportedClip && (
+              <div ref={exportedCardRef}>
+                <Card className="p-4 border-emerald-500/40 bg-emerald-500/5 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span>Exported Clip Preview</span>
+                    <span className="font-mono text-[11px]">{formatBytes(exportedClip.sizeBytes)}</span>
+                  </div>
+                  <video
+                    src={exportedClip.url}
+                    controls
+                    playsInline
+                    className="w-full max-h-[180px] rounded-[6px] bg-black border border-[#e5e7eb] dark:border-[#27272a]"
+                  />
+                  <a
+                    href={exportedClip.url}
+                    download={exportedClip.fileName}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[6px] bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download Trimmed Video ({formatBytes(exportedClip.sizeBytes)})
+                  </a>
+                  <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    If your browser blocked automatic download after a long trim, click Download above.
+                  </p>
+                </Card>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import fixWebmDuration from "fix-webm-duration";
 import {
   Video,
   Upload,
   Download,
   Play,
   Pause,
-  RotateCcw,
   Sparkles,
   Eye,
   EyeOff,
@@ -32,6 +30,15 @@ import {
   WatermarkBox,
   applyWatermarkRemovalToFrame,
 } from "@/lib/video/videoWatermark";
+import {
+  VIDEO_FILE_ACCEPT,
+  safePlayVideo as safePlayMedia,
+  safePauseVideo as safePauseMedia,
+  resolveVideoDuration,
+  exportProcessedVideo,
+  triggerVideoDownload,
+} from "@/lib/video/videoMedia";
+import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
 
 type DragMode = "none" | "draw" | "move" | "resize-nw" | "resize-ne" | "resize-se" | "resize-sw";
 
@@ -84,7 +91,22 @@ export default function RemoveVideoWatermarkPage() {
   // Export State
   const [isExporting, setIsExporting] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
+  const [exportError, setExportError] = React.useState<string | null>(null);
+  const [transcodeStatus, setTranscodeStatus] = React.useState<{
+    message: string;
+    percent: number;
+  } | null>(null);
+  const [exportedClip, setExportedClip] = React.useState<{
+    url: string;
+    fileName: string;
+  } | null>(null);
   const cancelExportRef = React.useRef(false);
+  const isExportingRef = React.useRef(false);
+  const isTranscodingRef = React.useRef(false);
+  const hasAutoTranscodedRef = React.useRef(false);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const playPromiseRef = React.useRef<Promise<void> | null>(null);
+  const exportedUrlRef = React.useRef<string | null>(null);
 
   // DOM Refs
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
@@ -114,7 +136,7 @@ export default function RemoveVideoWatermarkPage() {
 
     const loop = () => {
       if (!active) return;
-      if (videoRef.current && isPlaying) {
+      if (videoRef.current && isPlaying && !isExportingRef.current) {
         renderFrame();
         setCurrentTime(videoRef.current.currentTime);
 
@@ -134,19 +156,73 @@ export default function RemoveVideoWatermarkPage() {
 
   // Re-render when paused or updated
   React.useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying && !isExportingRef.current) {
       renderFrame();
     }
   }, [renderFrame, isPlaying, currentTime, boxes, compareOriginal]);
 
+  React.useEffect(() => {
+    return () => {
+      if (videoSrc) URL.revokeObjectURL(videoSrc);
+    };
+  }, [videoSrc]);
+
+  React.useEffect(() => {
+    return () => {
+      if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current);
+    };
+  }, []);
+
+  const handleUnsupportedCodec = async () => {
+    const rawFile = uploadedFileRef.current;
+    if (!rawFile || hasAutoTranscodedRef.current || isTranscodingRef.current) {
+      setExportError(
+        "Unable to recognise or decode this video format in your browser (try H.264 MP4 or VP8/VP9 WebM)."
+      );
+      return;
+    }
+    hasAutoTranscodedRef.current = true;
+    isTranscodingRef.current = true;
+    setExportError(null);
+    setTranscodeStatus({
+      message: "Unsupported codec detected — auto-converting to H.264 MP4 in browser...",
+      percent: 8,
+    });
+    try {
+      const converted = await transcodeVideoForBrowser(rawFile, (message, percent) => {
+        setTranscodeStatus({ message, percent });
+      });
+      if (videoSrc) URL.revokeObjectURL(videoSrc);
+      setVideoSrc(converted.url);
+      setFileName(converted.fileName);
+      setIsPlaying(false);
+      setCurrentTime(0);
+    } catch (err) {
+      console.error("Browser auto-transcode failed:", err);
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Unable to convert this video codec in your browser."
+      );
+    } finally {
+      isTranscodingRef.current = false;
+      setTranscodeStatus(null);
+    }
+  };
+
   // Load video metadata
-  const handleLoadedMetadata = () => {
+  const handleLoadedMetadata = async () => {
     const v = videoRef.current;
     if (!v) return;
 
-    const w = v.videoWidth || 1280;
-    const h = v.videoHeight || 720;
-    const d = v.duration || 10;
+    if (v.videoWidth === 0 || v.videoHeight === 0) {
+      await handleUnsupportedCodec();
+      return;
+    }
+
+    const w = v.videoWidth;
+    const h = v.videoHeight;
+    const d = await resolveVideoDuration(v, 10);
 
     setVideoDims({ width: w, height: h });
     setDuration(d);
@@ -171,38 +247,55 @@ export default function RemoveVideoWatermarkPage() {
     }
   }, [isMuted, volume]);
 
+  const loadVideoFile = (file: File | undefined | null) => {
+    if (!file) return;
+    if (videoSrc) URL.revokeObjectURL(videoSrc);
+    if (exportedUrlRef.current) {
+      URL.revokeObjectURL(exportedUrlRef.current);
+      exportedUrlRef.current = null;
+    }
+    uploadedFileRef.current = file;
+    hasAutoTranscodedRef.current = false;
+    isTranscodingRef.current = false;
+    setTranscodeStatus(null);
+    setExportedClip(null);
+    setExportError(null);
+    const url = URL.createObjectURL(file);
+    setVideoSrc(url);
+    setFileName(file.name);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setIsMuted(false);
+    setVolume(1.0);
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setVideoSrc(url);
-      setFileName(file.name);
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setIsMuted(false);
-      setVolume(1.0);
-    }
+    e.target.value = "";
+    loadVideoFile(file);
   };
 
   const togglePlay = async () => {
     const v = videoRef.current;
     if (!v) return;
-    if (isPlaying) {
-      v.pause();
+    if (!v.paused || isPlaying) {
+      await safePauseMedia(v, playPromiseRef);
       setIsPlaying(false);
     } else {
+      v.muted = isMuted;
+      v.volume = volume;
+      setIsPlaying(true);
       try {
-        v.muted = isMuted;
-        v.volume = volume;
-        await v.play();
-        setIsPlaying(true);
-      } catch (err: any) {
-        // If browser blocks unmuted play on initial gesture, mute and retry
-        if (err?.name === "NotAllowedError") {
-          v.muted = true;
-          setIsMuted(true);
-          await v.play();
-          setIsPlaying(true);
+        const started = await safePlayMedia(v, playPromiseRef);
+        setIsPlaying(started);
+      } catch {
+        v.muted = true;
+        setIsMuted(true);
+        try {
+          const started = await safePlayMedia(v, playPromiseRef);
+          setIsPlaying(started);
+        } catch {
+          setIsPlaying(false);
         }
       }
     }
@@ -242,11 +335,14 @@ export default function RemoveVideoWatermarkPage() {
     if (!isPlaying) renderFrame();
   };
 
-  const updateSelectedBox = (patch: Partial<WatermarkBox>) => {
-    setBoxes((prev) =>
-      prev.map((b) => (b.id === selectedBoxId ? { ...b, ...patch } : b))
-    );
-  };
+  const updateSelectedBox = React.useCallback(
+    (patch: Partial<WatermarkBox>) => {
+      setBoxes((prev) =>
+        prev.map((b) => (b.id === selectedBoxId ? { ...b, ...patch } : b))
+      );
+    },
+    [selectedBoxId]
+  );
 
   const selectedBox = boxes.find((b) => b.id === selectedBoxId) || boxes[0];
 
@@ -412,7 +508,7 @@ export default function RemoveVideoWatermarkPage() {
       window.removeEventListener("mousemove", handleWindowMouseMove);
       window.removeEventListener("mouseup", handleWindowMouseUp);
     };
-  }, [dragMode, selectedBox]);
+  }, [dragMode, selectedBox, updateSelectedBox]);
 
   // Instant Corner Snaps (Uses Auto-Matching Background Texture by default)
   const snapToCorner = (corner: "top-left" | "top-right" | "bottom-left" | "bottom-right") => {
@@ -431,14 +527,19 @@ export default function RemoveVideoWatermarkPage() {
     const canvas = canvasRef.current;
     if (!video || !canvas || !videoSrc) return;
 
+    setExportError(null);
+    if (exportedUrlRef.current) {
+      URL.revokeObjectURL(exportedUrlRef.current);
+      exportedUrlRef.current = null;
+    }
+    setExportedClip(null);
     setIsExporting(true);
-    setExportProgress(1);
+    setExportProgress(2);
     cancelExportRef.current = false;
+    isExportingRef.current = true;
 
     try {
-      video.pause();
       setIsPlaying(false);
-
       const actualDuration =
         video.duration && isFinite(video.duration) && video.duration > 0
           ? video.duration
@@ -448,183 +549,63 @@ export default function RemoveVideoWatermarkPage() {
         trimEnd > exportStartTime && trimEnd <= actualDuration
           ? trimEnd
           : actualDuration;
-      const totalExportDuration = Math.max(0.5, exportEndTime - exportStartTime);
 
-      // Ensure canvas resolution exactly matches source video resolution
-      const targetW = video.videoWidth || videoDims.width || 1280;
-      const targetH = video.videoHeight || videoDims.height || 720;
+      const targetW = Math.max(2, Math.floor((video.videoWidth || videoDims.width || 1280) / 2) * 2);
+      const targetH = Math.max(2, Math.floor((video.videoHeight || videoDims.height || 720) / 2) * 2);
       canvas.width = targetW;
       canvas.height = targetH;
 
-      // Safe seek to exportStartTime with fallback
-      video.currentTime = exportStartTime;
-      await new Promise<void>((res) => {
-        let timer: any = null;
-        const onSeeked = () => {
-          clearTimeout(timer);
-          video.removeEventListener("seeked", onSeeked);
-          res();
-        };
-        timer = setTimeout(onSeeked, 800);
-        video.addEventListener("seeked", onSeeked, { once: true });
+      const result = await exportProcessedVideo({
+        video,
+        playPromiseRef,
+        duration: actualDuration,
+        trimStart: exportStartTime,
+        trimEnd: exportEndTime,
+        playbackSpeed: 1.0,
+        muteAudio: isMuted,
+        videoBitsPerSecond: 6_000_000,
+        sourceCanvas: canvas,
+        drawFrame: renderFrame,
+        onProgress: (pct, timeSec) => {
+          setExportProgress(pct);
+          setCurrentTime(timeSec);
+        },
+        isCancelled: () => cancelExportRef.current,
       });
 
-      renderFrame();
-
-      // Prefer WebM with VP9/VP8 so EBML duration metadata is 100% patched and seekable
-      let mimeType = "video/webm;codecs=vp9,opus";
-      let ext = "webm";
-
-      if (typeof MediaRecorder !== "undefined") {
-        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")) {
-          mimeType = "video/webm;codecs=vp9,opus";
-          ext = "webm";
-        } else if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
-          mimeType = "video/webm;codecs=vp8,opus";
-          ext = "webm";
-        } else if (MediaRecorder.isTypeSupported("video/webm")) {
-          mimeType = "video/webm";
-          ext = "webm";
-        } else if (MediaRecorder.isTypeSupported("video/mp4")) {
-          mimeType = "video/mp4";
-          ext = "mp4";
-        }
-      }
-
-      const canvasStream = canvas.captureStream(30);
-
-      let audioTracks: MediaStreamTrack[] = [];
-      if (!isMuted) {
-        try {
-          const videoStream =
-            typeof (video as any).captureStream === "function"
-              ? (video as any).captureStream()
-              : typeof (video as any).mozCaptureStream === "function"
-              ? (video as any).mozCaptureStream()
-              : null;
-          if (videoStream) {
-            audioTracks = videoStream.getAudioTracks();
-          }
-        } catch (e) {
-          console.warn("Audio stream capture skipped:", e);
-        }
-      }
-
-      const combinedTracks: MediaStreamTrack[] = [
-        ...canvasStream.getVideoTracks(),
-        ...audioTracks,
-      ];
-
-      const combinedStream = new MediaStream(combinedTracks);
-      const recorder = new MediaRecorder(combinedStream, {
-        mimeType,
-        videoBitsPerSecond: 8000000,
-      });
-      const chunks: Blob[] = [];
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      const finishExport = async () => {
-        video.pause();
-        if (chunks.length === 0) {
-          setIsExporting(false);
-          setExportProgress(0);
-          return;
-        }
-
-        const rawBlob = new Blob(chunks, { type: mimeType });
-        const totalDurationMs = Math.round(totalExportDuration * 1000);
-
-        let finalBlob = rawBlob;
-        // Inject EBML Duration into WebM header so Windows Media Player timer & seeking work 100%
-        if (mimeType.includes("webm")) {
-          try {
-            finalBlob = await fixWebmDuration(rawBlob, totalDurationMs);
-          } catch (err) {
-            console.warn("Could not patch WebM duration:", err);
-          }
-        }
-
-        const url = URL.createObjectURL(finalBlob);
-        const a = document.createElement("a");
-        a.href = url;
-        const cleanName = fileName.replace(/\.[^/.]+$/, "");
-        a.download = `${cleanName}_clean_${Date.now()}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-
-        // Retain blob URL in memory for 45s so Chrome's download manager finishes writing to disk
-        setTimeout(() => URL.revokeObjectURL(url), 45000);
-
+      if (cancelExportRef.current) {
         setIsExporting(false);
         setExportProgress(0);
-        video.currentTime = exportStartTime;
-      };
+        return;
+      }
 
-      recorder.onstop = finishExport;
+      if (!result) {
+        setExportError("Could not capture processed video frames in this browser.");
+        setIsExporting(false);
+        setExportProgress(0);
+        return;
+      }
 
-      recorder.start(100);
-      video.muted = isMuted;
-      video.playbackRate = 1.0;
-      await video.play();
+      const cleanName = fileName.replace(/\.[^/.]+$/, "");
+      const outputName = `${cleanName}_clean_${Date.now()}.${result.extension}`;
+      const url = URL.createObjectURL(result.blob);
+      exportedUrlRef.current = url;
+      setExportedClip({ url, fileName: outputName });
+      triggerVideoDownload(url, outputName);
 
-      const startWallTime = performance.now();
-      let isStopping = false;
-
-      const stopRecording = () => {
-        if (isStopping) return;
-        isStopping = true;
-        try {
-          if (recorder.state === "recording") {
-            recorder.requestData();
-            recorder.stop();
-          }
-        } catch (err) {
-          console.warn("Error stopping recorder:", err);
-        }
-      };
-
-      const checkExportLoop = () => {
-        if (cancelExportRef.current) {
-          isStopping = true;
-          if (recorder.state === "recording") recorder.stop();
-          video.pause();
-          setIsExporting(false);
-          setExportProgress(0);
-          return;
-        }
-
-        renderFrame();
-
-        const elapsed = Math.max(0, video.currentTime - exportStartTime);
-        const currentProgress = (elapsed / totalExportDuration) * 100;
-        setExportProgress(Math.min(99, Math.max(1, Math.round(currentProgress))));
-
-        // Prevent premature cut-offs: must have recorded for at least 500ms before checking completion
-        const wallElapsed = performance.now() - startWallTime;
-        const hasStarted = wallElapsed > 500 || elapsed > 0.4;
-
-        const isAtEnd =
-          hasStarted &&
-          (video.currentTime >= exportEndTime - 0.05 ||
-            video.ended ||
-            elapsed >= totalExportDuration - 0.05);
-
-        if (isAtEnd) {
-          stopRecording();
-        } else {
-          requestAnimationFrame(checkExportLoop);
-        }
-      };
-
-      requestAnimationFrame(checkExportLoop);
+      setIsExporting(false);
+      setExportProgress(0);
+      video.currentTime = exportStartTime;
+      setCurrentTime(exportStartTime);
     } catch (err) {
       console.error("Export failed:", err);
       setIsExporting(false);
       setExportProgress(0);
+      setExportError(
+        err instanceof Error ? err.message : "Failed to export cleaned video."
+      );
+    } finally {
+      isExportingRef.current = false;
     }
   };
 
@@ -662,7 +643,7 @@ export default function RemoveVideoWatermarkPage() {
           {videoSrc && (
             <Button
               onClick={handleExport}
-              disabled={isExporting}
+              disabled={isExporting || Boolean(transcodeStatus)}
               className="h-8 text-xs px-3.5 bg-[#fb6b6a] hover:bg-[#e05655] text-white shadow-sm font-semibold"
             >
               <Download className="h-3.5 w-3.5 mr-1.5" />
@@ -672,10 +653,55 @@ export default function RemoveVideoWatermarkPage() {
         </div>
       </div>
 
+      {transcodeStatus && (
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span>{transcodeStatus.message}</span>
+            <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
+          </div>
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+            <div
+              className="bg-[#fb6b6a] h-full transition-all duration-150"
+              style={{ width: `${transcodeStatus.percent}%` }}
+            />
+          </div>
+        </Card>
+      )}
+
+      {exportError && (
+        <div className="p-3 rounded-[6px] border border-red-500/40 bg-red-500/10 text-xs text-red-500 flex items-center justify-between">
+          <span>{exportError}</span>
+          <button type="button" onClick={() => setExportError(null)} className="underline ml-3">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {exportedClip && (
+        <div className="p-3 rounded-[6px] border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400 flex flex-wrap items-center justify-between gap-2">
+          <span>Clean video ready: <span className="font-mono">{exportedClip.fileName}</span></span>
+          <a
+            href={exportedClip.url}
+            download={exportedClip.fileName}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
+          >
+            <Download className="h-3 w-3" />
+            Download Video
+          </a>
+        </div>
+      )}
+
       {!videoSrc ? (
         /* Minimal Upload Area */
         <Card className="max-w-lg mx-auto p-10 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-center">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[8px] border-2 border-dashed border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] cursor-pointer transition-colors">
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              loadVideoFile(e.dataTransfer.files?.[0]);
+            }}
+            className="flex flex-col items-center justify-center p-8 rounded-[8px] border-2 border-dashed border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] cursor-pointer transition-colors"
+          >
             <div className="w-12 h-12 rounded-full bg-[#fb6b6a]/10 flex items-center justify-center text-[#fb6b6a] mb-3">
               <Upload className="h-5 w-5" />
             </div>
@@ -683,11 +709,11 @@ export default function RemoveVideoWatermarkPage() {
               Select or Drop a Video to Erase Watermarks
             </span>
             <span className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1">
-              Supports MP4, WebM, MOV (Runs 100% privately on your device)
+              Supports MP4, WebM, MOV, MKV (Runs 100% privately on your device)
             </span>
             <input
               type="file"
-              accept="video/*"
+              accept={VIDEO_FILE_ACCEPT}
               onChange={handleFileUpload}
               className="hidden"
             />
@@ -715,11 +741,22 @@ export default function RemoveVideoWatermarkPage() {
                 <video
                   ref={videoRef}
                   src={videoSrc}
+                  preload="auto"
                   onLoadedMetadata={handleLoadedMetadata}
+                  onLoadedData={renderFrame}
+                  onCanPlay={renderFrame}
+                  onSeeked={renderFrame}
                   onTimeUpdate={() => {
-                    if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+                    if (videoRef.current && !isExportingRef.current) {
+                      setCurrentTime(videoRef.current.currentTime);
+                    }
                   }}
                   onEnded={() => setIsPlaying(false)}
+                  onError={() => {
+                    if (videoSrc) {
+                      void handleUnsupportedCodec();
+                    }
+                  }}
                   playsInline
                   style={{
                     position: "absolute",
@@ -993,17 +1030,19 @@ export default function RemoveVideoWatermarkPage() {
                       Background Source Direction (Auto Heals Color & Lighting):
                     </span>
                     <div className="grid grid-cols-5 gap-1">
-                      {[
-                        { dir: "auto", label: "⚡ Auto" },
-                        { dir: "above", label: "⬆️ Above" },
-                        { dir: "below", label: "⬇️ Below" },
-                        { dir: "left", label: "⬅️ Left" },
-                        { dir: "right", label: "➡️ Right" },
-                      ].map((item) => (
+                      {(
+                        [
+                          { dir: "auto", label: "⚡ Auto" },
+                          { dir: "above", label: "⬆️ Above" },
+                          { dir: "below", label: "⬇️ Below" },
+                          { dir: "left", label: "⬅️ Left" },
+                          { dir: "right", label: "➡️ Right" },
+                        ] as const
+                      ).map((item) => (
                         <button
                           key={item.dir}
                           type="button"
-                          onClick={() => updateSelectedBox({ cloneDirection: item.dir as any })}
+                          onClick={() => updateSelectedBox({ cloneDirection: item.dir })}
                           className={`text-[10px] py-1 rounded border text-center transition-colors ${
                             (selectedBox.cloneDirection || "auto") === item.dir
                               ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold"

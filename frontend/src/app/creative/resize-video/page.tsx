@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import fixWebmDuration from "fix-webm-duration";
 import {
   Maximize,
   Video,
@@ -22,6 +21,15 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/design-system/primitives/input";
 import { Switch } from "@/components/ui/switch";
 import { formatBytes, formatTime } from "@/lib/utils";
+import {
+  VIDEO_FILE_ACCEPT,
+  safePlayVideo as safePlayMedia,
+  safePauseVideo as safePauseMedia,
+  resolveVideoDuration,
+  exportProcessedVideo,
+  triggerVideoDownload,
+} from "@/lib/video/videoMedia";
+import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
 
 interface VideoPreset {
   label: string;
@@ -79,7 +87,22 @@ export default function ResizeVideoPage() {
   // Export state
   const [isExporting, setIsExporting] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
+  const [exportError, setExportError] = React.useState<string | null>(null);
+  const [transcodeStatus, setTranscodeStatus] = React.useState<{
+    message: string;
+    percent: number;
+  } | null>(null);
+  const [exportedClip, setExportedClip] = React.useState<{
+    url: string;
+    fileName: string;
+  } | null>(null);
   const cancelExportRef = React.useRef(false);
+  const isExportingRef = React.useRef(false);
+  const isTranscodingRef = React.useRef(false);
+  const hasAutoTranscodedRef = React.useRef(false);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const playPromiseRef = React.useRef<Promise<void> | null>(null);
+  const exportedUrlRef = React.useRef<string | null>(null);
 
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -168,12 +191,12 @@ export default function ResizeVideoPage() {
     ctx.drawImage(video, ox, oy, rw, rh);
   }, [computedSize, origDims, fitMode, backdrop]);
 
-  // Continuous render loop while playing
+  // Continuous render loop while playing preview
   React.useEffect(() => {
     let active = true;
     const loop = () => {
       if (!active) return;
-      if (videoRef.current && isPlaying) {
+      if (videoRef.current && isPlaying && !isExportingRef.current) {
         renderFrame();
         setCurrentTime(videoRef.current.currentTime);
       }
@@ -188,7 +211,7 @@ export default function ResizeVideoPage() {
 
   // Re-render paused frame whenever parameters change
   React.useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying && !isExportingRef.current) {
       renderFrame();
     }
   }, [renderFrame, isPlaying, currentTime]);
@@ -200,25 +223,88 @@ export default function ResizeVideoPage() {
     };
   }, [videoSrc]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
+  React.useEffect(() => {
+    return () => {
+      if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current);
+    };
+  }, []);
+
+  const loadVideoFile = (f: File | undefined | null) => {
     if (!f) return;
     if (videoSrc) URL.revokeObjectURL(videoSrc);
+    if (exportedUrlRef.current) {
+      URL.revokeObjectURL(exportedUrlRef.current);
+      exportedUrlRef.current = null;
+    }
+    uploadedFileRef.current = f;
+    hasAutoTranscodedRef.current = false;
+    isTranscodingRef.current = false;
+    setTranscodeStatus(null);
+    setExportedClip(null);
+    setExportError(null);
     setVideoSrc(URL.createObjectURL(f));
     setFileName(f.name);
     setFileSize(f.size);
     setIsPlaying(false);
     setCurrentTime(0);
-    e.target.value = "";
   };
 
-  const handleLoadedMetadata = () => {
+  const handleUnsupportedCodec = async () => {
+    const rawFile = uploadedFileRef.current;
+    if (!rawFile || hasAutoTranscodedRef.current || isTranscodingRef.current) {
+      setExportError(
+        "Unable to recognise or decode this video format in your browser (try H.264 MP4 or VP8/VP9 WebM)."
+      );
+      return;
+    }
+    hasAutoTranscodedRef.current = true;
+    isTranscodingRef.current = true;
+    setExportError(null);
+    setTranscodeStatus({
+      message: "Unsupported codec detected — auto-converting to H.264 MP4 in browser...",
+      percent: 8,
+    });
+    try {
+      const converted = await transcodeVideoForBrowser(rawFile, (message, percent) => {
+        setTranscodeStatus({ message, percent });
+      });
+      if (videoSrc) URL.revokeObjectURL(videoSrc);
+      setVideoSrc(converted.url);
+      setFileName(converted.fileName);
+      setFileSize(converted.blob.size);
+      setIsPlaying(false);
+      setCurrentTime(0);
+    } catch (err) {
+      console.error("Browser auto-transcode failed:", err);
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Unable to convert this video codec in your browser."
+      );
+    } finally {
+      isTranscodingRef.current = false;
+      setTranscodeStatus(null);
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    loadVideoFile(f);
+  };
+
+  const handleLoadedMetadata = async () => {
     const v = videoRef.current;
     if (!v) return;
-    const w = v.videoWidth || 1280;
-    const h = v.videoHeight || 720;
+    if (v.videoWidth === 0 || v.videoHeight === 0) {
+      await handleUnsupportedCodec();
+      return;
+    }
+    const w = v.videoWidth;
+    const h = v.videoHeight;
     setOrigDims({ w, h });
-    setDuration(v.duration || 0);
+    const resolvedDur = await resolveVideoDuration(v, 10);
+    setDuration(resolvedDur);
     if (mode === "exact") {
       setTargetWidth(w);
       setTargetHeight(h);
@@ -245,19 +331,24 @@ export default function ResizeVideoPage() {
   const togglePlay = async () => {
     const v = videoRef.current;
     if (!v) return;
-    if (isPlaying) {
-      v.pause();
+    if (!v.paused || isPlaying) {
+      await safePauseMedia(v, playPromiseRef);
       setIsPlaying(false);
     } else {
       v.muted = muteAudio;
+      setIsPlaying(true);
       try {
-        await v.play();
-        setIsPlaying(true);
+        const started = await safePlayMedia(v, playPromiseRef);
+        setIsPlaying(started);
       } catch {
         v.muted = true;
         setMuteAudio(true);
-        await v.play();
-        setIsPlaying(true);
+        try {
+          const started = await safePlayMedia(v, playPromiseRef);
+          setIsPlaying(started);
+        } catch {
+          setIsPlaying(false);
+        }
       }
     }
   };
@@ -275,168 +366,74 @@ export default function ResizeVideoPage() {
     const canvas = canvasRef.current;
     if (!video || !canvas || !videoSrc) return;
 
+    setExportError(null);
+    if (exportedUrlRef.current) {
+      URL.revokeObjectURL(exportedUrlRef.current);
+      exportedUrlRef.current = null;
+    }
+    setExportedClip(null);
     cancelExportRef.current = false;
+    isExportingRef.current = true;
     setIsExporting(true);
     setExportProgress(2);
 
     try {
-      video.pause();
       setIsPlaying(false);
-
       canvas.width = computedSize.w;
       canvas.height = computedSize.h;
 
-      const totalDuration = Math.max(0.5, video.duration || duration || 5);
-
-      video.currentTime = 0;
-      await new Promise<void>((res) => {
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const onSeeked = () => {
-          if (timer) clearTimeout(timer);
-          video.removeEventListener("seeked", onSeeked);
-          res();
-        };
-        timer = setTimeout(onSeeked, 800);
-        video.addEventListener("seeked", onSeeked, { once: true });
-      });
-
-      renderFrame();
-
-      let mimeType = "video/webm;codecs=vp9,opus";
-      let ext = "webm";
-      if (typeof MediaRecorder !== "undefined") {
-        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")) {
-          mimeType = "video/webm;codecs=vp9,opus";
-        } else if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
-          mimeType = "video/webm;codecs=vp8,opus";
-        } else if (MediaRecorder.isTypeSupported("video/webm")) {
-          mimeType = "video/webm";
-        } else if (MediaRecorder.isTypeSupported("video/mp4")) {
-          mimeType = "video/mp4";
-          ext = "mp4";
-        }
-      }
-
-      const canvasStream = canvas.captureStream(30);
-      let audioTracks: MediaStreamTrack[] = [];
-      if (!muteAudio) {
-        try {
-          const captureVideo = video as HTMLVideoElement & {
-            captureStream?: () => MediaStream;
-            mozCaptureStream?: () => MediaStream;
-          };
-          const videoStream =
-            typeof captureVideo.captureStream === "function"
-              ? captureVideo.captureStream()
-              : typeof captureVideo.mozCaptureStream === "function"
-              ? captureVideo.mozCaptureStream()
-              : null;
-          if (videoStream) {
-            audioTracks = videoStream.getAudioTracks();
-          }
-        } catch (err) {
-          console.warn("Audio track capture skipped:", err);
-        }
-      }
-
-      const combinedStream = new MediaStream([
-        ...canvasStream.getVideoTracks(),
-        ...audioTracks,
-      ]);
-
-      const recorder = new MediaRecorder(combinedStream, {
-        mimeType,
+      const totalDuration = Math.max(0.5, video.duration && Number.isFinite(video.duration) ? video.duration : duration || 5);
+      const result = await exportProcessedVideo({
+        video,
+        playPromiseRef,
+        duration: totalDuration,
+        trimStart: 0,
+        trimEnd: totalDuration,
+        playbackSpeed: 1.0,
+        muteAudio,
         videoBitsPerSecond: BITRATE_MAP[quality].bps,
+        sourceCanvas: canvas,
+        drawFrame: renderFrame,
+        onProgress: (pct, timeSec) => {
+          setExportProgress(pct);
+          setCurrentTime(timeSec);
+        },
+        isCancelled: () => cancelExportRef.current,
       });
-      const chunks: Blob[] = [];
 
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      recorder.onstop = async () => {
-        video.pause();
-        if (cancelExportRef.current || chunks.length === 0) {
-          setIsExporting(false);
-          setExportProgress(0);
-          return;
-        }
-
-        const rawBlob = new Blob(chunks, { type: mimeType });
-        let finalBlob = rawBlob;
-
-        if (mimeType.includes("webm")) {
-          try {
-            finalBlob = await fixWebmDuration(rawBlob, Math.round(totalDuration * 1000));
-          } catch (err) {
-            console.warn("Could not patch WebM duration:", err);
-          }
-        }
-
-        const url = URL.createObjectURL(finalBlob);
-        const a = document.createElement("a");
-        a.href = url;
-        const base = fileName.replace(/\.[^/.]+$/, "");
-        a.download = `${base}_${computedSize.w}x${computedSize.h}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-
-        setTimeout(() => URL.revokeObjectURL(url), 45000);
+      if (cancelExportRef.current) {
         setIsExporting(false);
         setExportProgress(0);
-        video.currentTime = 0;
-      };
+        return;
+      }
 
-      recorder.start(100);
-      video.muted = muteAudio;
-      video.playbackRate = 1.0;
-      await video.play();
+      if (!result) {
+        setExportError("Could not capture resized video frames in this browser.");
+        setIsExporting(false);
+        setExportProgress(0);
+        return;
+      }
 
-      const startWallTime = performance.now();
-      let isStopping = false;
+      const base = fileName.replace(/\.[^/.]+$/, "");
+      const outName = `${base}_${computedSize.w}x${computedSize.h}.${result.extension}`;
+      const url = URL.createObjectURL(result.blob);
+      exportedUrlRef.current = url;
+      setExportedClip({ url, fileName: outName });
+      triggerVideoDownload(url, outName);
 
-      const stopRecording = () => {
-        if (isStopping) return;
-        isStopping = true;
-        try {
-          if (recorder.state === "recording") {
-            recorder.requestData();
-            recorder.stop();
-          }
-        } catch (err) {
-          console.warn("Stop recorder error:", err);
-        }
-      };
-
-      const checkLoop = () => {
-        if (cancelExportRef.current) {
-          stopRecording();
-          video.pause();
-          return;
-        }
-
-        renderFrame();
-
-        const elapsed = Math.max(0, video.currentTime);
-        const pct = Math.min(99, Math.max(1, Math.round((elapsed / totalDuration) * 100)));
-        setExportProgress(pct);
-
-        const wallElapsed = performance.now() - startWallTime;
-        const hasStarted = wallElapsed > 450 || elapsed > 0.35;
-
-        if (hasStarted && (video.ended || elapsed >= totalDuration - 0.05)) {
-          stopRecording();
-        } else {
-          requestAnimationFrame(checkLoop);
-        }
-      };
-
-      requestAnimationFrame(checkLoop);
+      setIsExporting(false);
+      setExportProgress(0);
+      video.currentTime = 0;
+      setCurrentTime(0);
     } catch (err) {
       console.error("Video resize export failed:", err);
       setIsExporting(false);
       setExportProgress(0);
+      setExportError(
+        err instanceof Error ? err.message : "Failed to resize and export video."
+      );
+    } finally {
+      isExportingRef.current = false;
     }
   };
 
@@ -473,7 +470,7 @@ export default function ResizeVideoPage() {
             </Button>
             <Button
               onClick={handleExport}
-              disabled={isExporting}
+              disabled={isExporting || Boolean(transcodeStatus)}
               className="h-8 text-xs px-3"
             >
               <Download className="h-3 w-3 mr-1" />
@@ -485,19 +482,64 @@ export default function ResizeVideoPage() {
         )}
       </div>
 
+      {transcodeStatus && (
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span>{transcodeStatus.message}</span>
+            <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
+          </div>
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+            <div
+              className="bg-[#fb6b6a] h-full transition-all duration-150"
+              style={{ width: `${transcodeStatus.percent}%` }}
+            />
+          </div>
+        </Card>
+      )}
+
+      {exportError && (
+        <div className="p-3 rounded-[6px] border border-red-500/40 bg-red-500/10 text-xs text-red-500 flex items-center justify-between">
+          <span>{exportError}</span>
+          <button type="button" onClick={() => setExportError(null)} className="underline ml-3">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {exportedClip && (
+        <div className="p-3 rounded-[6px] border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400 flex flex-wrap items-center justify-between gap-2">
+          <span>Resized video ready: <span className="font-mono">{exportedClip.fileName}</span></span>
+          <a
+            href={exportedClip.url}
+            download={exportedClip.fileName}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
+          >
+            <Download className="h-3 w-3" />
+            Download Video
+          </a>
+        </div>
+      )}
+
       {!videoSrc ? (
         <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              loadVideoFile(e.dataTransfer.files?.[0]);
+            }}
+            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+          >
             <Upload className="h-8 w-8 text-[#fb6b6a] mb-2" />
             <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
               Select or drop a video file to resize
             </span>
             <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
-              Supports MP4, WebM, MOV · Processed privately in your browser
+              Supports MP4, WebM, MOV, MKV · Processed privately in your browser
             </span>
             <input
               type="file"
-              accept="video/*"
+              accept={VIDEO_FILE_ACCEPT}
               onChange={handleFileUpload}
               className="hidden"
             />
@@ -520,15 +562,33 @@ export default function ResizeVideoPage() {
                 </span>
               </div>
 
-              <div className="w-full flex items-center justify-center bg-[#09090b] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] p-2 min-h-[340px]">
+              <div className="relative w-full flex items-center justify-center bg-[#09090b] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] p-2 min-h-[340px]">
                 <video
                   ref={videoRef}
                   src={videoSrc}
+                  preload="auto"
                   onLoadedMetadata={handleLoadedMetadata}
+                  onLoadedData={renderFrame}
+                  onCanPlay={renderFrame}
+                  onSeeked={renderFrame}
                   onEnded={() => setIsPlaying(false)}
+                  onError={() => {
+                    if (videoSrc) {
+                      void handleUnsupportedCodec();
+                    }
+                  }}
                   muted={muteAudio}
                   playsInline
-                  className="hidden"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: 1,
+                    height: 1,
+                    opacity: 0,
+                    pointerEvents: "none",
+                    zIndex: -1,
+                  }}
                 />
                 <canvas
                   ref={canvasRef}
