@@ -27,7 +27,7 @@ import {
 } from "@/lib/video/videoMedia";
 import {
   transcodeVideoForBrowser,
-  fastCopyTrimWithFFmpeg,
+  trimVideoWithFFmpeg,
 } from "@/lib/video/ffmpegTranscode";
 
 function parseTimeInput(raw: string): number | null {
@@ -401,22 +401,27 @@ export default function VideoEditorPage() {
       if (safeTrimStart !== trimStart) setTrimStart(safeTrimStart);
       if (safeTrimEnd !== trimEnd) setTrimEnd(safeTrimEnd);
 
-      const clipDur = Math.max(MIN_CLIP_GAP, safeTrimEnd - safeTrimStart);
-      const copyDur =
-        safeTrimEnd >= effectiveDuration - 0.1 ? clipDur + 0.5 : clipDur;
-
       let result: { blob: Blob; extension: string } | null = null;
 
-      // Fast lossless stream-copy trim when starting near 0s at 1.0x speed
-      if (safeTrimStart <= 0.1 && playbackSpeed === 1.0 && uploadedFileRef.current) {
-        setExportProgress(25);
-        const fastRes = await fastCopyTrimWithFFmpeg(
-          uploadedFileRef.current,
-          copyDur,
-          muteAudio
-        );
-        if (fastRes && !cancelExportRef.current) {
-          result = fastRes;
+      // Primary path: encode clean, universally playable H.264 + AAC MP4 (+faststart) via FFmpeg WASM
+      if (uploadedFileRef.current) {
+        const trimEndForFFmpeg =
+          safeTrimEnd >= effectiveDuration - 0.1 ? effectiveDuration + 0.5 : safeTrimEnd;
+        const ffmpegRes = await trimVideoWithFFmpeg({
+          file: uploadedFileRef.current,
+          trimStart: safeTrimStart,
+          trimEnd: trimEndForFFmpeg,
+          playbackSpeed,
+          muteAudio,
+          onProgress: (pct) => {
+            if (!cancelExportRef.current) {
+              setExportProgress(pct);
+            }
+          },
+          isCancelled: () => cancelExportRef.current,
+        });
+        if (ffmpegRes && !cancelExportRef.current) {
+          result = ffmpegRes;
           setExportProgress(99);
         }
       }
@@ -910,9 +915,11 @@ export default function VideoEditorPage() {
                     <span className="font-mono text-[11px]">{formatBytes(exportedClip.sizeBytes)}</span>
                   </div>
                   <video
+                    key={exportedClip.url}
                     src={exportedClip.url}
                     controls
                     playsInline
+                    preload="metadata"
                     className="w-full max-h-[180px] rounded-[6px] bg-black border border-[#e5e7eb] dark:border-[#27272a]"
                   />
                   <a

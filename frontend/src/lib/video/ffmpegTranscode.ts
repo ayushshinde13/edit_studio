@@ -74,9 +74,9 @@ class BrowserFFmpegClient {
     number,
     { resolve: (val: unknown) => void; reject: (err: Error) => void }
   >();
-  private progressListeners = new Set<(progress: number) => void>();
+  private progressListeners = new Set<(data: { progress: number; time?: number }) => void>();
 
-  onProgress(fn: (progress: number) => void): () => void {
+  onProgress(fn: (data: { progress: number; time?: number }) => void): () => void {
     this.progressListeners.add(fn);
     return () => {
       this.progressListeners.delete(fn);
@@ -91,9 +91,11 @@ class BrowserFFmpegClient {
     worker.onmessage = (ev: MessageEvent<{ id?: number; type: string; data: unknown }>) => {
       const { id, type, data } = ev.data;
       if (type === "PROGRESS") {
-        const prog = (data as { progress?: number })?.progress;
+        const progObj = data as { progress?: number; time?: number } | undefined;
+        const prog = progObj?.progress;
+        const time = progObj?.time;
         if (typeof prog === "number") {
-          this.progressListeners.forEach((cb) => cb(prog));
+          this.progressListeners.forEach((cb) => cb({ progress: prog, time }));
         }
         return;
       }
@@ -151,8 +153,8 @@ class BrowserFFmpegClient {
       : new Error("Failed to load browser FFmpeg transcoder.");
   }
 
-  async writeFile(path: string, file: File): Promise<void> {
-    const buffer = await file.arrayBuffer();
+  async writeFile(path: string, data: Blob): Promise<void> {
+    const buffer = await data.arrayBuffer();
     await this.call("WRITE", { path, buffer }, [buffer]);
   }
 
@@ -218,7 +220,7 @@ export async function transcodeVideoForBrowser(
   const outMp4 = `out_${stamp}.mp4`;
   const outWebm = `out_${stamp}.webm`;
 
-  const unsub = ffmpeg.onProgress((progress) => {
+  const unsub = ffmpeg.onProgress(({ progress }) => {
     if (Number.isFinite(progress) && progress >= 0) {
       const pct = Math.min(96, Math.max(30, Math.round(30 + Math.min(1, progress) * 66)));
       onProgress?.("Converting video codec to browser-compatible H.264 MP4...", pct);
@@ -366,63 +368,173 @@ export async function extractAudioWithFFmpeg(
   }
 }
 
+export interface TrimVideoFFmpegOptions {
+  file: File;
+  trimStart: number;
+  trimEnd: number;
+  playbackSpeed: number;
+  muteAudio: boolean;
+  onProgress?: (percent: number) => void;
+  isCancelled?: () => boolean;
+}
+
+function buildAtempoFilter(speed: number): string {
+  const filters: string[] = ["asetpts=PTS-STARTPTS"];
+  let remaining = speed;
+  while (remaining > 2.0 + 1e-4) {
+    filters.push("atempo=2.0");
+    remaining /= 2.0;
+  }
+  while (remaining < 0.5 - 1e-4) {
+    filters.push("atempo=0.5");
+    remaining /= 0.5;
+  }
+  filters.push(`atempo=${remaining.toFixed(4)}`);
+  return filters.join(",");
+}
+
 /**
- * Fast lossless stream-copy trim via FFmpeg WASM when trimming from 0s at 1.0x speed.
- * Completes in ~1s regardless of video length and outputs a valid MP4/WebM file.
+ * Accurate H.264 + AAC MP4 trim & speed export via FFmpeg WASM.
+ * Produces a universally playable MP4 (yuv420p, even dimensions, +faststart moov)
+ * across Windows Media Player, Chrome, mobile players, and video editors.
  */
-export async function fastCopyTrimWithFFmpeg(
-  file: File,
-  trimDurationSeconds: number,
-  muteAudio: boolean
-): Promise<{ blob: Blob; extension: string } | null> {
-  // Guard 32-bit WASM MEMFS against large files that exceed ~500MB total allocation
-  if (file.size > 250 * 1024 * 1024) {
+export async function trimVideoWithFFmpeg(
+  options: TrimVideoFFmpegOptions
+): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
+  const {
+    file,
+    trimStart,
+    trimEnd,
+    playbackSpeed,
+    muteAudio,
+    onProgress,
+    isCancelled,
+  } = options;
+
+  // Guard 32-bit WASM MEMFS against huge files exceeding ~450MB combined buffers
+  if (file.size > 200 * 1024 * 1024) {
     return null;
   }
 
+  let ffmpeg: BrowserFFmpegClient | null = null;
+  let unsub: (() => void) | null = null;
+  const stamp = Date.now();
+  const extMatch = file.name.match(/\.([a-zA-Z0-9]+)$/);
+  const inputExt = extMatch ? extMatch[1].toLowerCase() : "mp4";
+  const inputName = `trim_in_${stamp}.${inputExt}`;
+  const outName = `trim_out_${stamp}.mp4`;
+
   try {
-    const ffmpeg = await getFFmpegClient();
-    const extMatch = file.name.match(/\.([a-zA-Z0-9]+)$/);
-    const inputExt = extMatch ? extMatch[1].toLowerCase() : "mp4";
-    const outExt = inputExt === "webm" ? "webm" : "mp4";
-    const stamp = Date.now();
-    const inputName = `trim_in_${stamp}.${inputExt}`;
-    const outName = `trim_out_${stamp}.${outExt}`;
-    const durStr = Math.max(0.5, trimDurationSeconds).toFixed(3);
+    ffmpeg = await getFFmpegClient((_msg, pct) => {
+      onProgress?.(Math.min(14, Math.max(4, Math.round(pct * 0.5))));
+    });
+    if (isCancelled?.()) return null;
 
-    try {
-      await ffmpeg.writeFile(inputName, file);
-      const args = [
-        "-ss",
-        "0",
-        "-i",
-        inputName,
-        "-t",
-        durStr,
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a?",
-        ...(muteAudio ? ["-c:v", "copy", "-an"] : ["-c", "copy"]),
-        "-avoid_negative_ts",
-        "make_zero",
-        ...(outExt === "mp4" ? ["-movflags", "+faststart"] : []),
-        outName,
-      ];
+    const safeStart = Math.max(0, trimStart);
+    const clipDur = Math.max(0.5, trimEnd - safeStart);
+    const speed = Math.max(0.25, Math.min(4.0, playbackSpeed || 1.0));
+    const expectedOutputDur = Math.max(0.25, clipDur / speed);
 
-      const exitCode = await ffmpeg.exec(args);
-      if (exitCode !== 0) return null;
+    unsub = ffmpeg.onProgress(({ progress, time }) => {
+      if (isCancelled?.()) return;
+      const timeSec = typeof time === "number" && Number.isFinite(time) && time > 0 ? time / 1_000_000 : 0;
+      const ratio =
+        timeSec > 0
+          ? Math.min(1, timeSec / expectedOutputDur)
+          : Number.isFinite(progress) && progress > 0
+            ? Math.min(1, progress)
+            : 0;
+      const pct = Math.min(97, Math.max(20, Math.round(20 + ratio * 77)));
+      onProgress?.(pct);
+    });
 
-      const data = await ffmpeg.readFile(outName);
-      if (!data || data.byteLength === 0) return null;
+    onProgress?.(16);
+    await ffmpeg.writeFile(inputName, file);
+    if (isCancelled?.()) return null;
+    onProgress?.(20);
 
-      return {
-        blob: new Blob([data.slice().buffer], {
-          type: outExt === "webm" ? "video/webm" : "video/mp4",
-        }),
-        extension: outExt,
-      };
-    } finally {
+    const vf =
+      speed === 1.0
+        ? "scale=trunc(iw/2)*2:trunc(ih/2)*2,setpts=PTS-STARTPTS"
+        : `scale=trunc(iw/2)*2:trunc(ih/2)*2,setpts=(PTS-STARTPTS)/${speed.toFixed(4)}`;
+
+    const buildArgs = (includeAudio: boolean): string[] => [
+      "-ss",
+      safeStart.toFixed(3),
+      "-t",
+      clipDur.toFixed(3),
+      "-i",
+      inputName,
+      "-map",
+      "0:v:0",
+      ...(includeAudio ? ["-map", "0:a?"] : []),
+      "-vf",
+      vf,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-profile:v",
+      "main",
+      "-level",
+      "4.0",
+      "-crf",
+      "23",
+      "-pix_fmt",
+      "yuv420p",
+      "-vsync",
+      "1",
+      ...(includeAudio
+        ? [
+            ...(speed !== 1.0 ? ["-af", buildAtempoFilter(speed)] : []),
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+          ]
+        : ["-an"]),
+      "-avoid_negative_ts",
+      "make_zero",
+      "-movflags",
+      "+faststart",
+      outName,
+    ];
+
+    let exitCode = await ffmpeg.exec(buildArgs(!muteAudio));
+    if (isCancelled?.()) return null;
+
+    // If audio filter failed because source file has no audio stream, retry cleanly as video-only
+    if (exitCode !== 0 && !muteAudio) {
+      try {
+        await ffmpeg.deleteFile(outName);
+      } catch {
+        // Ignore missing partial file
+      }
+      exitCode = await ffmpeg.exec(buildArgs(false));
+      if (isCancelled?.()) return null;
+    }
+
+    if (exitCode !== 0) return null;
+
+    const data = await ffmpeg.readFile(outName);
+    if (!data || data.byteLength === 0 || isCancelled?.()) return null;
+
+    onProgress?.(99);
+    return {
+      blob: new Blob([data.slice().buffer], { type: "video/mp4" }),
+      mimeType: "video/mp4",
+      extension: "mp4",
+    };
+  } catch (err) {
+    console.warn("FFmpeg MP4 trim unavailable, falling back to browser recorder:", err);
+    return null;
+  } finally {
+    unsub?.();
+    if (ffmpeg) {
       for (const f of [inputName, outName]) {
         try {
           await ffmpeg.deleteFile(f);
@@ -431,8 +543,88 @@ export async function fastCopyTrimWithFFmpeg(
         }
       }
     }
-  } catch (err) {
-    console.warn("Fast FFmpeg copy trim unavailable, falling back to browser recorder:", err);
+  }
+}
+
+/**
+ * Converts a recorded WebM/fragmented blob into a clean +faststart H.264/AAC MP4
+ * so fallback exports also play reliably across Windows, mobile, and desktop players.
+ */
+export async function convertBlobToMp4WithFFmpeg(
+  blob: Blob,
+  inputExtension: string
+): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
+  if (blob.size === 0 || blob.size > 150 * 1024 * 1024) {
     return null;
+  }
+
+  let ffmpeg: BrowserFFmpegClient | null = null;
+  const stamp = Date.now();
+  const safeExt = inputExtension === "mp4" ? "mp4" : "webm";
+  const inputName = `conv_in_${stamp}.${safeExt}`;
+  const outName = `conv_out_${stamp}.mp4`;
+
+  try {
+    ffmpeg = await getFFmpegClient();
+    await ffmpeg.writeFile(inputName, blob);
+
+    const exitCode = await ffmpeg.exec([
+      "-i",
+      inputName,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a?",
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-profile:v",
+      "main",
+      "-level",
+      "4.0",
+      "-crf",
+      "23",
+      "-pix_fmt",
+      "yuv420p",
+      "-vsync",
+      "1",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "44100",
+      "-ac",
+      "2",
+      "-movflags",
+      "+faststart",
+      outName,
+    ]);
+
+    if (exitCode !== 0) return null;
+    const data = await ffmpeg.readFile(outName);
+    if (!data || data.byteLength === 0) return null;
+
+    return {
+      blob: new Blob([data.slice().buffer], { type: "video/mp4" }),
+      mimeType: "video/mp4",
+      extension: "mp4",
+    };
+  } catch (err) {
+    console.warn("Could not finalize MP4 container via FFmpeg:", err);
+    return null;
+  } finally {
+    if (ffmpeg) {
+      for (const f of [inputName, outName]) {
+        try {
+          await ffmpeg.deleteFile(f);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    }
   }
 }

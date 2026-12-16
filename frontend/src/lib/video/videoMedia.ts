@@ -1,4 +1,5 @@
 import fixWebmDuration from "fix-webm-duration";
+import { convertBlobToMp4WithFFmpeg } from "./ffmpegTranscode";
 
 export const VIDEO_FILE_ACCEPT = "video/*,.mp4,.webm,.mov,.mkv,.m4v,.avi";
 export const MIN_VIDEO_CLIP_GAP = 0.5;
@@ -413,8 +414,8 @@ export async function exportProcessedVideo(
 
         const startWallTime = performance.now();
         let hasEnteredClip =
-          Math.abs(video.currentTime - safeTrimStart) <= Math.max(0.75, totalTrimDuration * 0.35) ||
-          video.currentTime < safeTrimEnd - 0.15;
+          Math.abs(video.currentTime - safeTrimStart) <=
+          Math.max(1.0, Math.min(3.0, totalTrimDuration * 0.25));
 
         onVideoEnded = () => {
           if (hasEnteredClip) {
@@ -517,6 +518,8 @@ export async function exportProcessedVideo(
   }
 
   let finalBlob = captured.blob;
+  let finalMime = captured.mimeType;
+  let finalExt = captured.extension;
   const actualClipMs = Math.round((totalTrimDuration / Math.max(0.25, playbackSpeed)) * 1000);
   if (captured.mimeType.includes("webm")) {
     try {
@@ -527,12 +530,22 @@ export async function exportProcessedVideo(
     } catch (e) {
       console.warn("Could not patch WebM duration:", e);
     }
+
+    if (!isCancelled()) {
+      onProgress?.(99, safeTrimEnd);
+      const mp4Converted = await convertBlobToMp4WithFFmpeg(finalBlob, captured.extension);
+      if (mp4Converted && !isCancelled()) {
+        finalBlob = mp4Converted.blob;
+        finalMime = mp4Converted.mimeType;
+        finalExt = mp4Converted.extension;
+      }
+    }
   }
 
   return {
     blob: finalBlob,
-    mimeType: captured.mimeType,
-    extension: captured.extension,
+    mimeType: finalMime,
+    extension: finalExt,
   };
 }
 
