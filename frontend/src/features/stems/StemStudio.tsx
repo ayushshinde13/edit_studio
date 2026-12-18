@@ -38,6 +38,11 @@ import {
 } from "lucide-react";
 import { fetchSongLyrics, SyncedLyricLine } from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
+import {
+  separateAudioBuffer,
+  splitInstrumentalIntoSubStems,
+  SeparatedStems,
+} from "@/lib/audio/stemSeparator";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Badge } from "@/design-system/primitives/badge";
@@ -89,420 +94,91 @@ const KEYS = [
 ];
 
 /**
- * Renders an isolated stem offline with genuine DSP filtering & Zero-Loss Background Reconstruction
+ * Resolves the clean pre-separated AudioBuffer for a stem id
+ */
+function pickStemBuffer(stems: SeparatedStems, stemId: string, isTwoStem: boolean): AudioBuffer {
+  if (stemId === "vocals") return stems.vocals;
+  if (isTwoStem) return stems.instrumental;
+  if (stemId === "bass") return stems.bass || stems.instrumental;
+  if (stemId === "drums") return stems.drums || stems.instrumental;
+  if (stemId === "guitar") return stems.guitar || stems.instrumental;
+  return stems.other || stems.instrumental;
+}
+
+/**
+ * Renders an isolated stem offline using STFT spectral separation (zero instrument/vocal bleed)
  */
 async function renderStemOffline(
   buffer: AudioBuffer,
-  stemId: string
+  stemId: string,
+  preSeparated?: SeparatedStems | null
 ): Promise<AudioBuffer> {
-  const isStereo = buffer.numberOfChannels >= 2;
-  const offlineCtx = new OfflineAudioContext(
-    buffer.numberOfChannels,
-    buffer.length,
-    buffer.sampleRate
-  );
+  const stems =
+    preSeparated ||
+    (await separateAudioBuffer(buffer, {
+      mode: stemId === "vocals" ? "2stem" : "5stem",
+    }));
 
-  const source = offlineCtx.createBufferSource();
-  source.buffer = buffer;
+  if (stemId === "vocals") return stems.vocals;
 
-  const stemGain = offlineCtx.createGain();
-  stemGain.gain.setValueAtTime(1.0, 0);
-  stemGain.connect(offlineCtx.destination);
-
-  let vocalNode: AudioNode;
-  let bgBusNode: AudioNode;
-
-  if (isStereo) {
-    const splitter = offlineCtx.createChannelSplitter(2);
-    source.connect(splitter);
-
-    // Center Mid channel: 0.5 * (L + R)
-    const midSum = offlineCtx.createGain();
-    const midL = offlineCtx.createGain();
-    midL.gain.setValueAtTime(0.5, 0);
-    const midR = offlineCtx.createGain();
-    midR.gain.setValueAtTime(0.5, 0);
-    splitter.connect(midL, 0);
-    splitter.connect(midR, 1);
-    midL.connect(midSum);
-    midR.connect(midSum);
-
-    // 1. Vocal Isolation (Acapella / Lead vocal extraction)
-    const vHp = offlineCtx.createBiquadFilter();
-    vHp.type = "highpass";
-    vHp.frequency.setValueAtTime(180, 0);
-    vHp.Q.setValueAtTime(0.707, 0);
-
-    const vLp = offlineCtx.createBiquadFilter();
-    vLp.type = "lowpass";
-    vLp.frequency.setValueAtTime(4200, 0);
-    vLp.Q.setValueAtTime(0.707, 0);
-
-    const vPres = offlineCtx.createBiquadFilter();
-    vPres.type = "peaking";
-    vPres.frequency.setValueAtTime(2400, 0);
-    vPres.gain.setValueAtTime(3.0, 0);
-
-    midSum.connect(vHp);
-    vHp.connect(vLp);
-    vLp.connect(vPres);
-    vocalNode = vPres;
-
-    // 2. Zero-Phase Center Cancellation for 100% vocal muting
-    // Side L = (L - R); Side R = (R - L) -> Center Vocal V - V = 0 identically
-    const invR = offlineCtx.createGain();
-    invR.gain.setValueAtTime(-1.0, 0);
-    splitter.connect(invR, 1);
-
-    const sideL = offlineCtx.createGain();
-    splitter.connect(sideL, 0);
-    invR.connect(sideL);
-
-    const invL = offlineCtx.createGain();
-    invL.gain.setValueAtTime(-1.0, 0);
-    splitter.connect(invL, 0);
-
-    const sideR = offlineCtx.createGain();
-    splitter.connect(sideR, 1);
-    invL.connect(sideR);
-
-    // Merge into 2-channel stereo side bus
-    const sideMerger = offlineCtx.createChannelMerger(2);
-    sideL.connect(sideMerger, 0, 0);
-    sideR.connect(sideMerger, 0, 1);
-
-    // Highpass side channels at 50 Hz to cut DC rumble without cutting musical instruments & tunes
-    const sideHp = offlineCtx.createBiquadFilter();
-    sideHp.type = "highpass";
-    sideHp.frequency.setValueAtTime(50, 0);
-    sideHp.Q.setValueAtTime(0.707, 0);
-
-    const sideProcessed = offlineCtx.createGain();
-    sideProcessed.gain.setValueAtTime(1.15, 0);
-    sideMerger.connect(sideHp);
-    sideHp.connect(sideProcessed);
-
-    // 3. Bass Preservation below 85 Hz (kick drum & sub-bass where lead vocals do not exist)
-    const bassLp1 = offlineCtx.createBiquadFilter();
-    bassLp1.type = "lowpass";
-    bassLp1.frequency.setValueAtTime(85, 0);
-    bassLp1.Q.setValueAtTime(0.707, 0);
-
-    const bassLp2 = offlineCtx.createBiquadFilter();
-    bassLp2.type = "lowpass";
-    bassLp2.frequency.setValueAtTime(85, 0);
-    bassLp2.Q.setValueAtTime(0.707, 0);
-
-    midSum.connect(bassLp1);
-    bassLp1.connect(bassLp2);
-
-    const bassGain = offlineCtx.createGain();
-    bassGain.gain.setValueAtTime(1.0, 0);
-    bassLp2.connect(bassGain);
-
-    const finalBgBus = offlineCtx.createGain();
-    sideProcessed.connect(finalBgBus);
-    bassGain.connect(finalBgBus);
-    bgBusNode = finalBgBus;
-
-    if (stemId === "vocals") {
-      vPres.connect(stemGain);
-      source.start(0);
-      return await offlineCtx.startRendering();
-    }
-  } else {
-    // Mono audio support: preserve low bass + high cymbals, gentle mid notch for vocal
-    const vHp = offlineCtx.createBiquadFilter();
-    vHp.type = "highpass";
-    vHp.frequency.setValueAtTime(180, 0);
-    const vLp = offlineCtx.createBiquadFilter();
-    vLp.type = "lowpass";
-    vLp.frequency.setValueAtTime(4200, 0);
-    const vPres = offlineCtx.createBiquadFilter();
-    vPres.type = "peaking";
-    vPres.frequency.setValueAtTime(2400, 0);
-    vPres.gain.setValueAtTime(3.0, 0);
-
-    source.connect(vHp);
-    vHp.connect(vLp);
-    vLp.connect(vPres);
-    vocalNode = vPres;
-
-    const monoLow = offlineCtx.createBiquadFilter();
-    monoLow.type = "lowpass";
-    monoLow.frequency.setValueAtTime(140, 0);
-
-    const monoHigh = offlineCtx.createBiquadFilter();
-    monoHigh.type = "highpass";
-    monoHigh.frequency.setValueAtTime(3800, 0);
-
-    const monoMid = offlineCtx.createBiquadFilter();
-    monoMid.type = "peaking";
-    monoMid.frequency.setValueAtTime(2200, 0);
-    monoMid.Q.setValueAtTime(0.8, 0);
-    monoMid.gain.setValueAtTime(-12, 0);
-
-    const bgMono = offlineCtx.createGain();
-    source.connect(monoLow);
-    source.connect(monoHigh);
-    source.connect(monoMid);
-    monoLow.connect(bgMono);
-    monoHigh.connect(bgMono);
-    monoMid.connect(bgMono);
-    bgBusNode = bgMono;
-
-    if (stemId === "vocals") {
-      vPres.connect(stemGain);
-      source.start(0);
-      return await offlineCtx.startRendering();
-    }
+  if (!stems.drums || !stems.bass || !stems.other || !stems.guitar) {
+    const sub = await splitInstrumentalIntoSubStems(stems.instrumental);
+    stems.drums = sub.drums;
+    stems.bass = sub.bass;
+    stems.guitar = sub.guitar;
+    stems.other = sub.other;
   }
 
-  // Background stem isolation from the full-volume background bus:
-  if (stemId === "bass") {
-    const bassLp = offlineCtx.createBiquadFilter();
-    bassLp.type = "lowpass";
-    bassLp.frequency.setValueAtTime(220, 0);
-    bassLp.Q.setValueAtTime(0.707, 0);
-    bgBusNode.connect(bassLp);
-    bassLp.connect(stemGain);
-  } else if (stemId === "drums") {
-    const drumHp = offlineCtx.createBiquadFilter();
-    drumHp.type = "highpass";
-    drumHp.frequency.setValueAtTime(2500, 0);
-    drumHp.Q.setValueAtTime(0.707, 0);
-    bgBusNode.connect(drumHp);
-    drumHp.connect(stemGain);
-  } else if (stemId === "guitar") {
-    const guitarBp = offlineCtx.createBiquadFilter();
-    guitarBp.type = "bandpass";
-    guitarBp.frequency.setValueAtTime(800, 0);
-    guitarBp.Q.setValueAtTime(1.0, 0);
-    bgBusNode.connect(guitarBp);
-    guitarBp.connect(stemGain);
-  } else {
-    // Other / Melodic / Full Instrumental
-    // Delivers the full rich background music without vocal!
-    bgBusNode.connect(stemGain);
-  }
-
-  source.start(0);
-  return await offlineCtx.startRendering();
+  return pickStemBuffer(stems, stemId, false);
 }
 
 /**
  * Renders a full multi-track mix offline with active volume levels and mutes/solos
- * Preserves 100% full background music volume & fidelity when vocals are 0
+ * Uses clean STFT separated stem buffers for 1:1 preview-to-export parity.
  */
 async function renderMixOffline(
   buffer: AudioBuffer,
   activeStems: { id: string; volume: number }[],
-  masterVol = 1.0
+  masterVol = 1.0,
+  preSeparated?: SeparatedStems | null
 ): Promise<AudioBuffer> {
-  const isStereo = buffer.numberOfChannels >= 2;
+  const isTwoStem = activeStems.length <= 2;
+  const stems =
+    preSeparated ||
+    (await separateAudioBuffer(buffer, {
+      mode: isTwoStem ? "2stem" : "5stem",
+    }));
+
+  if (!isTwoStem && (!stems.drums || !stems.bass || !stems.other || !stems.guitar)) {
+    const sub = await splitInstrumentalIntoSubStems(stems.instrumental);
+    stems.drums = sub.drums;
+    stems.bass = sub.bass;
+    stems.guitar = sub.guitar;
+    stems.other = sub.other;
+  }
+
   const offlineCtx = new OfflineAudioContext(
     buffer.numberOfChannels,
     buffer.length,
     buffer.sampleRate
   );
-
-  const source = offlineCtx.createBufferSource();
-  source.buffer = buffer;
 
   const masterGain = offlineCtx.createGain();
   masterGain.gain.setValueAtTime(masterVol, 0);
   masterGain.connect(offlineCtx.destination);
 
-  let vocalNode: AudioNode;
-  let bgBusNode: AudioNode;
-
-  if (isStereo) {
-    const splitter = offlineCtx.createChannelSplitter(2);
-    source.connect(splitter);
-
-    // Center Mid channel: 0.5 * (L + R)
-    const midSum = offlineCtx.createGain();
-    const midL = offlineCtx.createGain();
-    midL.gain.setValueAtTime(0.5, 0);
-    const midR = offlineCtx.createGain();
-    midR.gain.setValueAtTime(0.5, 0);
-    splitter.connect(midL, 0);
-    splitter.connect(midR, 1);
-    midL.connect(midSum);
-    midR.connect(midSum);
-
-    // 1. Vocal Isolation (Acapella / Lead vocal extraction)
-    const vHp = offlineCtx.createBiquadFilter();
-    vHp.type = "highpass";
-    vHp.frequency.setValueAtTime(180, 0);
-    vHp.Q.setValueAtTime(0.707, 0);
-
-    const vLp = offlineCtx.createBiquadFilter();
-    vLp.type = "lowpass";
-    vLp.frequency.setValueAtTime(4200, 0);
-    vLp.Q.setValueAtTime(0.707, 0);
-
-    const vPres = offlineCtx.createBiquadFilter();
-    vPres.type = "peaking";
-    vPres.frequency.setValueAtTime(2400, 0);
-    vPres.gain.setValueAtTime(3.0, 0);
-
-    midSum.connect(vHp);
-    vHp.connect(vLp);
-    vLp.connect(vPres);
-    vocalNode = vPres;
-
-    // 2. Zero-Phase Center Cancellation for 100% vocal muting
-    // Side L = (L - R); Side R = (R - L) -> Center Vocal V - V = 0 identically
-    const invR = offlineCtx.createGain();
-    invR.gain.setValueAtTime(-1.0, 0);
-    splitter.connect(invR, 1);
-
-    const sideL = offlineCtx.createGain();
-    splitter.connect(sideL, 0);
-    invR.connect(sideL);
-
-    const invL = offlineCtx.createGain();
-    invL.gain.setValueAtTime(-1.0, 0);
-    splitter.connect(invL, 0);
-
-    const sideR = offlineCtx.createGain();
-    splitter.connect(sideR, 1);
-    invL.connect(sideR);
-
-    // Merge into 2-channel stereo side bus
-    const sideMerger = offlineCtx.createChannelMerger(2);
-    sideL.connect(sideMerger, 0, 0);
-    sideR.connect(sideMerger, 0, 1);
-
-    // Highpass side channels at 50 Hz to cut DC rumble without cutting musical instruments & tunes
-    const sideHp = offlineCtx.createBiquadFilter();
-    sideHp.type = "highpass";
-    sideHp.frequency.setValueAtTime(50, 0);
-    sideHp.Q.setValueAtTime(0.707, 0);
-
-    const sideProcessed = offlineCtx.createGain();
-    sideProcessed.gain.setValueAtTime(1.15, 0);
-    sideMerger.connect(sideHp);
-    sideHp.connect(sideProcessed);
-
-    // 3. Bass Preservation below 85 Hz (kick drum & sub-bass where lead vocals do not exist)
-    const bassLp1 = offlineCtx.createBiquadFilter();
-    bassLp1.type = "lowpass";
-    bassLp1.frequency.setValueAtTime(85, 0);
-    bassLp1.Q.setValueAtTime(0.707, 0);
-
-    const bassLp2 = offlineCtx.createBiquadFilter();
-    bassLp2.type = "lowpass";
-    bassLp2.frequency.setValueAtTime(85, 0);
-    bassLp2.Q.setValueAtTime(0.707, 0);
-
-    midSum.connect(bassLp1);
-    bassLp1.connect(bassLp2);
-
-    const bassGain = offlineCtx.createGain();
-    bassGain.gain.setValueAtTime(1.0, 0);
-    bassLp2.connect(bassGain);
-
-    const finalBgBus = offlineCtx.createGain();
-    sideProcessed.connect(finalBgBus);
-    bassGain.connect(finalBgBus);
-    bgBusNode = finalBgBus;
-  } else {
-    // Mono audio support: preserve low bass + high cymbals, gentle mid notch for vocal
-    const vHp = offlineCtx.createBiquadFilter();
-    vHp.type = "highpass";
-    vHp.frequency.setValueAtTime(180, 0);
-    const vLp = offlineCtx.createBiquadFilter();
-    vLp.type = "lowpass";
-    vLp.frequency.setValueAtTime(4200, 0);
-    const vPres = offlineCtx.createBiquadFilter();
-    vPres.type = "peaking";
-    vPres.frequency.setValueAtTime(2400, 0);
-    vPres.gain.setValueAtTime(3.0, 0);
-
-    source.connect(vHp);
-    vHp.connect(vLp);
-    vLp.connect(vPres);
-    vocalNode = vPres;
-
-    const vocalStem = activeStems.find((s) => s.id === "vocals");
-    const vLevel = vocalStem ? vocalStem.volume : 0;
-
-    const monoLow = offlineCtx.createBiquadFilter();
-    monoLow.type = "lowpass";
-    monoLow.frequency.setValueAtTime(140, 0);
-
-    const monoHigh = offlineCtx.createBiquadFilter();
-    monoHigh.type = "highpass";
-    monoHigh.frequency.setValueAtTime(3800, 0);
-
-    const monoMid = offlineCtx.createBiquadFilter();
-    monoMid.type = "peaking";
-    monoMid.frequency.setValueAtTime(2200, 0);
-    monoMid.Q.setValueAtTime(0.8, 0);
-    monoMid.gain.setValueAtTime(vLevel > 0 ? 0 : -12, 0);
-
-    const bgMono = offlineCtx.createGain();
-    source.connect(monoLow);
-    source.connect(monoHigh);
-    source.connect(monoMid);
-    monoLow.connect(bgMono);
-    monoHigh.connect(bgMono);
-    monoMid.connect(bgMono);
-    bgBusNode = bgMono;
-  }
-
-  const isTwoStem = activeStems.length <= 2;
-
   for (const item of activeStems) {
     if (item.volume <= 0) continue;
-
+    const stemBuf = pickStemBuffer(stems, item.id, isTwoStem);
+    const src = offlineCtx.createBufferSource();
+    src.buffer = stemBuf;
     const stemGain = offlineCtx.createGain();
     stemGain.gain.setValueAtTime(item.volume, 0);
+    src.connect(stemGain);
     stemGain.connect(masterGain);
-
-    if (item.id === "vocals") {
-      vocalNode.connect(stemGain);
-    } else if (isTwoStem) {
-      // 2-stem accompaniment / music: full background bus!
-      bgBusNode.connect(stemGain);
-    } else if (item.id === "bass") {
-      const bassLp = offlineCtx.createBiquadFilter();
-      bassLp.type = "lowpass";
-      bassLp.frequency.setValueAtTime(220, 0);
-      bassLp.Q.setValueAtTime(0.707, 0);
-      bgBusNode.connect(bassLp);
-      bassLp.connect(stemGain);
-    } else if (item.id === "drums") {
-      const drumHp = offlineCtx.createBiquadFilter();
-      drumHp.type = "highpass";
-      drumHp.frequency.setValueAtTime(2500, 0);
-      drumHp.Q.setValueAtTime(0.707, 0);
-      bgBusNode.connect(drumHp);
-      drumHp.connect(stemGain);
-    } else if (item.id === "guitar") {
-      const guitarBp = offlineCtx.createBiquadFilter();
-      guitarBp.type = "bandpass";
-      guitarBp.frequency.setValueAtTime(800, 0);
-      guitarBp.Q.setValueAtTime(1.0, 0);
-      bgBusNode.connect(guitarBp);
-      guitarBp.connect(stemGain);
-    } else {
-      // Other / Melodic (220 Hz - 2500 Hz): fills the full midrange accompaniment!
-      const otherHp = offlineCtx.createBiquadFilter();
-      otherHp.type = "highpass";
-      otherHp.frequency.setValueAtTime(220, 0);
-      const otherLp = offlineCtx.createBiquadFilter();
-      otherLp.type = "lowpass";
-      otherLp.frequency.setValueAtTime(2500, 0);
-      bgBusNode.connect(otherHp);
-      otherHp.connect(otherLp);
-      otherLp.connect(stemGain);
-    }
+    src.start(0);
   }
 
-  source.start(0);
   return await offlineCtx.startRendering();
 }
 
@@ -539,6 +215,14 @@ export default function StemStudio() {
 
   // Web Audio Playback Graph References
   const activeSourceRef = React.useRef<AudioBufferSourceNode | null>(null);
+  const activeSourcesRef = React.useRef<AudioBufferSourceNode[]>([]);
+  const separatedStemsRef = React.useRef<SeparatedStems | null>(null);
+  const separatedForBufferRef = React.useRef<AudioBuffer | null>(null);
+  const separationAbortRef = React.useRef<AbortController | null>(null);
+  const isPlayingRef = React.useRef(false);
+  isPlayingRef.current = isPlaying;
+  const currentTimeRef = React.useRef(0);
+  currentTimeRef.current = currentTime;
   const masterGainRef = React.useRef<GainNode | null>(null);
   const stemGainsRef = React.useRef<Map<string, GainNode>>(new Map());
   const playbackStartTimeRef = React.useRef<number>(0);
@@ -546,8 +230,17 @@ export default function StemStudio() {
 
   // Audio Playback Engine stopAudio
   const stopAudio = React.useCallback(() => {
+    for (const src of activeSourcesRef.current) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {}
+    }
+    activeSourcesRef.current = [];
     if (activeSourceRef.current) {
       try {
+        activeSourceRef.current.onended = null;
         activeSourceRef.current.stop();
         activeSourceRef.current.disconnect();
       } catch {}
@@ -742,6 +435,9 @@ export default function StemStudio() {
 
   const handleResetSession = React.useCallback(() => {
     stopAudio();
+    separationAbortRef.current?.abort();
+    separatedStemsRef.current = null;
+    separatedForBufferRef.current = null;
     setFile(null);
     setDecodedBuffer(null);
     setWaveformPeaks([]);
@@ -873,8 +569,17 @@ export default function StemStudio() {
     };
 
     restoreSession();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [queryProjectId, isNewQuery, handleResetSession]);
+
+  React.useEffect(() => {
+    return () => {
+      separationAbortRef.current?.abort();
+      stopAudio();
+    };
+  }, [stopAudio]);
 
   // Auto-save changes on pitch, tempo, loops, chords, markers, notes
   const hasMountedRef = React.useRef(false);
@@ -939,19 +644,63 @@ export default function StemStudio() {
       masterGain.connect(ctx.destination);
       masterGainRef.current = masterGain;
 
-      const source = ctx.createBufferSource();
-      source.buffer = decodedBuffer;
+      const currentSec = offsetSec !== undefined ? offsetSec : currentTime;
+      const safeOffset = Math.max(0, Math.min(currentSec, decodedBuffer.duration - 0.05));
       const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
-      source.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
 
       // Multi-Stem DSP Routing Engine (Vocals, Drums, Bass, Melodic/Other)
-      // Maintains 100% full background music loudness & clarity when Vocals = 0
       stemGainsRef.current.clear();
       const currentStems = stemsRef.current;
       const hasSolo = currentStems.some((s) => s.solo);
+      const isTwoStem = currentStems.length <= 2;
+      const preSep = separatedStemsRef.current;
+
+      if (preSep) {
+        // Sample-locked multi-stem playback from pre-separated STFT buffers (zero bleed!)
+        const scheduleTime = ctx.currentTime + 0.015;
+        const createdSources: AudioBufferSourceNode[] = [];
+
+        currentStems.forEach((stem, idx) => {
+          const stemBuf = pickStemBuffer(preSep, stem.id, isTwoStem);
+          const src = ctx.createBufferSource();
+          src.buffer = stemBuf;
+          src.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
+
+          const stemGain = ctx.createGain();
+          const targetVol = hasSolo ? (stem.solo ? stem.volume : 0) : (stem.muted ? 0 : stem.volume);
+          stemGain.gain.setValueAtTime(targetVol, ctx.currentTime);
+          stemGainsRef.current.set(stem.id, stemGain);
+
+          src.connect(stemGain);
+          stemGain.connect(masterGain);
+          src.start(scheduleTime, safeOffset);
+          createdSources.push(src);
+
+          if (idx === 0) {
+            src.onended = () => {
+              if (activeSourceRef.current === src) {
+                activeSourcesRef.current = [];
+                activeSourceRef.current = null;
+                setIsPlaying(false);
+              }
+            };
+          }
+        });
+
+        activeSourcesRef.current = createdSources;
+        activeSourceRef.current = createdSources[0] || null;
+        playbackStartTimeRef.current = scheduleTime;
+        playbackStartOffsetRef.current = safeOffset;
+        setIsPlaying(true);
+        return;
+      }
+
+      // Interim fallback while initial STFT separation finishes
+      const source = ctx.createBufferSource();
+      source.buffer = decodedBuffer;
+      source.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
 
       const isStereo = decodedBuffer.numberOfChannels >= 2;
-
       let vocalNode: AudioNode;
       let bgBusNode: AudioNode;
 
@@ -959,7 +708,6 @@ export default function StemStudio() {
         const splitter = ctx.createChannelSplitter(2);
         source.connect(splitter);
 
-        // Center Mid channel: 0.5 * (L + R)
         const midSum = ctx.createGain();
         const midL = ctx.createGain();
         midL.gain.setValueAtTime(0.5, ctx.currentTime);
@@ -970,33 +718,19 @@ export default function StemStudio() {
         midL.connect(midSum);
         midR.connect(midSum);
 
-        // 1. Vocal Isolation (Acapella / Lead vocal extraction)
         const vocalHp = ctx.createBiquadFilter();
         vocalHp.type = "highpass";
         vocalHp.frequency.setValueAtTime(180, ctx.currentTime);
-        vocalHp.Q.setValueAtTime(0.707, ctx.currentTime);
-
         const vocalLp = ctx.createBiquadFilter();
         vocalLp.type = "lowpass";
         vocalLp.frequency.setValueAtTime(4200, ctx.currentTime);
-        vocalLp.Q.setValueAtTime(0.707, ctx.currentTime);
-
-        const vocalPres = ctx.createBiquadFilter();
-        vocalPres.type = "peaking";
-        vocalPres.frequency.setValueAtTime(2400, ctx.currentTime);
-        vocalPres.gain.setValueAtTime(3.0, ctx.currentTime);
-
         midSum.connect(vocalHp);
         vocalHp.connect(vocalLp);
-        vocalLp.connect(vocalPres);
-        vocalNode = vocalPres;
+        vocalNode = vocalLp;
 
-        // 2. Zero-Phase Center Cancellation for 100% vocal muting
-        // Side L = (L - R); Side R = (R - L) -> Center Vocal V - V = 0 identically
         const invR = ctx.createGain();
         invR.gain.setValueAtTime(-1.0, ctx.currentTime);
         splitter.connect(invR, 1);
-
         const sideL = ctx.createGain();
         splitter.connect(sideL, 0);
         invR.connect(sideL);
@@ -1004,162 +738,83 @@ export default function StemStudio() {
         const invL = ctx.createGain();
         invL.gain.setValueAtTime(-1.0, ctx.currentTime);
         splitter.connect(invL, 0);
-
         const sideR = ctx.createGain();
         splitter.connect(sideR, 1);
         invL.connect(sideR);
 
-        // Merge into 2-channel stereo side bus
         const sideMerger = ctx.createChannelMerger(2);
         sideL.connect(sideMerger, 0, 0);
         sideR.connect(sideMerger, 0, 1);
-
-        // Highpass side channels at 50 Hz to cut DC rumble without touching musical instruments & tunes
-        const sideHp = ctx.createBiquadFilter();
-        sideHp.type = "highpass";
-        sideHp.frequency.setValueAtTime(50, ctx.currentTime);
-        sideHp.Q.setValueAtTime(0.707, ctx.currentTime);
-
         const sideProcessed = ctx.createGain();
         sideProcessed.gain.setValueAtTime(1.15, ctx.currentTime);
-        sideMerger.connect(sideHp);
-        sideHp.connect(sideProcessed);
+        sideMerger.connect(sideProcessed);
 
-        // 3. Bass Preservation below 85 Hz (kick drum & sub-bass where lead vocals do not exist)
-        const bassLp1 = ctx.createBiquadFilter();
-        bassLp1.type = "lowpass";
-        bassLp1.frequency.setValueAtTime(85, ctx.currentTime);
-        bassLp1.Q.setValueAtTime(0.707, ctx.currentTime);
-
-        const bassLp2 = ctx.createBiquadFilter();
-        bassLp2.type = "lowpass";
-        bassLp2.frequency.setValueAtTime(85, ctx.currentTime);
-        bassLp2.Q.setValueAtTime(0.707, ctx.currentTime);
-
-        midSum.connect(bassLp1);
-        bassLp1.connect(bassLp2);
-
-        const bassGain = ctx.createGain();
-        bassGain.gain.setValueAtTime(1.0, ctx.currentTime);
-        bassLp2.connect(bassGain);
+        const bassLp = ctx.createBiquadFilter();
+        bassLp.type = "lowpass";
+        bassLp.frequency.setValueAtTime(85, ctx.currentTime);
+        midSum.connect(bassLp);
 
         const finalBgBus = ctx.createGain();
         sideProcessed.connect(finalBgBus);
-        bassGain.connect(finalBgBus);
+        bassLp.connect(finalBgBus);
         bgBusNode = finalBgBus;
       } else {
-        // Mono audio fallback: preserve low bass + high cymbals, gentle mid notch for vocal
         const vocalHp = ctx.createBiquadFilter();
         vocalHp.type = "highpass";
         vocalHp.frequency.setValueAtTime(180, ctx.currentTime);
-
         const vocalLp = ctx.createBiquadFilter();
         vocalLp.type = "lowpass";
         vocalLp.frequency.setValueAtTime(4200, ctx.currentTime);
-
-        const vocalPres = ctx.createBiquadFilter();
-        vocalPres.type = "peaking";
-        vocalPres.frequency.setValueAtTime(2400, ctx.currentTime);
-        vocalPres.gain.setValueAtTime(3.0, ctx.currentTime);
-
         source.connect(vocalHp);
         vocalHp.connect(vocalLp);
-        vocalLp.connect(vocalPres);
-        vocalNode = vocalPres;
-
-        const vocalStem = currentStems.find((s) => s.id === "vocals");
-        const isVocalActive = vocalStem && !vocalStem.muted && (hasSolo ? vocalStem.solo : true);
-        const vocalLevel = isVocalActive ? vocalStem.volume : 0;
-
-        const monoLow = ctx.createBiquadFilter();
-        monoLow.type = "lowpass";
-        monoLow.frequency.setValueAtTime(140, ctx.currentTime);
-
-        const monoHigh = ctx.createBiquadFilter();
-        monoHigh.type = "highpass";
-        monoHigh.frequency.setValueAtTime(3800, ctx.currentTime);
-
-        const monoMid = ctx.createBiquadFilter();
-        monoMid.type = "peaking";
-        monoMid.frequency.setValueAtTime(2200, ctx.currentTime);
-        monoMid.Q.setValueAtTime(0.8, ctx.currentTime);
-        monoMid.gain.setValueAtTime(vocalLevel > 0 ? 0 : -12, ctx.currentTime);
-
-        const bgMono = ctx.createGain();
-        source.connect(monoLow);
-        source.connect(monoHigh);
-        source.connect(monoMid);
-        monoLow.connect(bgMono);
-        monoHigh.connect(bgMono);
-        monoMid.connect(bgMono);
-        bgBusNode = bgMono;
+        vocalNode = vocalLp;
+        bgBusNode = source;
       }
 
-      const isTwoStem = currentStems.length <= 2;
-
-      // ROUTE ALL STEMS
       currentStems.forEach((stem) => {
         const stemGain = ctx.createGain();
-        let targetVol = 0;
-        if (hasSolo) {
-          targetVol = stem.solo ? stem.volume : 0;
-        } else {
-          targetVol = stem.muted ? 0 : stem.volume;
-        }
+        const targetVol = hasSolo ? (stem.solo ? stem.volume : 0) : (stem.muted ? 0 : stem.volume);
         stemGain.gain.setValueAtTime(targetVol, ctx.currentTime);
         stemGainsRef.current.set(stem.id, stemGain);
 
         if (stem.id === "vocals") {
           vocalNode.connect(stemGain);
         } else if (isTwoStem) {
-          // 2-stem accompaniment / music: full background music bus!
           bgBusNode.connect(stemGain);
         } else if (stem.id === "bass") {
           const bassLp = ctx.createBiquadFilter();
           bassLp.type = "lowpass";
           bassLp.frequency.setValueAtTime(220, ctx.currentTime);
-          bassLp.Q.setValueAtTime(0.707, ctx.currentTime);
           bgBusNode.connect(bassLp);
           bassLp.connect(stemGain);
         } else if (stem.id === "drums") {
           const drumHp = ctx.createBiquadFilter();
           drumHp.type = "highpass";
           drumHp.frequency.setValueAtTime(2500, ctx.currentTime);
-          drumHp.Q.setValueAtTime(0.707, ctx.currentTime);
           bgBusNode.connect(drumHp);
           drumHp.connect(stemGain);
-        } else if (stem.id === "guitar") {
-          const guitarBp = ctx.createBiquadFilter();
-          guitarBp.type = "bandpass";
-          guitarBp.frequency.setValueAtTime(800, ctx.currentTime);
-          guitarBp.Q.setValueAtTime(1.0, ctx.currentTime);
-          bgBusNode.connect(guitarBp);
-          guitarBp.connect(stemGain);
         } else {
-          // Other / Melodic (220 Hz - 2500 Hz): full rich accompaniment without vocal!
           const otherHp = ctx.createBiquadFilter();
           otherHp.type = "highpass";
           otherHp.frequency.setValueAtTime(220, ctx.currentTime);
-          const otherLp = ctx.createBiquadFilter();
-          otherLp.type = "lowpass";
-          otherLp.frequency.setValueAtTime(2500, ctx.currentTime);
           bgBusNode.connect(otherHp);
-          otherHp.connect(otherLp);
-          otherLp.connect(stemGain);
+          otherHp.connect(stemGain);
         }
-
         stemGain.connect(masterGain);
       });
 
-      const currentSec = offsetSec !== undefined ? offsetSec : currentTime;
-      const safeOffset = Math.max(0, Math.min(currentSec, decodedBuffer.duration - 0.05));
       source.start(0, safeOffset);
       activeSourceRef.current = source;
+      activeSourcesRef.current = [source];
       playbackStartTimeRef.current = ctx.currentTime;
       playbackStartOffsetRef.current = safeOffset;
 
       source.onended = () => {
-        setIsPlaying(false);
+        if (activeSourceRef.current === source) {
+          activeSourceRef.current = null;
+          activeSourcesRef.current = [];
+          setIsPlaying(false);
+        }
       };
       setIsPlaying(true);
     } catch (e) {
@@ -1185,12 +840,18 @@ export default function StemStudio() {
     }
   }, [masterVolume]);
 
-  // Pitch & Tempo real-time sync
+  // Pitch & Tempo real-time sync across all active stem sources
   React.useEffect(() => {
-    if (activeSourceRef.current) {
+    const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
+    const now = getAudioContext().currentTime;
+    for (const src of activeSourcesRef.current) {
       try {
-        const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
-        activeSourceRef.current.playbackRate.setTargetAtTime(effectiveRate, getAudioContext().currentTime, 0.02);
+        src.playbackRate.setTargetAtTime(effectiveRate, now, 0.02);
+      } catch {}
+    }
+    if (activeSourceRef.current && activeSourcesRef.current.length === 0) {
+      try {
+        activeSourceRef.current.playbackRate.setTargetAtTime(effectiveRate, now, 0.02);
       } catch {}
     }
   }, [pitchSemitones, tempoRate]);
@@ -1296,64 +957,121 @@ export default function StemStudio() {
     setLastTapTime(now);
   };
 
-  const handleStartSeparation = async () => {
+  const buildStemTracks = React.useCallback((mode: 2 | 4 | 5): StemTrack[] => {
+    if (mode === 2) {
+      return [
+        { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
+        { id: "other", name: "Instrumental / Music", iconType: "other", color: "#10b981", volume: 0.8, muted: false, solo: false, waveformSeed: 3.5 },
+      ];
+    }
+    if (mode === 5) {
+      return [
+        { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
+        { id: "drums", name: "Drums", iconType: "drums", color: "#38bdf8", volume: 0.8, muted: false, solo: false, waveformSeed: 2.3 },
+        { id: "bass", name: "Bass", iconType: "bass", color: "#a855f7", volume: 0.75, muted: false, solo: false, waveformSeed: 3.7 },
+        { id: "guitar", name: "Guitar", iconType: "guitar", color: "#f59e0b", volume: 0.8, muted: false, solo: false, waveformSeed: 4.8 },
+        { id: "other", name: "Other / Keys", iconType: "other", color: "#10b981", volume: 0.75, muted: false, solo: false, waveformSeed: 5.2 },
+      ];
+    }
+    return [
+      { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
+      { id: "drums", name: "Drums", iconType: "drums", color: "#38bdf8", volume: 0.8, muted: false, solo: false, waveformSeed: 2.3 },
+      { id: "bass", name: "Bass", iconType: "bass", color: "#a855f7", volume: 0.75, muted: false, solo: false, waveformSeed: 3.7 },
+      { id: "other", name: "Other / Melodic", iconType: "other", color: "#10b981", volume: 0.8, muted: false, solo: false, waveformSeed: 4.2 },
+    ];
+  }, []);
+
+  const runRealSeparation = React.useCallback(async (
+    targetBuf: AudioBuffer,
+    mode: 2 | 4 | 5,
+    resetTrackLayout: boolean
+  ) => {
+    separationAbortRef.current?.abort();
+    const controller = new AbortController();
+    separationAbortRef.current = controller;
+
     setIsProcessing(true);
-    setProgress(15);
-    setProcessStage("Decoding audio chunks into WebGPU tensor pipeline...");
+    setProgress(5);
+    setProcessStage("Initializing STFT spectral stem separator...");
 
     try {
-      await new Promise((r) => setTimeout(r, 600));
-      setProgress(40);
-      setProcessStage("Separating harmonic vocals from percussive backing...");
-      await new Promise((r) => setTimeout(r, 700));
+      let result: SeparatedStems;
+      const existing = separatedForBufferRef.current === targetBuf ? separatedStemsRef.current : null;
 
-      setProgress(75);
-      setProcessStage("Synthesizing isolated multi-stem channels...");
-      await new Promise((r) => setTimeout(r, 800));
-
-      setProgress(100);
-      setProcessStage("Separation complete! Individual stem tracks ready.");
-
-      let nextStems: StemTrack[] = [];
-      if (stemMode === 2) {
-        nextStems = [
-          { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
-          { id: "other", name: "Instrumental / Music", iconType: "other", color: "#10b981", volume: 0.8, muted: false, solo: false, waveformSeed: 3.5 },
-        ];
-      } else if (stemMode === 5) {
-        nextStems = [
-          { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
-          { id: "drums", name: "Drums", iconType: "drums", color: "#38bdf8", volume: 0.8, muted: false, solo: false, waveformSeed: 2.3 },
-          { id: "bass", name: "Bass", iconType: "bass", color: "#a855f7", volume: 0.75, muted: false, solo: false, waveformSeed: 3.7 },
-          { id: "guitar", name: "Guitar", iconType: "guitar", color: "#f59e0b", volume: 0.8, muted: false, solo: false, waveformSeed: 4.8 },
-          { id: "other", name: "Other / Keys", iconType: "other", color: "#10b981", volume: 0.75, muted: false, solo: false, waveformSeed: 5.2 },
-        ];
+      if (existing) {
+        if (mode !== 2 && (!existing.drums || !existing.bass || !existing.other || !existing.guitar)) {
+          setProgress(75);
+          setProcessStage("Separating instrumental into Drums, Bass, Guitar & Other...");
+          const sub = await splitInstrumentalIntoSubStems(existing.instrumental);
+          result = { ...existing, ...sub };
+        } else {
+          result = existing;
+        }
       } else {
-        nextStems = [
-          { id: "vocals", name: "Vocals", iconType: "vocals", color: "#fb6b6a", volume: 0, muted: false, solo: false, waveformSeed: 1.1 },
-          { id: "drums", name: "Drums", iconType: "drums", color: "#38bdf8", volume: 0.8, muted: false, solo: false, waveformSeed: 2.3 },
-          { id: "bass", name: "Bass", iconType: "bass", color: "#a855f7", volume: 0.75, muted: false, solo: false, waveformSeed: 3.7 },
-          { id: "other", name: "Other / Melodic", iconType: "other", color: "#10b981", volume: 0.8, muted: false, solo: false, waveformSeed: 4.2 },
-        ];
+        result = await separateAudioBuffer(targetBuf, {
+          mode: mode === 2 ? "2stem" : mode === 5 ? "5stem" : "4stem",
+          signal: controller.signal,
+          onProgress: (pct, stage) => {
+            setProgress(pct);
+            setProcessStage(stage);
+          },
+        });
       }
 
-      setStems(nextStems);
-      stemsRef.current = nextStems;
+      if (controller.signal.aborted) return;
+
+      separatedStemsRef.current = result;
+      separatedForBufferRef.current = targetBuf;
+      setProgress(100);
+      setProcessStage("Separation complete! Individual clean stem tracks ready.");
+
+      let nextStems = stemsRef.current;
+      if (resetTrackLayout) {
+        nextStems = buildStemTracks(mode);
+        setStems(nextStems);
+        stemsRef.current = nextStems;
+      }
+
       setHasSeparated(true);
       setIsProcessing(false);
       await saveProjectToDb(file || undefined, nextStems, true);
-      if (isPlaying) {
-        setTimeout(() => playAudio(currentTime), 50);
+
+      if (isPlayingRef.current) {
+        playAudio(currentTimeRef.current);
       }
-    } catch (err) {
-      setIsProcessing(false);
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error("Stem separation error:", err);
+        setIsProcessing(false);
+      }
     }
+  }, [buildStemTracks, file, playAudio, saveProjectToDb]);
+
+  // Automatically isolate clean Vocals & Instrument stems when decodedBuffer loads or restores
+  React.useEffect(() => {
+    if (decodedBuffer && separatedForBufferRef.current !== decodedBuffer) {
+      runRealSeparation(decodedBuffer, stemMode, false);
+    }
+  }, [decodedBuffer, stemMode, runRealSeparation]);
+
+  const handleStartSeparation = async () => {
+    if (!decodedBuffer) {
+      const nextStems = buildStemTracks(stemMode);
+      setStems(nextStems);
+      stemsRef.current = nextStems;
+      setHasSeparated(true);
+      return;
+    }
+    await runRealSeparation(decodedBuffer, stemMode, true);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) {
       stopAudio();
+      separationAbortRef.current?.abort();
+      separatedStemsRef.current = null;
+      separatedForBufferRef.current = null;
       setFile(f);
       setIsDecoding(true);
       setHasSeparated(false);
@@ -1449,11 +1167,19 @@ export default function StemStudio() {
       const songBaseName = file?.name.replace(/\.[^/.]+$/, "") || "song";
       const currentStems = stemsRef.current;
 
+      if (!separatedStemsRef.current && decodedBuffer) {
+        separatedStemsRef.current = await separateAudioBuffer(decodedBuffer, {
+          mode: currentStems.length <= 2 ? "2stem" : "5stem",
+        });
+        separatedForBufferRef.current = decodedBuffer;
+      }
+      const preSep = separatedStemsRef.current;
+
       if (option === "zip") {
-        // Build ZIP package containing each individual stem WAV file rendered via genuine DSP
+        // Build ZIP package containing each individual stem WAV file rendered via clean STFT DSP
         const zipData: Record<string, Uint8Array> = {};
         for (const stem of currentStems) {
-          const renderedBuf = await renderStemOffline(sourceBuf, stem.id);
+          const renderedBuf = await renderStemOffline(sourceBuf, stem.id, preSep);
           const wavBlob = audioBufferToWav(renderedBuf);
           const arrayBuf = await wavBlob.arrayBuffer();
           zipData[`${songBaseName}_${stem.name.toLowerCase().replace(/[^a-z0-9]/g, "_")}.wav`] = new Uint8Array(arrayBuf);
@@ -1473,7 +1199,7 @@ export default function StemStudio() {
           id: s.id,
           volume: s.id === "vocals" ? 0 : s.volume,
         }));
-        const rendered = await renderMixOffline(sourceBuf, karaokeStems, masterVolume);
+        const rendered = await renderMixOffline(sourceBuf, karaokeStems, masterVolume, preSep);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1487,7 +1213,7 @@ export default function StemStudio() {
           id: s.id,
           volume: s.id === "drums" ? 0 : s.volume,
         }));
-        const rendered = await renderMixOffline(sourceBuf, drumlessStems, masterVolume);
+        const rendered = await renderMixOffline(sourceBuf, drumlessStems, masterVolume, preSep);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1497,7 +1223,7 @@ export default function StemStudio() {
         URL.revokeObjectURL(url);
       } else if (option === "acapella") {
         // Acapella: Isolated vocals
-        const rendered = await renderStemOffline(sourceBuf, "vocals");
+        const rendered = await renderStemOffline(sourceBuf, "vocals", preSep);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1508,7 +1234,7 @@ export default function StemStudio() {
       } else if (option.startsWith("single_")) {
         const targetStemName = option.replace("single_", "").toLowerCase();
         const foundStem = currentStems.find((s) => s.name.toLowerCase() === targetStemName || s.id.toLowerCase() === targetStemName) || currentStems[0];
-        const rendered = await renderStemOffline(sourceBuf, foundStem.id);
+        const rendered = await renderStemOffline(sourceBuf, foundStem.id, preSep);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1525,7 +1251,7 @@ export default function StemStudio() {
           else vol = s.muted ? 0 : s.volume;
           return { id: s.id, volume: vol };
         });
-        const rendered = await renderMixOffline(sourceBuf, mixStems, masterVolume);
+        const rendered = await renderMixOffline(sourceBuf, mixStems, masterVolume, preSep);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
