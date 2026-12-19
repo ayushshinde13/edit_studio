@@ -526,16 +526,16 @@ export default function StemStudio() {
         }
 
         // 2. Restore audio file & decode buffer
-        if (saved.audioBlob) {
+        if (saved.audioBlob && saved.audioBlob.size > 0) {
           const reconstructedFile = new File(
             [saved.audioBlob],
             saved.audioFileName || `${saved.title}.mp3`,
-            { type: saved.audioFileType || "audio/mpeg" }
+            { type: saved.audioFileType || saved.audioBlob.type || "audio/mpeg" }
           );
-          setFile(reconstructedFile);
 
           const buf = await decodeAudioFromFile(reconstructedFile);
           if (isMounted) {
+            setFile(reconstructedFile);
             setDecodedBuffer(buf);
             setDuration(buf.duration);
             setLyricsSearchInput(reconstructedFile.name.replace(/\.[^/.]+$/, ""));
@@ -562,7 +562,13 @@ export default function StemStudio() {
           }
         }
       } catch (err) {
-        console.error("Failed to restore project from IndexedDB:", err);
+        console.warn("StemStudio cleared undecodable cached session:", err);
+        try {
+          if (sessionStorage.getItem("edito_last_active_project_id") === targetId) {
+            sessionStorage.removeItem("edito_last_active_project_id");
+          }
+          localStorage.removeItem("edito_last_active_project_id");
+        } catch {}
       } finally {
         if (isMounted) setIsRestoring(false);
       }
@@ -856,23 +862,25 @@ export default function StemStudio() {
     }
   }, [pitchSemitones, tempoRate]);
 
-  // Playback timer & Metronome Sync Loop
+  // Playback timer & Metronome Sync Loop (throttled UI sync ~13fps without restarting rAF on every frame)
   React.useEffect(() => {
     let animId: number;
     let lastBeat = -1;
+    let lastUiSync = 0;
 
     if (isPlaying) {
       const secondsPerBeat = 60 / (bpm * tempoRate);
 
-      const tick = () => {
+      const tick = (nowMs: number) => {
         let nextTime: number;
         if (decodedBuffer) {
           const ctx = getAudioContext();
           const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
-          const elapsed = (ctx.currentTime - playbackStartTimeRef.current) * effectiveRate;
+          const elapsed = Math.max(0, ctx.currentTime - playbackStartTimeRef.current) * effectiveRate;
           nextTime = playbackStartOffsetRef.current + elapsed;
         } else {
-          nextTime = currentTime + 0.05 * tempoRate;
+          nextTime = currentTimeRef.current + 0.016 * tempoRate;
+          currentTimeRef.current = nextTime;
         }
 
         // Loop handling
@@ -896,13 +904,16 @@ export default function StemStudio() {
           }
         }
 
-        setCurrentTime(nextTime);
+        if (nowMs - lastUiSync >= 75) {
+          lastUiSync = nowMs;
+          setCurrentTime(nextTime);
+        }
         animId = requestAnimationFrame(tick);
       };
       animId = requestAnimationFrame(tick);
     }
     return () => cancelAnimationFrame(animId);
-  }, [isPlaying, duration, tempoRate, pitchSemitones, loopActive, loopA, loopB, metronomeActive, bpm, playMetronomeClick, decodedBuffer, seekTo, stopAudio, currentTime]);
+  }, [isPlaying, duration, tempoRate, pitchSemitones, loopActive, loopA, loopB, metronomeActive, bpm, playMetronomeClick, decodedBuffer, seekTo, stopAudio]);
 
   // Handle Play toggle with optional Count-In
   const handleTogglePlay = () => {
@@ -981,6 +992,13 @@ export default function StemStudio() {
     ];
   }, []);
 
+  const fileRef = React.useRef<File | null>(null);
+  fileRef.current = file;
+  const playAudioRef = React.useRef<((offsetSec?: number) => void) | null>(null);
+  playAudioRef.current = playAudio;
+  const saveProjectToDbRef = React.useRef(saveProjectToDb);
+  saveProjectToDbRef.current = saveProjectToDb;
+
   const runRealSeparation = React.useCallback(async (
     targetBuf: AudioBuffer,
     mode: 2 | 4 | 5,
@@ -990,13 +1008,15 @@ export default function StemStudio() {
     const controller = new AbortController();
     separationAbortRef.current = controller;
 
+    // Mark targetBuf as claimed immediately so concurrent effects / lyrics fetches never abort & restart it
+    separatedForBufferRef.current = targetBuf;
     setIsProcessing(true);
     setProgress(5);
     setProcessStage("Initializing STFT spectral stem separator...");
 
     try {
       let result: SeparatedStems;
-      const existing = separatedForBufferRef.current === targetBuf ? separatedStemsRef.current : null;
+      const existing = separatedStemsRef.current && separatedForBufferRef.current === targetBuf ? separatedStemsRef.current : null;
 
       if (existing) {
         if (mode !== 2 && (!existing.drums || !existing.bass || !existing.other || !existing.guitar)) {
@@ -1021,7 +1041,6 @@ export default function StemStudio() {
       if (controller.signal.aborted) return;
 
       separatedStemsRef.current = result;
-      separatedForBufferRef.current = targetBuf;
       setProgress(100);
       setProcessStage("Separation complete! Individual clean stem tracks ready.");
 
@@ -1034,18 +1053,19 @@ export default function StemStudio() {
 
       setHasSeparated(true);
       setIsProcessing(false);
-      await saveProjectToDb(file || undefined, nextStems, true);
+      await saveProjectToDbRef.current(fileRef.current || undefined, nextStems, true);
 
       if (isPlayingRef.current) {
-        playAudio(currentTimeRef.current);
+        playAudioRef.current?.(currentTimeRef.current);
       }
     } catch (err: any) {
       if (err?.name !== "AbortError") {
         console.error("Stem separation error:", err);
+        separatedForBufferRef.current = null;
         setIsProcessing(false);
       }
     }
-  }, [buildStemTracks, file, playAudio, saveProjectToDb]);
+  }, [buildStemTracks]);
 
   // Automatically isolate clean Vocals & Instrument stems when decodedBuffer loads or restores
   React.useEffect(() => {

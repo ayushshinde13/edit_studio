@@ -117,21 +117,36 @@ function getDB(): Promise<IDBPDatabase<EditoDB>> {
  */
 export async function saveProject(project: StoredProject): Promise<void> {
   try {
+    // Materialize native File objects into standalone Blobs BEFORE starting the IDB transaction
+    // so Chrome never loses file read permissions across page reloads.
+    let safeProject = project;
+    if (project.audioBlob && project.audioBlob.size > 0) {
+      try {
+        const bytes = await project.audioBlob.arrayBuffer();
+        const materializedBlob = new Blob([bytes], {
+          type: project.audioBlob.type || project.audioFileType || "audio/mpeg",
+        });
+        safeProject = { ...project, audioBlob: materializedBlob };
+      } catch {
+        // Keep original reference if already materialized
+      }
+    }
+
     const db = await getDB();
     const tx = db.transaction("projects", "readwrite");
     const allKeys = await tx.store.getAllKeys();
 
     // Delete any older project so only the current active project exists
     for (const k of allKeys) {
-      if (k !== project.id) {
+      if (k !== safeProject.id) {
         await tx.store.delete(k);
       }
     }
 
-    await tx.store.put(project);
+    await tx.store.put(safeProject);
     await tx.done;
 
-    setActiveProjectId(project.id, project.state?.toolId || project.type);
+    setActiveProjectId(safeProject.id, safeProject.state?.toolId || safeProject.type);
   } catch (err) {
     console.error("Failed to save project to IndexedDB:", err);
   }

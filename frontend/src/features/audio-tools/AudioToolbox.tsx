@@ -196,6 +196,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   }, [file, lyricsSearchInput]);
 
+  const handleLyricsSearchRef = React.useRef(handleLyricsSearch);
+  handleLyricsSearchRef.current = handleLyricsSearch;
+  const restoredKeyRef = React.useRef<string | null>(null);
+  const fileRef = React.useRef<File | null>(null);
+  fileRef.current = file;
+
   // Restore Project from IndexedDB if queryProjectId is present or on page refresh
   React.useEffect(() => {
     let targetProjectId = queryProjectId;
@@ -207,24 +213,42 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       }
     }
     if (!targetProjectId) return;
+    // Never overwrite a file the user already loaded in this mount, and never restore the same project twice
+    const restoreKey = `${toolId}:${targetProjectId}`;
+    if (fileRef.current || restoredKeyRef.current === restoreKey) return;
+    restoredKeyRef.current = restoreKey;
 
     let isMounted = true;
     getProject(targetProjectId).then(async (saved) => {
-      if (!saved || !saved.audioBlob || !isMounted) return;
+      if (!saved || !saved.audioBlob || saved.audioBlob.size === 0 || !isMounted) return;
       if (saved.state?.toolId && saved.state.toolId !== toolId) return;
+      if (fileRef.current) return;
       try {
         const reconstructedFile = new File([saved.audioBlob], saved.audioFileName || `${saved.title}.mp3`, {
-          type: saved.audioFileType || "audio/mpeg",
+          type: saved.audioFileType || saved.audioBlob.type || "audio/mpeg",
         });
+
+        let buf: AudioBuffer | null = null;
+        try {
+          buf = await decodeAudioFromFile(reconstructedFile);
+        } catch (decErr) {
+          // video-to-audio handles video files whose container may be extracted at export time via video element
+          if (toolId !== "video-to-audio") {
+            throw decErr;
+          }
+        }
+        if (!isMounted || fileRef.current) return;
+
         setFile(reconstructedFile);
-        const buf = await decodeAudioFromFile(reconstructedFile);
-        if (!isMounted) return;
-        setDecodedBuffer(buf);
-        setDuration(buf.duration);
-        setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
-        if (saved.state?.trimStart !== undefined) setTrimStart(saved.state.trimStart);
-        if (saved.state?.trimEnd !== undefined) setTrimEnd(saved.state.trimEnd);
-        else setTrimEnd(buf.duration);
+        if (buf) {
+          setDecodedBuffer(buf);
+          setDuration(buf.duration);
+          setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
+          if (saved.state?.trimStart !== undefined) setTrimStart(saved.state.trimStart);
+          if (saved.state?.trimEnd !== undefined) setTrimEnd(saved.state.trimEnd);
+          else setTrimEnd(buf.duration);
+        }
+
         if (saved.state?.notes && !saved.state.notes.includes("Lost in the rhythm")) {
           setSongNotes(saved.state.notes);
         } else {
@@ -232,16 +256,22 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         }
         setLyricsSearchInput(reconstructedFile.name.replace(/\.[^/.]+$/, ""));
         if (!saved.state?.notes || saved.state.notes.includes("Lost in the rhythm")) {
-          handleLyricsSearch(reconstructedFile.name);
+          handleLyricsSearchRef.current(reconstructedFile.name);
         }
       } catch (e) {
-        console.error("AudioToolbox failed to restore project:", e);
+        console.warn("AudioToolbox cleared undecodable cached session:", e);
+        try {
+          if (sessionStorage.getItem("edito_active_project_id") === targetProjectId) {
+            sessionStorage.removeItem("edito_active_project_id");
+            sessionStorage.removeItem("edito_active_tool_id");
+          }
+        } catch {}
       }
     });
     return () => {
       isMounted = false;
     };
-  }, [queryProjectId, toolId, handleLyricsSearch]);
+  }, [queryProjectId, toolId]);
 
   const activeSourceRef = React.useRef<AudioBufferSourceNode | null>(null);
   const secondarySourceRef = React.useRef<AudioBufferSourceNode | null>(null);
@@ -603,16 +633,23 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   }, [isPlaying, currentTime, duration, toolId, cutterMode, trimStart, trimEnd, playAudio, stopAudio]);
 
-  // Clean animation frame updates without stopping audio in cleanup
+  // Clean animation frame updates without stopping audio in cleanup (throttled ~13fps for React UI smoothness)
   React.useEffect(() => {
     let animId: number;
+    let lastUiSync = 0;
     if (isPlaying && decodedBuffer) {
-      const tick = () => {
+      const tick = (nowMs: number) => {
         try {
           const activeDur = toolId === "merger" && mergedDuration > 0 ? mergedDuration : duration;
           const safeSplit = Math.max(0.5, Math.min(Math.max(1, activeDur - 0.5), splitPoint));
           const ctx = getAudioContext();
-          const elapsed = ctx.currentTime - playbackStartTimeRef.current;
+          const effectiveRate =
+            toolId === "vocal-remover"
+              ? Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)))
+              : toolId === "speed"
+                ? speedVal
+                : 1.0;
+          const elapsed = Math.max(0, ctx.currentTime - playbackStartTimeRef.current) * effectiveRate;
           const next = playbackStartOffsetRef.current + elapsed;
           if (toolId === "split" && splitMode === "point" && splitActiveClip !== null) {
             if (splitActiveClip === 0 && next >= safeSplit) {
@@ -643,7 +680,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             setCurrentTime(0);
             return;
           }
-          if (!mergerScrubbingRef.current) {
+          if (!mergerScrubbingRef.current && nowMs - lastUiSync >= 75) {
+            lastUiSync = nowMs;
             setCurrentTime(next);
           }
           animId = requestAnimationFrame(tick);
@@ -656,7 +694,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, splitMode, splitPoint, splitActiveClip, decodedBuffer, playAudio, stopAudio]);
+  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, splitMode, splitPoint, splitActiveClip, decodedBuffer, pitchSemitones, speedVal, playAudio, stopAudio]);
 
   // Component unmount cleanup
   React.useEffect(() => {
@@ -1060,6 +1098,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   };
 
+  const playAudioRef = React.useRef<((offset?: number, splitClip?: 0 | 1 | null) => Promise<void>) | null>(null);
+  playAudioRef.current = playAudio;
   const startVocalSeparation = React.useCallback(async (targetBuf?: AudioBuffer) => {
     const buf = targetBuf || decodedBuffer;
     if (!buf) return;
@@ -1068,6 +1108,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     const controller = new AbortController();
     separationAbortRef.current = controller;
 
+    separatedForBufferRef.current = buf;
     separatedStemsRef.current = null;
     setIsSeparating(true);
     setIsSeparated(false);
@@ -1093,15 +1134,16 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
       // If audio is already playing on interim fallback, switch seamlessly to separated stems
       if (isPlayingRef.current) {
-        playAudio(currentTimeRef.current);
+        playAudioRef.current?.(currentTimeRef.current);
       }
     } catch (err: any) {
       if (err?.name !== "AbortError") {
         console.error("Vocal separation error:", err);
+        separatedForBufferRef.current = null;
         setIsSeparating(false);
       }
     }
-  }, [decodedBuffer, playAudio]);
+  }, [decodedBuffer]);
 
   // Automatically separate Vocals & Instrumental when a track is restored from IndexedDB
   React.useEffect(() => {

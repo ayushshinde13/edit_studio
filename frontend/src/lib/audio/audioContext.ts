@@ -18,14 +18,73 @@ export function getAudioContext(): AudioContext {
 }
 
 /**
+ * Strips malformed ID3v2 / leading junk bytes up to the first valid MPEG audio sync frame
+ * so MP3 files downloaded from sites with non-standard headers still decode cleanly.
+ */
+function stripId3OrFindSyncFrame(bytes: Uint8Array): ArrayBuffer | null {
+  if (bytes.length < 16) return null;
+
+  // 1. Check for ID3v2 header ("ID3")
+  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+    const tagSize =
+      ((bytes[6] & 0x7f) << 21) |
+      ((bytes[7] & 0x7f) << 14) |
+      ((bytes[8] & 0x7f) << 7) |
+      (bytes[9] & 0x7f);
+    const offset = 10 + tagSize;
+    if (offset > 10 && offset < bytes.length - 4) {
+      return bytes.slice(offset).buffer;
+    }
+  }
+
+  // 2. Scan first 512 KB for a valid MPEG frame sync (0xFF followed by 0xE0 mask & valid layer)
+  const scanLimit = Math.min(bytes.length - 4, 512 * 1024);
+  for (let i = 1; i < scanLimit; i++) {
+    if (
+      bytes[i] === 0xff &&
+      (bytes[i + 1] & 0xe0) === 0xe0 &&
+      (bytes[i + 1] & 0x06) !== 0x00 && // valid layer
+      (bytes[i + 2] & 0xf0) !== 0xf0 // valid bitrate index
+    ) {
+      return bytes.slice(i).buffer;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Robustly decodes any audio or video file (MP3, WAV, AAC, MP4, WebM, MOV, OGG, FLAC) into an AudioBuffer.
- * Clones the arrayBuffer to prevent neutering issues.
+ * Clones the arrayBuffer to prevent neutering issues and recovers from suspended contexts or malformed ID3 tags.
  */
 export async function decodeAudioFile(file: File | Blob): Promise<AudioBuffer> {
+  if (!file || file.size === 0) {
+    throw new Error("Audio blob is empty (0 bytes).");
+  }
+
   const arrayBuffer = await file.arrayBuffer();
-  const ctx = getAudioContext();
-  // slice(0) to avoid neutering original buffer
-  return await ctx.decodeAudioData(arrayBuffer.slice(0));
+  if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+    throw new Error("Audio buffer is empty.");
+  }
+
+  try {
+    const ctx = getAudioContext();
+    return await ctx.decodeAudioData(arrayBuffer.slice(0));
+  } catch (primaryErr) {
+    // Fallback 1: OfflineAudioContext decodes reliably even before a user gesture resumes AudioContext
+    try {
+      const offline = new OfflineAudioContext(2, 1, 44100);
+      return await offline.decodeAudioData(arrayBuffer.slice(0));
+    } catch {
+      // Fallback 2: Strip corrupt ID3v2 / junk prefix on MP3s and retry
+      const stripped = stripId3OrFindSyncFrame(new Uint8Array(arrayBuffer));
+      if (stripped && stripped.byteLength > 0) {
+        const offline = new OfflineAudioContext(2, 1, 44100);
+        return await offline.decodeAudioData(stripped);
+      }
+      throw primaryErr;
+    }
+  }
 }
 
 /**
