@@ -20,6 +20,8 @@ import {
   RefreshCw,
   FolderArchive,
   Layers,
+  Minimize2,
+  Type,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/design-system/primitives/button";
@@ -79,10 +81,12 @@ export function CreateQuickStartModal({ open, onOpenChange }: CreateQuickStartMo
   ];
 
   const imageTools = [
+    { name: "Photo Editor", route: "/creative/image-editor", desc: "Add logos, edit text, bold/color specific words & export", icon: Type },
     { name: "Photo Canvas Editor", route: "/creative/photo-editor", desc: "Crop, rotate, brush drawing, and adjustments", icon: Wand2 },
     { name: "Face & Skin Retouch", route: "/creative/retouch", desc: "Smooth skin, reduce blemishes, brighten smile", icon: Smile },
     { name: "Remove Watermark", route: "/creative/remove-watermark", desc: "Brush mask unwanted logos or text", icon: Eraser },
     { name: "Background Remover", route: "/creative/remove-background", desc: "Transparent cutout or studio color replacement", icon: Sparkles },
+    { name: "Image Compressor", route: "/creative/compress-image", desc: "Shrink photo size by quality % or exact KB target", icon: Minimize2 },
     { name: "Bulk Image Resizer", route: "/creative/resize-image", desc: "Lanczos downscaling, target KB, social presets", icon: Maximize },
   ];
 

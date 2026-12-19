@@ -11,6 +11,8 @@ import {
   ArrowRight,
   Smile,
   Video,
+  Minimize2,
+  Type,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
@@ -26,11 +28,25 @@ export const metadata: Metadata = constructMetadata({
 export default function CreativeHubPage() {
   const tools = [
     {
+      title: "Photo Editor",
+      href: "/creative/image-editor",
+      desc: "Edit existing text inside images, bold or color specific words, overlay brand logos, and export PNG/JPG/WebP.",
+      icon: Type,
+      badge: "Edit Text & Logo",
+    },
+    {
       title: "Photo Canvas Editor",
       href: "/creative/photo-editor",
       desc: "Crop, rotate, adjust levels (brightness, contrast, saturation), and draw on canvas.",
       icon: Wand2,
       badge: "Canvas",
+    },
+    {
+      title: "Image Compressor",
+      href: "/creative/compress-image",
+      desc: "Shrink JPG, PNG & WebP photos to exact target KB sizes (50KB, 100KB) or custom quality.",
+      icon: Minimize2,
+      badge: "Target KB",
     },
     {
       title: "Bulk Image Resizer",

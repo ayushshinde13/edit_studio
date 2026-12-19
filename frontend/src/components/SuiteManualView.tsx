@@ -28,6 +28,7 @@ import {
   Smile,
   Sparkles,
   Timer,
+  Type,
   Video,
   Volume2,
   Wand2,
@@ -486,6 +487,23 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
             outputs: "Individual PNG/JPEG/WebP downloads & Batch ZIP archive.",
           },
           {
+            id: "compress-image",
+            name: "Image Compressor (Quality & Target KB)",
+            route: "/creative/compress-image",
+            badge: "Target KB",
+            tagline: "Shrink JPG, PNG & WebP photos up to 85% with live KB comparison & batch ZIP.",
+            icon: Minimize2,
+            howToUse: [
+              "Drop one or up to 50 photos into the Image Compressor.",
+              "Choose Quality Slider mode or Target KB Size mode (20KB, 50KB, 100KB, 500KB or custom KB).",
+              "Select output format (WebP, JPEG, PNG) and optional max dimension cap.",
+              "Inspect live Before/After preview and download single files or all as ZIP.",
+            ],
+            howItWorks:
+              "Binary-searches optimal encoder quality and applies smart downscaling or PNG palette quantization locally so every file meets your target weight.",
+            outputs: "Compressed WebP/JPEG/PNG files or Batch ZIP archive.",
+          },
+          {
             id: "make-collage",
             name: "Photo Collage Maker",
             route: "/creative/make-collage",
@@ -511,6 +529,23 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
         description:
           "Complete photo adjustment suite for cropping, annotations, stylized color looks, and natural portrait cleanup.",
         tools: [
+          {
+            id: "image-editor",
+            name: "Photo Editor (Edit Image Text & Logo)",
+            route: "/creative/image-editor",
+            badge: "Edit Text & Logo",
+            tagline: "Edit existing baked-in text in photos, bold or color specific words, overlay logos & export PNG/JPG/WebP.",
+            icon: Type,
+            howToUse: [
+              "Upload a banner, card, or photo and drag a box over existing text using Edit Text in Photo mode.",
+              "Background color, text color, and font size match automatically so you can type replacement text right in place.",
+              "Highlight any specific word and click Bold Word or a Color swatch to style only that word, or add PNG/JPG logos.",
+              "Export finished artwork directly as PNG, JPG, or WebP.",
+            ],
+            howItWorks:
+              "Analyzes background and foreground pixels inside the selected region, applies solid color matching or smart inpainting, and renders crisp rich text & logo overlays.",
+            outputs: "Edited PNG / JPEG / WebP image.",
+          },
           {
             id: "photo-editor",
             name: "Photo Canvas Editor",

@@ -34,7 +34,9 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
   ];
 
   const photoTools = [
+    { label: "Photo Editor (Logo & Rich Text)", href: "/creative/image-editor" },
     { label: "Full Photo Editor Canvas", href: "/creative/photo-editor" },
+    { label: "Image Compressor (Target KB)", href: "/creative/compress-image" },
     { label: "Remove Watermark (Inpainting)", href: "/creative/remove-watermark" },
     { label: "Background Cutout", href: "/creative/remove-background" },
     { label: "Bulk Image Resizer", href: "/creative/resize-image" },

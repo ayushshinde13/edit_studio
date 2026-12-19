@@ -252,6 +252,21 @@ export const TOOLS: ToolDefinition[] = [
     keywords: ["blank audio generator", "silent mp3", "generate silence", "silent wav file"]
   },
   {
+    id: "image-editor",
+    name: "Photo Editor",
+    slug: "image-editor",
+    category: "creative",
+    route: "/creative/image-editor",
+    title: "Photo Editor Online - Add Logo, Edit Text, Bold Words & Change Colors",
+    shortDesc: "Add brand logos, edit existing text, bold or color specific words, adjust colors & export PNG/JPG/WebP.",
+    description: "Complete photo editor to overlay logos, write and edit rich text with bold words and custom colors, adjust levels, and export.",
+    colorClass: "card-photo",
+    iconName: "Type",
+    badge: "Logo & Text",
+    seoTarget: "Online Photo Editor Add Logo Text",
+    keywords: ["photo editor", "add logo to photo", "edit text on image", "bold text on photo", "text color photo editor"]
+  },
+  {
     id: "photo-editor",
     name: "Edit a Photo",
     slug: "photo-editor",
@@ -279,6 +294,21 @@ export const TOOLS: ToolDefinition[] = [
     badge: "Batch ZIP",
     seoTarget: "Bulk Image Resizer & Compressor",
     keywords: ["resize image", "bulk image resizer", "compress image to 50kb", "instagram size converter", "lanczos resize"]
+  },
+  {
+    id: "compress-image",
+    name: "Image Compressor",
+    slug: "compress-image",
+    category: "creative",
+    route: "/creative/compress-image",
+    title: "Image Compressor Online - Shrink to Target KB Size or Quality %",
+    shortDesc: "Compress JPG, PNG, and WebP photos by quality slider or exact target KB size in-browser.",
+    description: "Reduce image file sizes up to 85% with target KB presets (20KB, 50KB, 100KB, 500KB), quality slider, visual preview, and batch ZIP download.",
+    colorClass: "card-resize",
+    iconName: "Minimize2",
+    badge: "Target KB",
+    seoTarget: "Online Image Compressor Target KB",
+    keywords: ["compress image", "image compressor", "reduce image size in kb", "compress jpeg to 50kb", "webp compressor"]
   },
   {
     id: "remove-watermark",

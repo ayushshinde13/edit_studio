@@ -75,6 +75,216 @@ export async function resizeImage(
   });
 }
 
+export interface CompressOptions {
+  mode: "quality" | "targetSize";
+  format: "image/jpeg" | "image/webp" | "image/png";
+  quality?: number; // 0.05 to 1.0
+  targetSizeKB?: number;
+  maxDimension?: number; // optional max width/height cap in px
+  fillBackground?: string; // background fill when saving JPEG
+}
+
+export interface CompressResult {
+  blob: Blob;
+  width: number;
+  height: number;
+  usedQuality: number;
+  scaleApplied: number;
+  format: "image/jpeg" | "image/webp" | "image/png";
+}
+
+function drawForCompression(
+  imgSource: HTMLImageElement | ImageBitmap,
+  targetW: number,
+  targetH: number,
+  format: "image/jpeg" | "image/webp" | "image/png",
+  fillBackground = "#ffffff"
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(targetW));
+  canvas.height = Math.max(1, Math.round(targetH));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not create 2D canvas");
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  if (format === "image/jpeg") {
+    ctx.fillStyle = fillBackground;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(imgSource, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function quantizeCanvasColors(canvas: HTMLCanvasElement, levels: number): HTMLCanvasElement {
+  if (levels >= 256) return canvas;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imgData.data;
+  const step = Math.max(1, Math.round(255 / Math.max(2, levels - 1)));
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = Math.min(255, Math.round(data[i] / step) * step);
+    data[i + 1] = Math.min(255, Math.round(data[i + 1] / step) * step);
+    data[i + 2] = Math.min(255, Math.round(data[i + 2] / step) * step);
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+function encodeCanvasBlob(
+  canvas: HTMLCanvasElement,
+  format: "image/jpeg" | "image/webp" | "image/png",
+  quality?: number
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Canvas compression failed"))),
+      format,
+      format === "image/png" ? undefined : quality
+    );
+  });
+}
+
+export async function compressImage(
+  imgSource: HTMLImageElement | ImageBitmap,
+  options: CompressOptions
+): Promise<CompressResult> {
+  const srcW = imgSource.width;
+  const srcH = imgSource.height;
+  let baseScale = 1;
+  if (options.maxDimension && options.maxDimension > 0) {
+    const largest = Math.max(srcW, srcH);
+    if (largest > options.maxDimension) {
+      baseScale = options.maxDimension / largest;
+    }
+  }
+
+  const baseW = Math.max(1, Math.round(srcW * baseScale));
+  const baseH = Math.max(1, Math.round(srcH * baseScale));
+  const requestedQuality = Math.max(0.05, Math.min(1, options.quality ?? 0.8));
+
+  if (options.mode === "quality" || !options.targetSizeKB || options.targetSizeKB <= 0) {
+    const canvas = drawForCompression(
+      imgSource,
+      baseW,
+      baseH,
+      options.format,
+      options.fillBackground
+    );
+    if (options.format === "image/png" && requestedQuality < 0.96) {
+      // Map 0.1..0.95 quality -> 8..160 color levels per channel to shrink PNG meaningfully
+      const levels = Math.max(8, Math.round(8 + requestedQuality * 150));
+      quantizeCanvasColors(canvas, levels);
+    }
+    const blob = await encodeCanvasBlob(canvas, options.format, requestedQuality);
+    return {
+      blob,
+      width: baseW,
+      height: baseH,
+      usedQuality: requestedQuality,
+      scaleApplied: baseScale,
+      format: options.format,
+    };
+  }
+
+  const targetBytes = options.targetSizeKB * 1024;
+  const scaleFactors = [1, 0.85, 0.72, 0.58, 0.45, 0.34, 0.24];
+
+  let smallestOverall: CompressResult | null = null;
+
+  for (const factor of scaleFactors) {
+    const w = Math.max(16, Math.round(baseW * factor));
+    const h = Math.max(16, Math.round(baseH * factor));
+    const totalScale = baseScale * factor;
+
+    if (options.format === "image/png") {
+      for (const levels of [256, 96, 48, 24, 12]) {
+        const c = drawForCompression(imgSource, w, h, "image/png");
+        if (levels < 256) quantizeCanvasColors(c, levels);
+        const blob = await encodeCanvasBlob(c, "image/png");
+        const candidate: CompressResult = {
+          blob,
+          width: w,
+          height: h,
+          usedQuality: levels / 256,
+          scaleApplied: totalScale,
+          format: "image/png",
+        };
+        if (!smallestOverall || blob.size < smallestOverall.blob.size) {
+          smallestOverall = candidate;
+        }
+        if (blob.size <= targetBytes) {
+          return candidate;
+        }
+      }
+      continue;
+    }
+
+    const canvas = drawForCompression(
+      imgSource,
+      w,
+      h,
+      options.format,
+      options.fillBackground
+    );
+
+    // Quick upper check at high quality
+    const highBlob = await encodeCanvasBlob(canvas, options.format, 0.94);
+    if (highBlob.size <= targetBytes) {
+      return {
+        blob: highBlob,
+        width: w,
+        height: h,
+        usedQuality: 0.94,
+        scaleApplied: totalScale,
+        format: options.format,
+      };
+    }
+
+    // Binary search for highest quality that stays <= targetBytes
+    let minQ = 0.08;
+    let maxQ = 0.94;
+    let bestUnder: { blob: Blob; q: number } | null = null;
+
+    for (let iter = 0; iter < 8; iter++) {
+      const midQ = (minQ + maxQ) / 2;
+      const b = await encodeCanvasBlob(canvas, options.format, midQ);
+      if (!smallestOverall || b.size < smallestOverall.blob.size) {
+        smallestOverall = {
+          blob: b,
+          width: w,
+          height: h,
+          usedQuality: midQ,
+          scaleApplied: totalScale,
+          format: options.format,
+        };
+      }
+      if (b.size <= targetBytes) {
+        bestUnder = { blob: b, q: midQ };
+        minQ = midQ;
+      } else {
+        maxQ = midQ;
+      }
+    }
+
+    if (bestUnder) {
+      return {
+        blob: bestUnder.blob,
+        width: w,
+        height: h,
+        usedQuality: bestUnder.q,
+        scaleApplied: totalScale,
+        format: options.format,
+      };
+    }
+  }
+
+  if (smallestOverall) return smallestOverall;
+  throw new Error("Unable to compress image");
+}
+
 // High-Fidelity Continuous Radial Ray Inpainting with Boundary Relaxation
 export function inpaintCanvasRegion(
   sourceCanvas: HTMLCanvasElement,
