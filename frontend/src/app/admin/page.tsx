@@ -10,6 +10,7 @@ import {
   TrendingUp,
   Globe,
   Zap,
+  RefreshCw,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import {
@@ -33,32 +34,62 @@ export default function AdminDashboardPage() {
   const [charts, setCharts] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
 
-  React.useEffect(() => {
-    Promise.all([
-      fetch("/api/v1/admin/summary").then((r) => r.json()),
-      fetch("/api/v1/admin/charts").then((r) => r.json()),
-    ])
-      .then(([summaryData, chartsData]) => {
-        setKpis(summaryData);
-        setCharts(chartsData);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const fetchDashboard = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const [summaryData, chartsData] = await Promise.all([
+        fetch(`/api/v1/admin/summary?range=${dateRange}`).then((r) => r.json()),
+        fetch(`/api/v1/admin/charts?range=${dateRange}`).then((r) => r.json()),
+      ]);
+      setKpis(summaryData);
+      setCharts(chartsData);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
   }, [dateRange]);
+
+  React.useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const hasCategoryData = charts?.categoryShare && charts.categoryShare.length > 0;
   const hasToolData = charts?.topTools && charts.topTools.length > 0;
   const hasGeoCountries = charts?.geoCountries && charts.geoCountries.length > 0;
   const hasTopCities = charts?.topCities && charts.topCities.length > 0;
 
+  const fallbackPct = (label: string) =>
+    charts?.deviceBreakdown?.find((d: any) => d.device === label)?.percentage ?? 0;
+
   const totalDev =
     (charts?.deviceSplit?.desktop || 0) +
     (charts?.deviceSplit?.mobile || 0) +
     (charts?.deviceSplit?.tablet || 0);
 
-  const desktopPct = totalDev > 0 ? Math.round(((charts?.deviceSplit?.desktop || 0) / totalDev) * 100) : 0;
-  const mobilePct = totalDev > 0 ? Math.round(((charts?.deviceSplit?.mobile || 0) / totalDev) * 100) : 0;
-  const tabletPct = totalDev > 0 ? Math.round(((charts?.deviceSplit?.tablet || 0) / totalDev) * 100) : 0;
+  const hasBreakdownPct = Array.isArray(charts?.deviceBreakdown) && charts.deviceBreakdown.length > 0;
+  const desktopPct =
+    totalDev > 0
+      ? Math.round(((charts?.deviceSplit?.desktop || 0) / totalDev) * 100)
+      : fallbackPct("Desktop");
+  const mobilePct =
+    totalDev > 0
+      ? Math.round(((charts?.deviceSplit?.mobile || 0) / totalDev) * 100)
+      : fallbackPct("Mobile");
+  const tabletPct =
+    totalDev > 0
+      ? Math.round(((charts?.deviceSplit?.tablet || 0) / totalDev) * 100)
+      : fallbackPct("Tablet");
+  const hasDeviceStats = totalDev > 0 || hasBreakdownPct;
+
+  const webgpuSupportedPct =
+    charts?.webgpuRate?.supported ??
+    (charts?.fallbackStats
+      ? Math.max(0, Math.round(100 - (charts.fallbackStats.fallbackRatePercent || 0)))
+      : 0);
+  const wasmFallbackPct =
+    charts?.webgpuRate?.fallbackWasm ??
+    Math.round(charts?.fallbackStats?.fallbackRatePercent ?? 0);
 
   return (
     <div className="container mx-auto max-w-7xl px-4 py-6 space-y-6">
@@ -73,21 +104,33 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        {/* Date Range Picker */}
-        <div className="flex items-center gap-1 bg-[#121215] p-1 rounded-[6px] border border-[#27272a]">
-          {(["today", "7d", "30d"] as const).map((r) => (
-            <button
-              key={r}
-              onClick={() => setDateRange(r)}
-              className={`text-xs h-6 px-2.5 rounded-[4px] capitalize font-medium transition-colors ${
-                dateRange === r
-                  ? "bg-[#fb6b6a] text-white"
-                  : "text-[#a1a1aa] hover:text-white"
-              }`}
-            >
-              {r === "today" ? "Today" : r === "7d" ? "7 Days" : "30 Days"}
-            </button>
-          ))}
+        {/* Date Range Picker & Refresh */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={fetchDashboard}
+            disabled={loading}
+            className="h-7 px-2.5 rounded-[6px] border border-[#27272a] bg-[#121215] text-xs text-[#a1a1aa] hover:text-white inline-flex items-center gap-1"
+            title="Refresh dashboard stats"
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <div className="flex items-center gap-1 bg-[#121215] p-1 rounded-[6px] border border-[#27272a]">
+            {(["today", "7d", "30d"] as const).map((r) => (
+              <button
+                key={r}
+                onClick={() => setDateRange(r)}
+                className={`text-xs h-6 px-2.5 rounded-[4px] capitalize font-medium transition-colors ${
+                  dateRange === r
+                    ? "bg-[#fb6b6a] text-white"
+                    : "text-[#a1a1aa] hover:text-white"
+                }`}
+              >
+                {r === "today" ? "Today" : r === "7d" ? "7 Days" : "30 Days"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -302,7 +345,7 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-semibold text-white block">
             Hardware & Platform Split
           </span>
-          {totalDev > 0 ? (
+          {hasDeviceStats ? (
             <div>
               <div className="h-2 w-full bg-[#18181c] rounded-full flex overflow-hidden border border-[#27272a]">
                 <div style={{ width: `${desktopPct}%` }} className="bg-[#fb6b6a]" title={`Desktop: ${desktopPct}%`} />
@@ -324,11 +367,11 @@ export default function AdminDashboardPage() {
           <div className="pt-2 border-t border-[#27272a] text-xs space-y-1">
             <div className="flex justify-between">
               <span className="text-[#10b981] font-mono text-[11px]">● WebGPU Native (Fast)</span>
-              <span className="font-mono text-white text-[11px]">{charts?.webgpuRate?.supported ?? 0}%</span>
+              <span className="font-mono text-white text-[11px]">{webgpuSupportedPct}%</span>
             </div>
             <div className="flex justify-between">
               <span className="text-amber-400 font-mono text-[11px]">● WASM Fallback (Safe)</span>
-              <span className="font-mono text-white text-[11px]">{charts?.webgpuRate?.fallbackWasm ?? 0}%</span>
+              <span className="font-mono text-white text-[11px]">{wasmFallbackPct}%</span>
             </div>
           </div>
         </Card>

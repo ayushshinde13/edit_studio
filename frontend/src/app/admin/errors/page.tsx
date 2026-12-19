@@ -31,6 +31,18 @@ export default function AdminErrorsPage() {
     fetchErrors();
   }, [fetchErrors]);
 
+  const fallbackRateText =
+    data?.webgpuFallbackRate ??
+    (data?.fallbackStats?.fallbackRatePercent !== undefined
+      ? `${data.fallbackStats.fallbackRatePercent}%`
+      : "0.0%");
+
+  const totalErrorCount =
+    data?.totalErrors ??
+    (Array.isArray(data?.groupedErrors)
+      ? data.groupedErrors.reduce((sum: number, item: any) => sum + (item.count || 0), 0)
+      : 0);
+
   return (
     <div className="container mx-auto max-w-7xl px-4 py-6 space-y-4">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#27272a]">
@@ -50,9 +62,10 @@ export default function AdminErrorsPage() {
           size="sm"
           variant="outline"
           onClick={fetchErrors}
+          disabled={loading}
           className="text-xs h-7 px-2"
         >
-          <RefreshCw className="h-3 w-3 mr-1" />
+          <RefreshCw className={`h-3 w-3 mr-1 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
@@ -64,7 +77,7 @@ export default function AdminErrorsPage() {
             <ZapOff className="h-3.5 w-3.5 text-amber-400" />
           </div>
           <div className="text-xl font-bold text-amber-400 font-mono">
-            {data?.webgpuFallbackRate ?? "0.0%"}
+            {fallbackRateText}
           </div>
           <div className="text-[10px] text-[#a1a1aa] mt-1">
             Sessions gracefully routed to WASM safe mode
@@ -77,7 +90,7 @@ export default function AdminErrorsPage() {
             <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
           </div>
           <div className="text-xl font-bold text-[#fb6b6a] font-mono">
-            {data?.totalErrors ?? 0}
+            {totalErrorCount}
           </div>
           <div className="text-[10px] text-[#a1a1aa] mt-1">
             Zero fatal unhandled UI freezes
@@ -90,7 +103,7 @@ export default function AdminErrorsPage() {
             <CheckCircle2 className="h-3.5 w-3.5 text-[#10b981]" />
           </div>
           <div className="text-xl font-bold text-[#10b981] font-mono">
-            {data?.totalErrors > 0 ? "100%" : "0.0%"}
+            {totalErrorCount > 0 ? "100%" : "0.0%"}
           </div>
           <div className="text-[10px] text-[#a1a1aa] mt-1">
             Fallback execution succeeded

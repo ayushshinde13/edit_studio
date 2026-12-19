@@ -12,6 +12,7 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 import { Input } from "@/design-system/primitives/input";
@@ -113,6 +114,15 @@ export default function AdminLogsPage() {
             size="sm"
             variant="outline"
             className="text-xs h-7 px-2"
+            onClick={fetchLogs}
+          >
+            <RefreshCw className="h-3 w-3 mr-1" />
+            Refresh
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-xs h-7 px-2"
             onClick={() => setTimezone((tz) => (tz === "UTC" ? "IST" : "UTC"))}
           >
             <Clock className="h-3 w-3 mr-1" />
@@ -151,40 +161,59 @@ export default function AdminLogsPage() {
 
       {/* Filter Controls Bar */}
       <Card className="p-3 border-[#27272a] bg-[#121215]">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="relative">
             <Search className="h-3.5 w-3.5 text-[#52525b] absolute left-2.5 top-2.5" />
             <Input
               placeholder="Filter IP or Hash..."
               value={ipSearch}
-              onChange={(e) => setIpSearch(e.target.value)}
+              onChange={(e) => {
+                setIpSearch(e.target.value);
+                setPage(1);
+              }}
               className="pl-8 h-8 text-xs bg-[#18181c] border-[#27272a]"
             />
           </div>
 
+          <Input
+            placeholder="Filter tool slug..."
+            value={toolFilter === "all" ? "" : toolFilter}
+            onChange={(e) => {
+              setToolFilter(e.target.value.trim() || "all");
+              setPage(1);
+            }}
+            className="h-8 text-xs bg-[#18181c] border-[#27272a]"
+          />
+
           <select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
           >
             <option value="all">All Categories</option>
-            <option value="audio">Audio Tools</option>
-            <option value="creative">Creative Hub</option>
+            <option value="audio">Audio Hub</option>
+            <option value="image">Photo Studio</option>
             <option value="video">Video Studio</option>
             <option value="general">General</option>
           </select>
 
           <select
             value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
+            onChange={(e) => {
+              setActionFilter(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
           >
             <option value="all">All Actions</option>
             <option value="page_view">Page View</option>
             <option value="tool_open">Tool Open</option>
-            <option value="process">Process File</option>
-            <option value="export">Export File</option>
-            <option value="error">Error</option>
+            <option value="tool_process">Process File</option>
+            <option value="tool_export">Export File</option>
+            <option value="error">Errors</option>
           </select>
 
           <select

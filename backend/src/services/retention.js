@@ -7,9 +7,9 @@ import { store } from "./store.js";
 export function initRetentionWorker() {
   const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
-  setInterval(() => {
+  setInterval(async () => {
     try {
-      const result = store.purgeOldEvents();
+      const result = await store.purgeOldEvents();
       console.log(`[Retention Worker] Purged ${result.deletedCount} expired events. Remaining: ${result.remainingCount}`);
     } catch (err) {
       console.error("[Retention Worker Error]", err);

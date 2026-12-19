@@ -7,6 +7,7 @@ import { connectDB } from "./src/config/db.js";
 import { anonymizeMiddleware } from "./src/middleware/anonymize.js";
 import { errorHandler, notFoundHandler } from "./src/middleware/errorHandler.js";
 import { initRetentionWorker } from "./src/services/retention.js";
+import { store } from "./src/services/store.js";
 
 // Routes
 import authRoutes from "./src/routes/auth.routes.js";
@@ -89,7 +90,11 @@ if (process.env.NODE_ENV !== "test") {
     console.log(`  API Base URL: http://localhost:${config.port}/api/v1/`);
     console.log(`======================================================\n`);
 
-    connectDB();
+    connectDB().then((connected) => {
+      if (connected) {
+        store.hydrateEventsFromDb();
+      }
+    });
     initRetentionWorker();
   });
 }

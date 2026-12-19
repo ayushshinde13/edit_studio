@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSummaryKPIs } from "@/lib/supabase/server";
 
 export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const range = searchParams.get("range") || "7d";
   const token = req.cookies.get("edito_admin_auth")?.value;
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
 
   try {
-    const res = await fetch(`${backendUrl}/admin/summary`, {
+    const res = await fetch(`${backendUrl}/admin/summary?range=${encodeURIComponent(range)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       cache: "no-store",
     });
@@ -20,12 +22,13 @@ export async function GET(req: NextRequest) {
         exportRate: `${data.exportRatePercent ?? 0.0}%`,
         activeLast24h: data.activeLast24Hours ?? 0,
         trendVsPrev: data.totalVisitors > 0 ? "+100%" : "0%",
+        storage: data.storage,
       });
     }
   } catch {
     // Backend offline or unreachable, fall back to Next.js in-memory store
   }
 
-  const summary = await getSummaryKPIs();
+  const summary = await getSummaryKPIs(range);
   return NextResponse.json(summary);
 }

@@ -29,8 +29,28 @@ let adminConfig = {
   retention_days: 90,
   excluded_ip_hashes: [] as string[],
   log_full_ip: false,
+  exclude_admin_session: true,
   alert_email: "admin@edito.studio",
 };
+
+function filterEventsByRange(events: StoredEvent[], range = "7d"): StoredEvent[] {
+  const days = range === "today" ? 1 : range === "30d" ? 30 : range === "all" ? 36500 : 7;
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  return events.filter((e) => {
+    if (adminConfig.excluded_ip_hashes.includes(e.ip_hash)) return false;
+    return new Date(e.ts).getTime() >= cutoff;
+  });
+}
+
+export function getStorageStats() {
+  const totalRows = memoryEvents.length;
+  const estimatedDbSizeMB = Number(((totalRows * 0.9) / 1024).toFixed(2));
+  return {
+    totalRows,
+    estimatedDbSizeMB,
+    maxFreeQuotaMB: 500,
+  };
+}
 
 export async function recordEvents(events: StoredEvent[]): Promise<void> {
   for (const ev of events) {
@@ -59,13 +79,29 @@ export async function getEventsList(params?: {
   let filtered = [...memoryEvents];
 
   if (params?.tool && params.tool !== "all") {
-    filtered = filtered.filter((e) => e.tool.toLowerCase().includes(params.tool!.toLowerCase()));
+    const tq = params.tool.toLowerCase();
+    filtered = filtered.filter((e) => (e.tool || "").toLowerCase().includes(tq));
   }
   if (params?.category && params.category !== "all") {
-    filtered = filtered.filter((e) => e.category === params.category);
+    const normalizedCat = params.category === "creative" ? "image" : params.category;
+    filtered = filtered.filter((e) => e.category === normalizedCat);
   }
   if (params?.action && params.action !== "all") {
-    filtered = filtered.filter((e) => e.action === params.action);
+    filtered = filtered.filter((e) => {
+      if (params.action === "process" || params.action === "tool_process") {
+        return e.action === "process" || e.action === "tool_process";
+      }
+      if (params.action === "export" || params.action === "tool_export") {
+        return e.action === "export" || e.action === "tool_export";
+      }
+      if (params.action === "open" || params.action === "tool_open") {
+        return e.action === "open" || e.action === "tool_open";
+      }
+      if (params.action === "error" || params.action === "tool_error") {
+        return !e.ok || e.action === "error" || e.action === "tool_error";
+      }
+      return e.action === params.action;
+    });
   }
   if (params?.country && params.country !== "all") {
     filtered = filtered.filter((e) => e.country_code === params.country);
@@ -87,13 +123,18 @@ export async function getEventsList(params?: {
   };
 }
 
-export async function getSummaryKPIs() {
-  const totalVisits = memoryEvents.length;
-  const uniqueUsers = new Set(memoryEvents.map((e) => e.ip_hash)).size;
-  const totalOperations = memoryEvents.filter(
-    (e) => e.action === "process" || e.action === "tool_process" || e.action === "export" || e.action === "tool_export"
+export async function getSummaryKPIs(range = "7d") {
+  const scoped = filterEventsByRange(memoryEvents, range);
+  const totalVisits = scoped.length;
+  const uniqueUsers = new Set(scoped.map((e) => e.ip_hash)).size;
+  const totalOperations = scoped.filter(
+    (e) =>
+      e.action === "process" ||
+      e.action === "tool_process" ||
+      e.action === "export" ||
+      e.action === "tool_export"
   ).length;
-  const successfulExports = memoryEvents.filter(
+  const successfulExports = scoped.filter(
     (e) => (e.action === "export" || e.action === "tool_export") && e.ok
   ).length;
   const exportRate = totalOperations > 0 ? ((successfulExports / totalOperations) * 100).toFixed(1) : "0.0";
@@ -109,13 +150,16 @@ export async function getSummaryKPIs() {
     exportRate: `${exportRate}%`,
     activeLast24h,
     trendVsPrev: totalVisits > 0 ? "+100%" : "0%",
+    storage: getStorageStats(),
   };
 }
 
-export async function getChartsData() {
+export async function getChartsData(range = "7d") {
+  const scoped = filterEventsByRange(memoryEvents, range);
+
   // 1. Real Category Share
   const catMap: Record<string, number> = { audio: 0, image: 0, video: 0 };
-  for (const e of memoryEvents) {
+  for (const e of scoped) {
     if (catMap[e.category] !== undefined) {
       catMap[e.category]++;
     }
@@ -126,33 +170,34 @@ export async function getChartsData() {
     ? []
     : [
         { name: "Audio Tools", value: catMap.audio, color: "#fb6b6a" },
-        { name: "Creative Photo", value: catMap.image, color: "#38bdf8" },
+        { name: "Photo Studio", value: catMap.image, color: "#38bdf8" },
         { name: "Video Studio", value: catMap.video, color: "#a855f7" },
       ].filter((c) => c.value > 0);
 
   // 2. Real Top Tools
   const toolMap: Record<string, { tool: string; opens: number; processes: number; exports: number }> = {};
-  for (const e of memoryEvents) {
+  for (const e of scoped) {
     if (!toolMap[e.tool]) {
       toolMap[e.tool] = { tool: e.tool, opens: 0, processes: 0, exports: 0 };
     }
-    if (e.action === "open" || e.action === "tool_open") toolMap[e.tool].opens++;
+    if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") toolMap[e.tool].opens++;
     if (e.action === "process" || e.action === "tool_process") toolMap[e.tool].processes++;
     if ((e.action === "export" || e.action === "tool_export") && e.ok) toolMap[e.tool].exports++;
   }
 
   const topTools = Object.values(toolMap)
-    .sort((a, b) => b.processes + b.exports - (a.processes + a.exports))
+    .sort((a, b) => b.opens + b.processes + b.exports - (a.opens + a.processes + a.exports))
     .slice(0, 8);
 
   // 3. Real Daily Trend Line
+  const trendDays = range === "today" ? 1 : range === "30d" ? 30 : 7;
   const daysMap: Record<string, { audio: number; image: number; video: number }> = {};
-  for (let d = 6; d >= 0; d--) {
+  for (let d = trendDays - 1; d >= 0; d--) {
     const dayDate = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
     daysMap[dayDate] = { audio: 0, image: 0, video: 0 };
   }
 
-  for (const e of memoryEvents) {
+  for (const e of scoped) {
     const dayKey = e.ts.split("T")[0];
     if (daysMap[dayKey] && daysMap[dayKey][e.category as "audio" | "image" | "video"] !== undefined) {
       daysMap[dayKey][e.category as "audio" | "image" | "video"]++;
@@ -167,9 +212,9 @@ export async function getChartsData() {
   }));
 
   // 4. Real Device Breakdown
-  const devMap: Record<string, number> = { desktop: 0, mobile: 0, tablet: 0 };
-  for (const e of memoryEvents) {
-    if (devMap[e.device_class] !== undefined) {
+  const devMap = { desktop: 0, mobile: 0, tablet: 0 };
+  for (const e of scoped) {
+    if (e.device_class === "desktop" || e.device_class === "mobile" || e.device_class === "tablet") {
       devMap[e.device_class]++;
     }
   }
@@ -183,8 +228,8 @@ export async function getChartsData() {
       ];
 
   // 5. Real WebGPU Rate
-  const webgpuCount = memoryEvents.filter((e) => e.webgpu_supported).length;
-  const wasmCount = memoryEvents.filter((e) => !e.webgpu_supported && e.ts).length;
+  const webgpuCount = scoped.filter((e) => e.webgpu_supported || e.backend_used === "webgpu").length;
+  const wasmCount = scoped.filter((e) => !e.webgpu_supported && e.backend_used === "wasm").length;
   const totalGpuCheck = webgpuCount + wasmCount;
   const webgpuRate = {
     supported: totalGpuCheck > 0 ? Math.round((webgpuCount / totalGpuCheck) * 100) : 0,
@@ -193,7 +238,7 @@ export async function getChartsData() {
 
   // 6. Real Geo Countries
   const geoMap: Record<string, number> = {};
-  for (const e of memoryEvents) {
+  for (const e of scoped) {
     if (e.country_code && e.country_code !== "UNKNOWN") {
       geoMap[e.country_code] = (geoMap[e.country_code] || 0) + 1;
     }
@@ -211,7 +256,7 @@ export async function getChartsData() {
 
   // 7. Real Top Cities
   const cityMap: Record<string, { city: string; country: string; visits: number }> = {};
-  for (const e of memoryEvents) {
+  for (const e of scoped) {
     if (e.city && e.city !== "Unknown") {
       const key = `${e.city}_${e.country_code}`;
       if (!cityMap[key]) {
@@ -226,6 +271,7 @@ export async function getChartsData() {
     categoryShare,
     topTools,
     trendLine,
+    deviceSplit: devMap,
     deviceBreakdown,
     webgpuRate,
     geoCountries,
@@ -265,12 +311,45 @@ export async function getErrorLogs() {
 }
 
 export async function getAdminSettings() {
-  return adminConfig;
+  return {
+    settings: {
+      retentionDays: adminConfig.retention_days,
+      excludedIpHashes: adminConfig.excluded_ip_hashes,
+      logFullIp: adminConfig.log_full_ip,
+      excludeAdminSession: adminConfig.exclude_admin_session,
+      alertEmail: adminConfig.alert_email,
+    },
+    storage: getStorageStats(),
+  };
 }
 
-export async function updateAdminSettings(settings: Partial<typeof adminConfig>) {
-  adminConfig = { ...adminConfig, ...settings };
-  return adminConfig;
+export async function updateAdminSettings(settings: {
+  retentionDays?: number;
+  retention_days?: number;
+  excludedIpHashes?: string[];
+  excluded_ip_hashes?: string[];
+  logFullIp?: boolean;
+  excludeAdminSession?: boolean;
+  alertEmail?: string;
+}) {
+  const nextRetention = settings.retentionDays ?? settings.retention_days;
+  if (nextRetention !== undefined) {
+    adminConfig.retention_days = Math.max(7, Math.min(365, Number(nextRetention) || 90));
+  }
+  const nextExcluded = settings.excludedIpHashes ?? settings.excluded_ip_hashes;
+  if (Array.isArray(nextExcluded)) {
+    adminConfig.excluded_ip_hashes = nextExcluded;
+  }
+  if (settings.logFullIp !== undefined) {
+    adminConfig.log_full_ip = Boolean(settings.logFullIp);
+  }
+  if (settings.excludeAdminSession !== undefined) {
+    adminConfig.exclude_admin_session = Boolean(settings.excludeAdminSession);
+  }
+  if (settings.alertEmail) {
+    adminConfig.alert_email = settings.alertEmail;
+  }
+  return getAdminSettings();
 }
 
 export async function cleanupOldEvents(retentionDays?: number) {

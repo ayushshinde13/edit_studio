@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import {
   LayoutDashboard,
   ListOrdered,
@@ -33,10 +34,15 @@ export default function AdminLayout({
       <header className="border-b border-[#27272a] bg-[#121215] sticky top-0 z-50">
         <div className="container mx-auto max-w-7xl px-4 h-13 flex items-center justify-between">
           <div className="flex items-center gap-6">
-            <Link href="/admin" className="flex items-center gap-2">
-              <div className="h-6 w-6 rounded-[4px] bg-[#fb6b6a] flex items-center justify-center text-white font-mono font-bold text-xs">
-                E
-              </div>
+            <Link href="/admin" className="flex items-center gap-2.5 group">
+              <Image
+                src="/logo1.png"
+                alt="Edito Logo"
+                width={34}
+                height={22}
+                className="h-5 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+                priority
+              />
               <div className="flex flex-col">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   Edito Admin

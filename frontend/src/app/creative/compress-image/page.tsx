@@ -21,6 +21,7 @@ import { Input } from "@/design-system/primitives/input";
 import { compressImage } from "@/lib/image/imageProcessing";
 import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/tracker";
 
 interface CompressImageItem {
   id: string;
@@ -216,6 +217,7 @@ export default function CompressImagePage() {
     const ext = getExt();
     if (item.compressedBlob) {
       triggerDownloadBlob(item.compressedBlob, `${baseName}_compressed.${ext}`);
+      analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
       return;
     }
     const img = await loadImage(item.previewUrl);
@@ -227,6 +229,7 @@ export default function CompressImagePage() {
       maxDimension: maxDimension > 0 ? maxDimension : undefined,
     });
     triggerDownloadBlob(res.blob, `${baseName}_compressed.${ext}`);
+    analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
   };
 
   const handleDownloadAll = async () => {
@@ -271,6 +274,7 @@ export default function CompressImagePage() {
         new Blob([zipBuffer], { type: "application/zip" }),
         `compressed_images_${items.length}.zip`
       );
+      analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
       setStatusMessage(`Downloaded ZIP of ${items.length} compressed images!`);
     } catch (err) {
       console.error(err);

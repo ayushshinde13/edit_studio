@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import { isDbConnected } from "../config/db.js";
+import { Event } from "../models/Event.model.js";
 
 /**
  * In-Memory Database Store for Edito Express Backend
@@ -11,6 +13,7 @@ class MemoryStore {
       retentionDays: 90,
       excludedIpHashes: [],
       logFullIp: false,
+      excludeAdminSession: true,
       alertEmail: "admin@edito.studio",
       updatedAt: new Date().toISOString(),
     };
@@ -66,6 +69,41 @@ class MemoryStore {
     ];
   }
 
+  async hydrateEventsFromDb() {
+    if (!isDbConnected()) return 0;
+    try {
+      const docs = await Event.find({})
+        .sort({ ts: -1 })
+        .limit(10000)
+        .lean();
+      this.events = docs.map((d) => ({
+        id: d.eventId || String(d._id),
+        ts: (d.ts instanceof Date ? d.ts : new Date(d.ts || Date.now())).toISOString(),
+        session_hash: d.sessionHash,
+        ip_hash: d.ipHash,
+        ip_masked: d.ipMasked,
+        country_code: d.countryCode,
+        city: d.city,
+        category: d.category,
+        tool: d.tool,
+        action: d.action,
+        ok: d.ok !== false,
+        error_type: d.errorType || null,
+        device_class: d.deviceClass,
+        os: d.os,
+        browser: d.browser,
+        webgpu_supported: Boolean(d.webgpuSupported),
+        backend_used: d.backendUsed || "wasm",
+        metadata: d.metadata || {},
+      }));
+      console.log(`[MongoDB] Hydrated ${this.events.length} historical events into store.`);
+      return this.events.length;
+    } catch (err) {
+      console.warn("[MongoDB] Could not hydrate historical events:", err.message);
+      return 0;
+    }
+  }
+
   // --- Events API ---
   addEvent(eventData) {
     // Check if IP is in exclusion list (PRD 17.7)
@@ -93,19 +131,40 @@ class MemoryStore {
     }
 
     if (category && category !== "all") {
-      filtered = filtered.filter((e) => e.category === category);
+      const normalizedCat = category === "creative" ? "image" : category;
+      filtered = filtered.filter((e) => e.category === normalizedCat);
     }
     if (tool && tool !== "all") {
-      filtered = filtered.filter((e) => e.tool === tool);
+      const tq = tool.toLowerCase();
+      filtered = filtered.filter((e) => (e.tool || "").toLowerCase().includes(tq));
     }
     if (action && action !== "all") {
-      filtered = filtered.filter((e) => e.action === action);
+      filtered = filtered.filter((e) => {
+        if (action === "process" || action === "tool_process") {
+          return e.action === "process" || e.action === "tool_process";
+        }
+        if (action === "export" || action === "tool_export") {
+          return e.action === "export" || e.action === "tool_export";
+        }
+        if (action === "open" || action === "tool_open") {
+          return e.action === "open" || e.action === "tool_open";
+        }
+        if (action === "error" || action === "tool_error") {
+          return !e.ok || e.action === "error" || e.action === "tool_error";
+        }
+        return e.action === action;
+      });
     }
     if (country && country !== "all") {
       filtered = filtered.filter((e) => e.country_code === country);
     }
     if (ipSearch) {
-      filtered = filtered.filter((e) => e.ip_masked.includes(ipSearch) || e.ip_hash.includes(ipSearch));
+      const iq = ipSearch.toLowerCase();
+      filtered = filtered.filter(
+        (e) =>
+          (e.ip_masked || "").toLowerCase().includes(iq) ||
+          (e.ip_hash || "").toLowerCase().includes(iq)
+      );
     }
     if (startDate) {
       filtered = filtered.filter((e) => new Date(e.ts) >= new Date(startDate));
@@ -123,17 +182,42 @@ class MemoryStore {
       total,
       page: Number(page),
       limit: Number(limit),
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  _filterByRange(range = "7d") {
+    const now = Date.now();
+    const days = range === "today" ? 1 : range === "30d" ? 30 : range === "all" ? 36500 : 7;
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    return this.events.filter((e) => {
+      if (this.adminSettings.excludedIpHashes.includes(e.ip_hash)) return false;
+      const t = new Date(e.ts || e.created_at || Date.now()).getTime();
+      return t >= cutoff;
+    });
+  }
+
+  getStorageStats() {
+    const totalRows = this.events.length;
+    // Rough average serialized event footprint ~0.9 KB/row
+    const estimatedDbSizeMB = Number(((totalRows * 0.9) / 1024).toFixed(2));
+    return {
+      totalRows,
+      estimatedDbSizeMB,
+      maxFreeQuotaMB: 500,
     };
   }
 
   // --- Admin Analytics Summaries ---
-  getSummaryStats() {
-    const totalHits = this.events.length;
-    const uniqueIps = new Set(this.events.map((e) => e.ip_hash)).size;
-    const processes = this.events.filter((e) => e.action === "process").length;
-    const exports = this.events.filter((e) => e.action === "export" && e.ok).length;
-    const errors = this.events.filter((e) => !e.ok).length;
+  getSummaryStats(range = "7d") {
+    const scoped = this._filterByRange(range);
+    const totalHits = scoped.length;
+    const uniqueIps = new Set(scoped.map((e) => e.ip_hash)).size;
+    const isProcess = (a) => a === "process" || a === "tool_process";
+    const isExport = (a) => a === "export" || a === "tool_export";
+    const processes = scoped.filter((e) => isProcess(e.action) || isExport(e.action)).length;
+    const exports = scoped.filter((e) => isExport(e.action) && e.ok).length;
+    const errors = scoped.filter((e) => !e.ok).length;
 
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const activeLast24h = this.events.filter((e) => new Date(e.ts).getTime() > oneDayAgo).length;
@@ -148,13 +232,16 @@ class MemoryStore {
       exportRatePercent: parseFloat(exportRate),
       activeLast24Hours: activeLast24h,
       totalErrors: errors,
+      storage: this.getStorageStats(),
     };
   }
 
-  getChartData() {
+  getChartData(range = "7d") {
+    const scoped = this._filterByRange(range);
+
     // 1. Category share
     const catCounts = { audio: 0, image: 0, video: 0 };
-    for (const e of this.events) {
+    for (const e of scoped) {
       if (catCounts[e.category] !== undefined) catCounts[e.category]++;
     }
 
@@ -162,43 +249,52 @@ class MemoryStore {
     const categoryShare = totalCat === 0
       ? []
       : [
-        { name: "Audio", value: catCounts.audio, color: "#fb6b6a" },
-        { name: "Creative Image", value: catCounts.image, color: "#38bdf8" },
-        { name: "Video", value: catCounts.video, color: "#a855f7" },
+        { name: "Audio Tools", value: catCounts.audio, color: "#fb6b6a" },
+        { name: "Photo Studio", value: catCounts.image, color: "#38bdf8" },
+        { name: "Video Studio", value: catCounts.video, color: "#a855f7" },
       ].filter((c) => c.value > 0);
 
     // 2. Top tools leaderboard
     const toolCounts = {};
-    for (const e of this.events) {
+    for (const e of scoped) {
       if (!toolCounts[e.tool]) toolCounts[e.tool] = { tool: e.tool, opens: 0, processes: 0, exports: 0 };
-      if (e.action === "open") toolCounts[e.tool].opens++;
-      if (e.action === "process") toolCounts[e.tool].processes++;
-      if (e.action === "export" && e.ok) toolCounts[e.tool].exports++;
+      if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") toolCounts[e.tool].opens++;
+      if (e.action === "process" || e.action === "tool_process") toolCounts[e.tool].processes++;
+      if ((e.action === "export" || e.action === "tool_export") && e.ok) toolCounts[e.tool].exports++;
     }
 
     const topTools = Object.values(toolCounts)
-      .sort((a, b) => b.processes + b.exports - (a.processes + a.exports))
-      .slice(0, 6);
+      .sort((a, b) => b.opens + b.processes + b.exports - (a.opens + a.processes + a.exports))
+      .slice(0, 8);
 
     // 3. Device & platform split
     const deviceCounts = { desktop: 0, mobile: 0, tablet: 0 };
-    for (const e of this.events) {
+    for (const e of scoped) {
       if (deviceCounts[e.device_class] !== undefined) deviceCounts[e.device_class]++;
     }
+    const totalDev = deviceCounts.desktop + deviceCounts.mobile + deviceCounts.tablet;
+    const deviceBreakdown = totalDev === 0
+      ? []
+      : [
+          { device: "Desktop", percentage: Math.round((deviceCounts.desktop / totalDev) * 100) },
+          { device: "Mobile", percentage: Math.round((deviceCounts.mobile / totalDev) * 100) },
+          { device: "Tablet", percentage: Math.round((deviceCounts.tablet / totalDev) * 100) },
+        ];
 
     // 4. WebGPU vs WASM fallback rate
-    const webGpuCount = this.events.filter((e) => e.backend_used === "webgpu").length;
-    const wasmCount = this.events.filter((e) => e.backend_used === "wasm").length;
+    const webGpuCount = scoped.filter((e) => e.webgpu_supported || e.backend_used === "webgpu").length;
+    const wasmCount = scoped.filter((e) => !e.webgpu_supported && e.backend_used === "wasm").length;
     const totalGpu = webGpuCount + wasmCount;
     const fallbackRate = totalGpu > 0 ? (wasmCount / totalGpu) * 100 : 0;
 
     // 5. Daily Trend Line
+    const trendDays = range === "today" ? 1 : range === "30d" ? 30 : 7;
     const daysMap = {};
-    for (let d = 6; d >= 0; d--) {
+    for (let d = trendDays - 1; d >= 0; d--) {
       const dayDate = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
       daysMap[dayDate] = { audio: 0, image: 0, video: 0 };
     }
-    for (const e of this.events) {
+    for (const e of scoped) {
       const dayKey = (e.ts || e.created_at || "").split("T")[0];
       if (daysMap[dayKey] && daysMap[dayKey][e.category] !== undefined) {
         daysMap[dayKey][e.category]++;
@@ -211,11 +307,43 @@ class MemoryStore {
       video: counts.video,
     }));
 
+    // 6. Geo Countries & Cities
+    const geoMap = {};
+    const cityMap = {};
+    for (const e of scoped) {
+      if (e.country_code && e.country_code !== "UNKNOWN") {
+        geoMap[e.country_code] = (geoMap[e.country_code] || 0) + 1;
+      }
+      if (e.city && e.city !== "Unknown") {
+        const key = `${e.city}_${e.country_code}`;
+        if (!cityMap[key]) cityMap[key] = { city: e.city, country: e.country_code, visits: 0 };
+        cityMap[key].visits++;
+      }
+    }
+    const totalGeo = Object.values(geoMap).reduce((a, b) => a + b, 0);
+    const geoCountries = Object.entries(geoMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([code, visits]) => ({
+        code,
+        name: code,
+        visits,
+        percentage: totalGeo > 0 ? Math.round((visits / totalGeo) * 100) : 0,
+      }));
+    const topCities = Object.values(cityMap).sort((a, b) => b.visits - a.visits).slice(0, 5);
+
     return {
       categoryShare,
       topTools,
       trendLine,
       deviceSplit: deviceCounts,
+      deviceBreakdown,
+      geoCountries,
+      topCities,
+      webgpuRate: {
+        supported: totalGpu > 0 ? Math.round((webGpuCount / totalGpu) * 100) : 0,
+        fallbackWasm: totalGpu > 0 ? Math.round(fallbackRate) : 0,
+      },
       fallbackStats: {
         webGpuSessions: webGpuCount,
         wasmFallbackSessions: wasmCount,
@@ -239,6 +367,7 @@ class MemoryStore {
           lastSeen: err.ts,
           browser: err.browser,
           os: err.os,
+          details: err.metadata?.reason || err.metadata?.message || "Execution exception",
         };
       }
       grouped[key].count++;
@@ -248,11 +377,25 @@ class MemoryStore {
     return Object.values(grouped);
   }
 
-  purgeOldEvents(days) {
-    const cutoff = Date.now() - (days || this.adminSettings.retentionDays) * 24 * 60 * 60 * 1000;
+  async purgeOldEvents(days) {
+    const thresholdDays = days || this.adminSettings.retentionDays;
+    const cutoffDate = new Date(Date.now() - thresholdDays * 24 * 60 * 60 * 1000);
+    const cutoffMs = cutoffDate.getTime();
     const initialCount = this.events.length;
-    this.events = this.events.filter((e) => new Date(e.ts).getTime() >= cutoff);
-    const deletedCount = initialCount - this.events.length;
+    this.events = this.events.filter((e) => new Date(e.ts).getTime() >= cutoffMs);
+    let deletedCount = initialCount - this.events.length;
+
+    if (isDbConnected()) {
+      try {
+        const res = await Event.deleteMany({ ts: { $lt: cutoffDate } });
+        if (typeof res?.deletedCount === "number") {
+          deletedCount = Math.max(deletedCount, res.deletedCount);
+        }
+      } catch (err) {
+        console.warn("[MongoDB] Cleanup deleteMany failed:", err.message);
+      }
+    }
+
     return { deletedCount, remainingCount: this.events.length };
   }
 

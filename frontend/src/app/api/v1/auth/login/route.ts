@@ -33,14 +33,23 @@ export async function POST(req: Request) {
         }
         return response;
       }
-    } catch {
-      // Fallback if backend is starting or offline
-    }
 
-    return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "Invalid email or password." } },
-      { status: 401 }
-    );
+      const errBody = await backendRes.json().catch(() => ({}));
+      return NextResponse.json(
+        errBody.error ? errBody : { error: { code: "UNAUTHORIZED", message: "Invalid email or password." } },
+        { status: backendRes.status }
+      );
+    } catch {
+      return NextResponse.json(
+        {
+          error: {
+            code: "BACKEND_OFFLINE",
+            message: "Backend server on port 5000 is not running. Start it with `npm run server:dev`.",
+          },
+        },
+        { status: 503 }
+      );
+    }
   } catch (err: any) {
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: err.message || "Authentication failed." } },

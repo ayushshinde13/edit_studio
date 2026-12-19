@@ -1,7 +1,9 @@
 import { store } from "../services/store.js";
+import { hashIp } from "../middleware/anonymize.js";
 
 export function getSummary(req, res) {
-  const stats = store.getSummaryStats();
+  const range = req.query.range || "7d";
+  const stats = store.getSummaryStats(range);
   res.json({
     updatedAt: new Date().toISOString(),
     ...stats,
@@ -9,7 +11,8 @@ export function getSummary(req, res) {
 }
 
 export function getCharts(req, res) {
-  const data = store.getChartData();
+  const range = req.query.range || "7d";
+  const data = store.getChartData(range);
   res.json({
     updatedAt: new Date().toISOString(),
     ...data,
@@ -17,11 +20,13 @@ export function getCharts(req, res) {
 }
 
 export function getLogs(req, res) {
-  const { page, limit, category, tool, action, country, ipSearch, startDate, endDate } = req.query;
+  const { page, limit, pageSize, category, tool, action, country, ipSearch, startDate, endDate } =
+    req.query;
 
+  const effectiveLimit = parseInt(limit || pageSize || "50", 10);
   const results = store.getEvents({
     page: parseInt(page || "1", 10),
-    limit: parseInt(limit || "50", 10),
+    limit: effectiveLimit,
     category,
     tool,
     action,
@@ -35,63 +40,113 @@ export function getLogs(req, res) {
 }
 
 export function exportLogs(req, res) {
-  const { category, tool, action } = req.query;
+  const { category, tool, action, format = "csv" } = req.query;
   const { items } = store.getEvents({ page: 1, limit: 5000, category, tool, action });
 
-  const headers = "id,ts,ip_masked,country_code,category,tool,action,ok,error_type,device_class,browser\n";
+  if (format === "json") {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Disposition", `attachment; filename="edito_analytics_logs.json"`);
+    return res.status(200).send(JSON.stringify(items, null, 2));
+  }
+
+  const headers =
+    "Timestamp,IP_Masked,Country,City,Category,Tool,Action,Status,Device,OS,Browser,Backend\n";
   const rows = items
     .map(
       (e) =>
-        `"${e.id}","${e.ts}","${e.ip_masked}","${e.country_code}","${e.category}","${e.tool}","${e.action}",${e.ok},"${e.error_type || ""}","${e.device_class}","${e.browser}"`
+        `"${e.ts}","${e.ip_masked}","${e.country_code}","${e.city || "Unknown"}","${e.category}","${e.tool}","${e.action}","${e.ok ? "Success" : e.error_type || "Failed"}","${e.device_class}","${e.os}","${e.browser}","${e.backend_used || "wasm"}"`
     )
     .join("\n");
 
-  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="edito_logs_${Date.now()}.csv"`);
   res.status(200).send(headers + rows);
 }
 
 export function getErrors(req, res) {
-  const errors = store.getErrorLogs();
-  const charts = store.getChartData();
+  const groupedErrors = store.getErrorLogs();
+  const charts = store.getChartData("30d");
+  const totalErrors = groupedErrors.reduce((acc, g) => acc + (g.count || 0), 0);
 
   res.json({
     updatedAt: new Date().toISOString(),
+    webgpuFallbackRate: `${charts.fallbackStats.fallbackRatePercent}%`,
+    totalErrors,
     fallbackStats: charts.fallbackStats,
-    groupedErrors: errors,
+    groupedErrors,
   });
 }
 
 export function getSettings(req, res) {
-  res.json({ settings: store.adminSettings });
+  res.json({
+    settings: store.adminSettings,
+    storage: store.getStorageStats(),
+  });
 }
 
 export function updateSettings(req, res) {
-  const { retentionDays, excludedIpHashes, logFullIp, alertEmail } = req.body;
+  const {
+    retentionDays,
+    retention_days,
+    excludedIpHashes,
+    excluded_ip_hashes,
+    logFullIp,
+    excludeAdminSession,
+    alertEmail,
+    addCurrentIp,
+    rawIpToExclude,
+  } = req.body || {};
 
-  if (retentionDays !== undefined) {
-    store.adminSettings.retentionDays = Math.max(7, Math.min(365, parseInt(retentionDays, 10)));
+  const nextRetention = retentionDays ?? retention_days;
+  if (nextRetention !== undefined) {
+    store.adminSettings.retentionDays = Math.max(7, Math.min(365, parseInt(nextRetention, 10) || 90));
   }
-  if (Array.isArray(excludedIpHashes)) {
-    store.adminSettings.excludedIpHashes = excludedIpHashes;
+  const nextExcluded = excludedIpHashes ?? excluded_ip_hashes;
+  if (Array.isArray(nextExcluded)) {
+    store.adminSettings.excludedIpHashes = nextExcluded;
+  }
+  if (addCurrentIp && req.clientInfo?.ipHash) {
+    if (!store.adminSettings.excludedIpHashes.includes(req.clientInfo.ipHash)) {
+      store.adminSettings.excludedIpHashes = [
+        ...store.adminSettings.excludedIpHashes,
+        req.clientInfo.ipHash,
+      ];
+    }
+  }
+  if (typeof rawIpToExclude === "string" && rawIpToExclude.trim()) {
+    const hashed = hashIp(rawIpToExclude.trim());
+    if (!store.adminSettings.excludedIpHashes.includes(hashed)) {
+      store.adminSettings.excludedIpHashes = [...store.adminSettings.excludedIpHashes, hashed];
+    }
   }
   if (logFullIp !== undefined) {
     store.adminSettings.logFullIp = Boolean(logFullIp);
+  }
+  if (excludeAdminSession !== undefined) {
+    store.adminSettings.excludeAdminSession = Boolean(excludeAdminSession);
   }
   if (alertEmail) {
     store.adminSettings.alertEmail = String(alertEmail).trim();
   }
 
   store.adminSettings.updatedAt = new Date().toISOString();
-  res.json({ success: true, settings: store.adminSettings });
+  res.json({
+    ok: true,
+    success: true,
+    settings: store.adminSettings,
+    storage: store.getStorageStats(),
+  });
 }
 
-export function runCleanup(req, res) {
-  const { days } = req.body || {};
-  const result = store.purgeOldEvents(days);
+export async function runCleanup(req, res) {
+  const { days, retentionDays } = req.body || {};
+  const threshold = days ?? retentionDays;
+  const result = await store.purgeOldEvents(threshold);
   res.json({
+    ok: true,
     success: true,
-    message: `Purged ${result.deletedCount} log events older than ${days || store.adminSettings.retentionDays} days.`,
+    purgedCount: result.deletedCount,
+    message: `Purged ${result.deletedCount} log events older than ${threshold || store.adminSettings.retentionDays} days.`,
     ...result,
   });
 }

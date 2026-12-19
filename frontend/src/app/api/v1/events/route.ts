@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maskIP, hashIP } from "@/lib/privacy/anonymize";
-import { recordEvents, type StoredEvent } from "@/lib/supabase/server";
+import { getAdminSettings, recordEvents, type StoredEvent } from "@/lib/supabase/server";
 
 export async function POST(req: NextRequest) {
   try {
+    // Respect Admin Session Exclusion toggle when staff is logged into Admin Console
+    const adminCookie = req.cookies.get("edito_admin_auth")?.value;
+    if (adminCookie) {
+      const cfg = await getAdminSettings();
+      if (cfg.settings.excludeAdminSession) {
+        return NextResponse.json({ ok: true, count: 0, excluded: "admin_session" });
+      }
+    }
+
     const body = await req.json();
     const rawEvents = Array.isArray(body?.events) ? body.events : [];
 

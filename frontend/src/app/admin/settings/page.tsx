@@ -7,9 +7,10 @@ import {
   HardDrive,
   EyeOff,
   CheckCircle2,
+  X,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/design-system/primitives/card";
+import { Card } from "@/design-system/primitives/card";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/design-system/primitives/input";
 import { Label } from "@/components/ui/label";
@@ -18,18 +19,77 @@ import { Badge } from "@/design-system/primitives/badge";
 export default function AdminSettingsPage() {
   const [retentionDays, setRetentionDays] = React.useState(90);
   const [excludeAdminSession, setExcludeAdminSession] = React.useState(true);
-  const [excludedIps, setExcludedIps] = React.useState<string[]>(["127.0.0.1", "103.120.45.10"]);
+  const [excludedIps, setExcludedIps] = React.useState<string[]>([]);
   const [newIpToExclude, setNewIpToExclude] = React.useState("");
-  const [cleanMessage, setCleanMessage] = React.useState<string | null>(null);
+  const [totalRows, setTotalRows] = React.useState(0);
+  const [estimatedDbSizeMB, setEstimatedDbSizeMB] = React.useState(0);
+  const [maxFreeQuotaMB, setMaxFreeQuotaMB] = React.useState(500);
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [isCleaning, setIsCleaning] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
 
-  const totalRows = 4850;
-  const estimatedDbSizeMB = 18.4;
-  const maxFreeQuotaMB = 500;
-  const quotaUsedPercent = ((estimatedDbSizeMB / maxFreeQuotaMB) * 100).toFixed(1);
+  const loadSettings = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/admin/settings");
+      if (!res.ok) return;
+      const data = await res.json();
+      const s = data.settings || {};
+      const st = data.storage || {};
+      setRetentionDays(s.retentionDays ?? s.retention_days ?? 90);
+      setExcludeAdminSession(s.excludeAdminSession ?? s.exclude_admin_session ?? true);
+      setExcludedIps(s.excludedIpHashes ?? s.excluded_ip_hashes ?? []);
+      setTotalRows(st.totalRows ?? 0);
+      setEstimatedDbSizeMB(st.estimatedDbSizeMB ?? 0);
+      setMaxFreeQuotaMB(st.maxFreeQuotaMB ?? 500);
+    } catch (e) {
+      console.error("Failed to load admin settings:", e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  const showTempMessage = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  const persistPatch = async (payload: Record<string, any>, successMsg: string) => {
+    try {
+      const res = await fetch("/api/v1/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Save failed");
+      const data = await res.json();
+      const s = data.settings || {};
+      const st = data.storage || {};
+      if (s.retentionDays !== undefined) setRetentionDays(s.retentionDays);
+      if (s.excludeAdminSession !== undefined) setExcludeAdminSession(s.excludeAdminSession);
+      if (Array.isArray(s.excludedIpHashes)) setExcludedIps(s.excludedIpHashes);
+      if (st.totalRows !== undefined) setTotalRows(st.totalRows);
+      if (st.estimatedDbSizeMB !== undefined) setEstimatedDbSizeMB(st.estimatedDbSizeMB);
+      showTempMessage(successMsg);
+    } catch (e: any) {
+      showTempMessage("Failed to save settings: " + e.message);
+    }
+  };
+
+  const quotaUsedPercent =
+    maxFreeQuotaMB > 0
+      ? Math.min(100, (estimatedDbSizeMB / maxFreeQuotaMB) * 100).toFixed(2)
+      : "0.00";
 
   const handleRunCleanup = async () => {
-    if (confirm(`Run data retention clean-up now? Purges raw logs older than ${retentionDays} days.`)) {
+    if (
+      confirm(
+        `Run data retention clean-up now? Purges raw logs older than ${retentionDays} days.`
+      )
+    ) {
       setIsCleaning(true);
       try {
         const res = await fetch("/api/v1/admin/cleanup", {
@@ -38,47 +98,66 @@ export default function AdminSettingsPage() {
           body: JSON.stringify({ retentionDays }),
         });
         const data = await res.json();
-        setCleanMessage(`Purged ${data.purgedCount || 0} old event rows successfully.`);
-        setTimeout(() => setCleanMessage(null), 4000);
+        showTempMessage(
+          `Purged ${data.purgedCount ?? data.deletedCount ?? 0} old event rows successfully.`
+        );
+        await loadSettings();
       } catch (e: any) {
-        setCleanMessage("Cleanup failed: " + e.message);
+        showTempMessage("Cleanup failed: " + e.message);
       } finally {
         setIsCleaning(false);
       }
     }
   };
 
-  const handleAddExcludedIp = () => {
-    if (newIpToExclude.trim()) {
-      setExcludedIps([...excludedIps, newIpToExclude.trim()]);
-      setNewIpToExclude("");
-    }
+  const handleAddExcludedIp = async () => {
+    const val = newIpToExclude.trim();
+    if (!val) return;
+    setNewIpToExclude("");
+    await persistPatch(
+      { rawIpToExclude: val },
+      "IP hashed & added to telemetry exclusions."
+    );
   };
 
-  const handleExcludeCurrentIp = () => {
-    setExcludedIps([...excludedIps, "Current Client IP (Auto-Hashed)"]);
+  const handleExcludeCurrentIp = async () => {
+    await persistPatch(
+      { addCurrentIp: true },
+      "Current IP hashed & added to telemetry exclusions."
+    );
+  };
+
+  const handleRemoveExcludedIp = async (hashToRemove: string) => {
+    const nextList = excludedIps.filter((ip) => ip !== hashToRemove);
+    setExcludedIps(nextList);
+    await persistPatch({ excludedIpHashes: nextList }, "Removed excluded IP hash.");
   };
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6 space-y-6">
-      <div className="flex items-center gap-2.5 pb-3 border-b border-[#27272a]">
-        <SettingsIcon className="h-5 w-5 text-[#fb6b6a]" />
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Retention Policies & Controls
-          </h1>
-          <p className="text-xs text-[#a1a1aa] mt-0.5">
-            Manage data purging schedules, database storage quotas, and IP exclusion rules.
-          </p>
+      <div className="flex items-center justify-between gap-2.5 pb-3 border-b border-[#27272a]">
+        <div className="flex items-center gap-2.5">
+          <SettingsIcon className="h-5 w-5 text-[#fb6b6a]" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Retention Policies & Controls
+            </h1>
+            <p className="text-xs text-[#a1a1aa] mt-0.5">
+              Live database storage metrics, retention purging, and synced IP exclusion rules.
+            </p>
+          </div>
         </div>
+        {loading && (
+          <span className="text-[11px] font-mono text-[#a1a1aa]">Loading live config...</span>
+        )}
       </div>
 
-      {/* Storage Meter */}
+      {/* Live Storage Meter */}
       <Card className="p-4 border-[#27272a] bg-[#121215] space-y-2">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-2 text-white font-medium">
             <HardDrive className="h-4 w-4 text-[#fb6b6a]" />
-            <span>Database Storage Meter (Free 500MB Cap)</span>
+            <span>Database Storage Meter (Free {maxFreeQuotaMB}MB Cap)</span>
           </div>
           <span className="font-mono text-[#fb6b6a] font-semibold text-xs">
             {estimatedDbSizeMB} MB / {maxFreeQuotaMB} MB ({quotaUsedPercent}%)
@@ -87,16 +166,23 @@ export default function AdminSettingsPage() {
 
         <div className="w-full h-2 bg-[#18181c] rounded-full overflow-hidden border border-[#27272a]">
           <div
-            className="h-full bg-[#fb6b6a] rounded-full"
-            style={{ width: `${quotaUsedPercent}%` }}
+            className="h-full bg-[#fb6b6a] rounded-full transition-all"
+            style={{ width: `${Math.max(Number(quotaUsedPercent), totalRows > 0 ? 1 : 0)}%` }}
           />
         </div>
 
         <div className="flex justify-between text-[11px] text-[#a1a1aa] font-mono">
-          <span>{totalRows.toLocaleString()} rows logged</span>
+          <span>{totalRows.toLocaleString()} live rows logged</span>
           <span>Alert threshold: 80% (400 MB)</span>
         </div>
       </Card>
+
+      {statusMessage && (
+        <div className="p-2.5 rounded-[4px] border border-[#10b981]/30 bg-[#10b981]/10 text-xs text-[#10b981] flex items-center gap-1.5 font-mono">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Retention Purge */}
@@ -112,7 +198,14 @@ export default function AdminSettingsPage() {
               {[30, 60, 90].map((days) => (
                 <button
                   key={days}
-                  onClick={() => setRetentionDays(days)}
+                  type="button"
+                  onClick={() => {
+                    setRetentionDays(days);
+                    persistPatch(
+                      { retentionDays: days },
+                      `Retention horizon saved to ${days} days.`
+                    );
+                  }}
                   className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
                     retentionDays === days
                       ? "bg-[#fb6b6a] text-white border-transparent"
@@ -124,13 +217,6 @@ export default function AdminSettingsPage() {
               ))}
             </div>
           </div>
-
-          {cleanMessage && (
-            <div className="p-2.5 rounded-[4px] border border-[#10b981]/30 bg-[#10b981]/10 text-xs text-[#10b981] flex items-center gap-1.5 font-mono">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>{cleanMessage}</span>
-            </div>
-          )}
 
           <Button
             variant="destructive"
@@ -156,12 +242,18 @@ export default function AdminSettingsPage() {
                 Admin Session Exclusion
               </span>
               <span className="text-[10px] text-[#a1a1aa]">
-                Never log hits from this staff browser window.
+                Skip analytics hits while logged in as Staff.
               </span>
             </div>
             <Switch
               checked={excludeAdminSession}
-              onCheckedChange={setExcludeAdminSession}
+              onCheckedChange={(checked) => {
+                setExcludeAdminSession(checked);
+                persistPatch(
+                  { excludeAdminSession: checked },
+                  `Admin session exclusion ${checked ? "enabled" : "disabled"}.`
+                );
+              }}
             />
           </div>
 
@@ -169,6 +261,7 @@ export default function AdminSettingsPage() {
             <div className="flex items-center justify-between">
               <Label className="text-xs text-[#a1a1aa]">Excluded IP Hashes</Label>
               <button
+                type="button"
                 onClick={handleExcludeCurrentIp}
                 className="text-[10px] text-[#fb6b6a] hover:underline"
               >
@@ -181,10 +274,17 @@ export default function AdminSettingsPage() {
                 placeholder="e.g. 192.168.1.1"
                 value={newIpToExclude}
                 onChange={(e) => setNewIpToExclude(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddExcludedIp();
+                  }
+                }}
                 className="h-7 text-xs bg-[#18181c] border-[#27272a]"
               />
               <Button
                 size="sm"
+                type="button"
                 onClick={handleAddExcludedIp}
                 className="h-7 text-xs px-2.5"
               >
@@ -192,16 +292,30 @@ export default function AdminSettingsPage() {
               </Button>
             </div>
 
-            <div className="flex flex-wrap gap-1 pt-1">
-              {excludedIps.map((ip, i) => (
-                <Badge
-                  key={i}
-                  variant="secondary"
-                  className="text-[10px] font-mono text-[#a1a1aa]"
-                >
-                  {ip}
-                </Badge>
-              ))}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {excludedIps.length === 0 ? (
+                <span className="text-[10px] font-mono text-[#52525b]">
+                  No excluded IP hashes yet.
+                </span>
+              ) : (
+                excludedIps.map((ip) => (
+                  <Badge
+                    key={ip}
+                    variant="secondary"
+                    className="text-[10px] font-mono text-[#a1a1aa] inline-flex items-center gap-1 pr-1"
+                  >
+                    <span className="truncate max-w-[160px]">{ip}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveExcludedIp(ip)}
+                      aria-label={`Remove ${ip}`}
+                      className="hover:text-[#fb6b6a]"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </Badge>
+                ))
+              )}
             </div>
           </div>
         </Card>

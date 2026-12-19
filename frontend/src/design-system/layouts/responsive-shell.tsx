@@ -16,6 +16,7 @@ import { Footer } from "./footer";
 import { CreateQuickStartModal } from "@/components/CreateQuickStartModal";
 import { cn } from "@/lib/utils";
 import { initSessionStorage } from "@/lib/storage/sessionManager";
+import { analytics } from "@/lib/analytics/tracker";
 
 export function ResponsiveShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -27,6 +28,36 @@ export function ResponsiveShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAdmin = pathname.startsWith("/admin");
+
+  React.useEffect(() => {
+    if (isAdmin) return;
+    const videoPrefixes = [
+      "/video",
+      "/creative/remove-video-watermark",
+      "/creative/resize-video",
+      "/creative/video-editor",
+      "/creative/video-to-audio",
+    ];
+    const isVideo = videoPrefixes.some((p) => pathname.startsWith(p));
+    const isAudio =
+      pathname.startsWith("/audio") ||
+      pathname.startsWith("/stems") ||
+      pathname.startsWith("/vocal-remover") ||
+      pathname.startsWith("/video-to-audio");
+    const isImage = pathname.startsWith("/creative") && !isVideo;
+    const category = isVideo ? "video" : isAudio ? "audio" : isImage ? "image" : "general";
+    const segments = pathname.split("/").filter(Boolean);
+    const tool = segments.length > 0 ? segments[segments.length - 1] : "home";
+    const hasWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;
+
+    analytics.track({
+      action: segments.length > 1 || isAudio || isImage || isVideo ? "tool_open" : "page_view",
+      category,
+      tool,
+      backend_used: hasWebGpu ? "webgpu" : "wasm",
+      metadata: { webgpu_supported: hasWebGpu, path: pathname },
+    });
+  }, [pathname, isAdmin]);
 
   if (isAdmin) {
     return <>{children}</>;

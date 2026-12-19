@@ -12,7 +12,7 @@ const EventSchema = new mongoose.Schema(
     city: { type: String, default: "Unknown" },
     category: { type: String, required: true, enum: ["audio", "image", "video", "general"], index: true },
     tool: { type: String, required: true, index: true },
-    action: { type: String, required: true, enum: ["open", "tool_open", "process", "tool_process", "export", "tool_export", "error", "tool_error", "capability_check"], index: true },
+    action: { type: String, required: true, enum: ["page_view", "open", "tool_open", "process", "tool_process", "export", "tool_export", "error", "tool_error", "capability_check"], index: true },
     ok: { type: Boolean, default: true },
     errorType: { type: String, default: null },
     deviceClass: { type: String, default: "desktop" },
