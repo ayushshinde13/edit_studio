@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  AudioLines,
   Scissors,
-  FileAudio,
   RefreshCw,
   Layers,
   Minimize2,
@@ -14,6 +14,11 @@ import {
   Mic2,
   Video,
   SlidersHorizontal,
+  Radio,
+  Music,
+  FileText,
+  FolderHeart,
+  Sliders,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
@@ -29,6 +34,14 @@ export const metadata: Metadata = constructMetadata({
 
 export default function AudioHubPage() {
   const tools = [
+    {
+      title: "Stem Separator",
+      slug: "stems",
+      href: "/stems",
+      desc: "Isolate vocals, drums, bass, and accompaniment with local ONNX models.",
+      icon: AudioLines,
+      badge: "2 & 4 Stems",
+    },
     {
       title: "Vocal Remover",
       slug: "vocal-remover",
@@ -108,6 +121,65 @@ export default function AudioHubPage() {
       desc: "Generate silent WAV and MP3 files with millisecond precision.",
       icon: Disc,
       badge: "Generator",
+    },
+  ];
+
+  const studioFeatures = [
+    {
+      title: "Multitrack Studio Workspace",
+      href: "/stems",
+      desc: "Separate 2 or 4 stems with individual mute, solo, pan, and waveform playback.",
+      icon: Sliders,
+      badge: "Workspace",
+    },
+    {
+      title: "Smart Metronome & BPM",
+      href: "/stems",
+      desc: "Precision BPM click track synced to your song for practice and timing control.",
+      icon: Radio,
+      badge: "Tempo Sync",
+    },
+    {
+      title: "Lead-In Count-In (1-4 Bars)",
+      href: "/stems",
+      desc: "Configurable 1–4 bar pre-roll count-in before your backing track begins.",
+      icon: Disc,
+      badge: "Pre-Roll",
+    },
+    {
+      title: "Live Chord Detection",
+      href: "/stems",
+      desc: "Real-time harmonic chord progression display synced to song playback.",
+      icon: Music,
+      badge: "Chords",
+    },
+    {
+      title: "Song Notes & Synced Lyrics",
+      href: "/stems",
+      desc: "Fetch live synced karaoke lyrics, keep rehearsal notes, and export to PDF.",
+      icon: FileText,
+      badge: "Teleprompter",
+    },
+    {
+      title: "1-Click Backing Tracks & Karaoke",
+      href: "/audio/vocal-remover",
+      desc: "Mute vocals cleanly in one click to practice or perform over full music.",
+      icon: Mic2,
+      badge: "Karaoke",
+    },
+    {
+      title: "Pitch Transpose (-12 to +12 st)",
+      href: "/stems",
+      desc: "Shift the musical key between -12 and +12 semitones without changing tempo.",
+      icon: SlidersHorizontal,
+      badge: "Key Shift",
+    },
+    {
+      title: "Local IndexedDB Projects",
+      href: "/studio",
+      desc: "Auto-save active audio projects, stems, notes, and trim points privately in-browser.",
+      icon: FolderHeart,
+      badge: "Local Storage",
     },
   ];
 
@@ -195,6 +267,63 @@ export default function AudioHubPage() {
             </Link>
           );
         })}
+      </div>
+
+      {/* Studio Features Section */}
+      <div className="mt-10 pt-8 border-t border-[#e5e7eb] dark:border-[#27272a]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+              Studio Features
+            </h2>
+            <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+              Practice, transpose, detect chords, and manage local multitrack studio sessions.
+            </p>
+          </div>
+          <Link
+            href="/stems"
+            className="text-xs font-semibold text-[#fb6b6a] hover:underline inline-flex items-center gap-1 shrink-0"
+          >
+            <span>Open Multitrack Studio</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {studioFeatures.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <Link key={feature.title} href={feature.href} className="group block">
+                <Card
+                  interactive
+                  className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] transition-colors h-full flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <div className="h-7 w-7 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                        <Icon className="h-3.5 w-3.5" />
+                      </div>
+                      <Badge variant="outline" className="text-[10px]">
+                        {feature.badge}
+                      </Badge>
+                    </div>
+                    <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                      {feature.title}
+                    </h3>
+                    <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-normal">
+                      {feature.desc}
+                    </p>
+                  </div>
+
+                  <div className="pt-3 mt-2 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <span className="font-mono text-[10px]">Studio Feature</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#52525b] group-hover:text-[#fb6b6a] transition-colors" />
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

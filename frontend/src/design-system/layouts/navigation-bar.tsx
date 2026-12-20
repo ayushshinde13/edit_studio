@@ -60,7 +60,6 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
 
   const navTabs = [
     { label: "Overview", href: "/overview" },
-    { label: "All Tools", href: "/" },
     { label: "Audio Hub", href: "/audio" },
     { label: "Photo Studio", href: "/creative" },
     { label: "Video Studio", href: "/video" },
@@ -107,13 +106,11 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
           <nav className="hidden md:flex items-center gap-1">
             {navTabs.map((tab) => {
               const isActive =
-                tab.href === "/"
-                  ? pathname === "/"
-                  : tab.href === "/video"
-                    ? isVideoRoute
-                    : tab.href === "/creative"
-                      ? pathname.startsWith("/creative") && !isVideoRoute
-                      : pathname.startsWith(tab.href);
+                tab.href === "/video"
+                  ? isVideoRoute
+                  : tab.href === "/creative"
+                    ? pathname.startsWith("/creative") && !isVideoRoute
+                    : pathname.startsWith(tab.href);
               return (
                 <Link
                   key={tab.href}

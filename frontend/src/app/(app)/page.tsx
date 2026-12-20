@@ -29,94 +29,124 @@ export const metadata: Metadata = constructMetadata({
 });
 
 export default function HomePage() {
-  const cards = [
+  const studioSections = [
     {
-      title: "Stem Separator",
-      subtitle: "Isolate vocals, drums, bass, and accompaniment with local ONNX models.",
-      badge: "Audio Core",
-      href: "/stems",
-      icon: AudioLines,
-      stats: "2 & 4 Stems • Real-Time Transpose",
-    },
-    {
-      title: "Vocal Remover & Karaoke",
-      subtitle: "Extract acapellas or remove vocals to create clean karaoke instrumental tracks.",
-      badge: "Karaoke",
-      href: "/audio/vocal-remover",
-      icon: Mic2,
-      stats: "Vocal Isolation • Sing in Key",
-    },
-    {
-      title: "Video to Audio Converter",
-      subtitle: "Extract clean MP3, WAV, or AAC audio tracks from MP4, WebM, and MOV videos.",
-      badge: "Extractor",
-      href: "/audio/video-to-audio",
-      icon: FileAudio,
-      stats: "Lossless • Bitrate & Gain Control",
-    },
-    {
-      title: "Audio Utility Suite",
-      subtitle: "Waveform trimmer, format converter, pitch & tempo transposer, volume booster.",
-      badge: "8 Tools",
+      id: "audio-studio",
+      title: "Audio Studio",
+      subtitle: "Stem separation, karaoke vocal removal, waveform trimming, and format conversion.",
       href: "/audio",
-      icon: Scissors,
-      stats: "Lossless • Millisecond Precision",
+      ctaLabel: "Open Audio Hub",
+      sectionIcon: AudioLines,
+      cards: [
+        {
+          title: "Stem Separator",
+          subtitle: "Isolate vocals, drums, bass, and accompaniment with local ONNX models.",
+          badge: "Audio Core",
+          href: "/stems",
+          icon: AudioLines,
+          stats: "2 & 4 Stems • Real-Time Transpose",
+        },
+        {
+          title: "Vocal Remover & Karaoke",
+          subtitle: "Extract acapellas or remove vocals to create clean karaoke instrumental tracks.",
+          badge: "Karaoke",
+          href: "/audio/vocal-remover",
+          icon: Mic2,
+          stats: "Vocal Isolation • Sing in Key",
+        },
+        {
+          title: "Video to Audio Converter",
+          subtitle: "Extract clean MP3, WAV, or AAC audio tracks from MP4, WebM, and MOV videos.",
+          badge: "Extractor",
+          href: "/audio/video-to-audio",
+          icon: FileAudio,
+          stats: "Lossless • Bitrate & Gain Control",
+        },
+        {
+          title: "Audio Utility Suite",
+          subtitle: "Waveform trimmer, format converter, pitch & tempo transposer, volume booster.",
+          badge: "10+ Tools",
+          href: "/audio",
+          icon: Scissors,
+          stats: "Lossless • Millisecond Precision",
+        },
+      ],
     },
     {
-      title: "Photo Canvas Editor",
-      subtitle: "Vector crop, rotate, brush drawing, color levels, and real-time aesthetic shaders.",
-      badge: "Canvas",
-      href: "/creative/photo-editor",
-      icon: Wand2,
-      stats: "Drawing • Color Levels • Export",
+      id: "video-studio",
+      title: "Video Studio",
+      subtitle: "Delogo watermark cleanup, social aspect ratio resizing, and browser MP4 clip trimming.",
+      href: "/video",
+      ctaLabel: "Open Video Studio",
+      sectionIcon: Video,
+      cards: [
+        {
+          title: "Video Watermark & Logo Remover",
+          subtitle: "Erase TikTok, Reels, CapCut, timestamps, and TV stamps seamlessly in-browser.",
+          badge: "Video Studio",
+          href: "/creative/remove-video-watermark",
+          icon: Video,
+          stats: "Real-Time Delogo • 100% Client-Side",
+        },
+        {
+          title: "Video Resizer & Aspect Ratio",
+          subtitle: "Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact pixels with blur backdrop.",
+          badge: "Video Resize",
+          href: "/creative/resize-video",
+          icon: Maximize,
+          stats: "Social Presets • Crop & Fit Modes",
+        },
+        {
+          title: "Video Clip Studio",
+          subtitle: "Browser video trimmer, playback speed rate control, and audio extractor to MP3.",
+          badge: "Trimmer",
+          href: "/creative/video-editor",
+          icon: Video,
+          stats: "MP4 • WebCodecs • Rip MP3",
+        },
+      ],
     },
     {
-      title: "Watermark & Object Remover",
-      subtitle: "Brush over unwanted text or watermarks; local inpainting erases them seamlessly.",
-      badge: "Smart Inpaint",
-      href: "/creative/remove-watermark",
-      icon: Eraser,
-      stats: "Neural Inpaint • Before/After Slider",
-    },
-    {
-      title: "Background Remover & Replacer",
-      subtitle: "Automatic subject extraction, transparent cutout, and studio color replacement.",
-      badge: "Smart Cutout",
-      href: "/creative/remove-background",
-      icon: Sparkles,
-      stats: "Transparent PNG • Custom Backdrop",
-    },
-    {
-      title: "Video Watermark & Logo Remover",
-      subtitle: "Erase TikTok, Reels, CapCut, timestamps, and TV stamps seamlessly in-browser.",
-      badge: "Video Studio",
-      href: "/creative/remove-video-watermark",
-      icon: Video,
-      stats: "Real-Time Delogo • 100% Client-Side",
-    },
-    {
-      title: "Bulk Image Resizer & Converter",
-      subtitle: "Downscale up to 50 photos, social media dimension presets, and batch ZIP export.",
-      badge: "Batch ZIP",
-      href: "/creative/resize-image",
-      icon: Maximize,
-      stats: "Lanczos3 Scaling • Target KB Size",
-    },
-    {
-      title: "Video Resizer & Aspect Ratio",
-      subtitle: "Resize videos to 9:16 Reels, 16:9 YouTube, 1:1, or exact pixels with blur backdrop.",
-      badge: "Video Resize",
-      href: "/creative/resize-video",
-      icon: Maximize,
-      stats: "Social Presets • Crop & Fit Modes",
-    },
-    {
-      title: "Video Clip Studio",
-      subtitle: "Browser video trimmer, playback speed rate control, and audio extractor to MP3.",
-      badge: "Trimmer",
-      href: "/creative/video-editor",
-      icon: Video,
-      stats: "MP4 • WebCodecs • Rip MP3",
+      id: "photo-studio",
+      title: "Photo Studio",
+      subtitle: "Canvas editing, neural object inpainting, background removal, and bulk photo resizing.",
+      href: "/creative",
+      ctaLabel: "Open Photo Studio",
+      sectionIcon: Sparkles,
+      cards: [
+        {
+          title: "Photo Canvas Editor",
+          subtitle: "Vector crop, rotate, brush drawing, color levels, and real-time aesthetic shaders.",
+          badge: "Canvas",
+          href: "/creative/photo-editor",
+          icon: Wand2,
+          stats: "Drawing • Color Levels • Export",
+        },
+        {
+          title: "Watermark & Object Remover",
+          subtitle: "Brush over unwanted text or watermarks; local inpainting erases them seamlessly.",
+          badge: "Smart Inpaint",
+          href: "/creative/remove-watermark",
+          icon: Eraser,
+          stats: "Neural Inpaint • Before/After Slider",
+        },
+        {
+          title: "Background Remover & Replacer",
+          subtitle: "Automatic subject extraction, transparent cutout, and studio color replacement.",
+          badge: "Smart Cutout",
+          href: "/creative/remove-background",
+          icon: Sparkles,
+          stats: "Transparent PNG • Custom Backdrop",
+        },
+        {
+          title: "Bulk Image Resizer & Converter",
+          subtitle: "Downscale up to 50 photos, social media dimension presets, and batch ZIP export.",
+          badge: "Batch ZIP",
+          href: "/creative/resize-image",
+          icon: Maximize,
+          stats: "Lanczos3 Scaling • Target KB Size",
+        },
+      ],
     },
   ];
 
@@ -227,54 +257,72 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
-          All Studio Tools
-        </h2>
-        <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
-          {cards.length} Featured Suites
-        </span>
-      </div>
-
-      {/* Primary Hub Cards Grid per Spec 4 & 5 */}
-      {/* Mobile: 1-col (grid-cols-1) | Tablet: 2-col (md:grid-cols-2) | Desktop: 3-col (lg:grid-cols-3) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 mb-12">
-        {cards.map((card) => {
-          const Icon = card.icon;
+      {/* Studio Categories: Audio Studio, Video Studio, Photo Studio */}
+      <div className="space-y-10 mb-12">
+        {studioSections.map((section) => {
+          const SectionIcon = section.sectionIcon;
           return (
-            <Link
-              key={card.title}
-              href={card.href}
-              className="group block rounded-[8px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fb6b6a]"
-            >
-              <Card
-                interactive
-                className="h-full p-4 flex flex-col justify-between border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] transition-colors"
-              >
+            <section key={section.id} className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="h-8 w-8 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] group-hover:border-[#fb6b6a]/50 transition-colors">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <Badge variant="outline" className="text-[10px]">
-                      {card.badge}
-                    </Badge>
-                  </div>
-
-                  <h2 className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors flex items-center gap-1.5">
-                    {card.title}
+                  <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5] flex items-center gap-2">
+                    <SectionIcon className="h-4 w-4 text-[#fb6b6a]" />
+                    <span>{section.title}</span>
                   </h2>
-                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1 line-clamp-2 leading-relaxed">
-                    {card.subtitle}
+                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+                    {section.subtitle}
                   </p>
                 </div>
+                <Link
+                  href={section.href}
+                  className="text-xs font-semibold text-[#fb6b6a] hover:underline inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>{section.ctaLabel}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
 
-                <div className="pt-4 mt-3 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-                  <span className="font-mono text-[10px]">{card.stats}</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#52525b] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
-                </div>
-              </Card>
-            </Link>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {section.cards.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <Link
+                      key={card.title}
+                      href={card.href}
+                      className="group block rounded-[8px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#fb6b6a]"
+                    >
+                      <Card
+                        interactive
+                        className="h-full p-4 flex flex-col justify-between border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] transition-colors"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="h-8 w-8 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] group-hover:border-[#fb6b6a]/50 transition-colors">
+                              <Icon className="h-4 w-4" />
+                            </div>
+                            <Badge variant="outline" className="text-[10px]">
+                              {card.badge}
+                            </Badge>
+                          </div>
+
+                          <h3 className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors flex items-center gap-1.5">
+                            {card.title}
+                          </h3>
+                          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1 line-clamp-2 leading-relaxed">
+                            {card.subtitle}
+                          </p>
+                        </div>
+
+                        <div className="pt-4 mt-3 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                          <span className="font-mono text-[10px]">{card.stats}</span>
+                          <ArrowRight className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#52525b] group-hover:text-[#fb6b6a] group-hover:translate-x-0.5 transition-all" />
+                        </div>
+                      </Card>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
           );
         })}
       </div>
