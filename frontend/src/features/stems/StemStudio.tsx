@@ -36,7 +36,7 @@ import {
   Loader2,
   FileDown,
 } from "lucide-react";
-import { fetchSongLyrics, SyncedLyricLine } from "@/lib/audio/lyrics";
+import { fetchSongLyrics, extractId3Tags, SyncedLyricLine } from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
 import {
   separateAudioBuffer,
@@ -300,14 +300,20 @@ export default function StemStudio() {
     }
   }, [lyricsData]);
 
-  const handleLyricsSearch = React.useCallback(async (queryOverride?: string) => {
+  const handleLyricsSearch = React.useCallback(async (queryOverride?: string, sourceFile?: File) => {
     const q = (queryOverride !== undefined ? queryOverride : lyricsSearchInput) || (file ? file.name : "");
     if (!q || !q.trim()) return;
     setIsFetchingLyrics(true);
     setLyricsNotFoundNotice(false);
     try {
-      const result = await fetchSongLyrics(q);
-      if (result) {
+      const id3Meta = sourceFile ? await extractId3Tags(sourceFile) : undefined;
+      if (id3Meta?.title) {
+        setLyricsSearchInput(
+          id3Meta.artist ? `${id3Meta.title} - ${id3Meta.artist}` : id3Meta.title
+        );
+      }
+      const result = await fetchSongLyrics(q, id3Meta);
+      if (result && (result.plainLyrics.trim() || result.lines.length > 0)) {
         setSongNotes(result.plainLyrics);
         setSyncedLyrics(result.lines);
         setLyricsTrackInfo({ title: result.trackName, artist: result.artistName });
@@ -328,10 +334,16 @@ export default function StemStudio() {
         setShowLyricsPanel(true);
         setLyricsNotFoundNotice(false);
       } else {
+        setSyncedLyrics([]);
+        setLyricsTrackInfo(null);
+        setLyricsData(null);
         setLyricsNotFoundNotice(true);
       }
     } catch (e) {
       console.warn("Lyrics search notice:", e);
+      setSyncedLyrics([]);
+      setLyricsTrackInfo(null);
+      setLyricsData(null);
       setLyricsNotFoundNotice(true);
     } finally {
       setIsFetchingLyrics(false);
@@ -540,7 +552,7 @@ export default function StemStudio() {
             setDuration(buf.duration);
             setLyricsSearchInput(reconstructedFile.name.replace(/\.[^/.]+$/, ""));
             if (!saved.state?.notes || saved.state.notes.includes("Lost in the rhythm")) {
-              handleLyricsSearch(reconstructedFile.name);
+              handleLyricsSearch(reconstructedFile.name, reconstructedFile);
             }
             if (!saved.state?.waveformPeaks || saved.state.waveformPeaks.length !== 64) {
               const channel = buf.getChannelData(0);
@@ -1093,6 +1105,11 @@ export default function StemStudio() {
       separatedStemsRef.current = null;
       separatedForBufferRef.current = null;
       setFile(f);
+      setSongNotes("");
+      setSyncedLyrics([]);
+      setLyricsTrackInfo(null);
+      setLyricsData(null);
+      setLyricsNotFoundNotice(false);
       setIsDecoding(true);
       setHasSeparated(false);
 
@@ -1102,7 +1119,7 @@ export default function StemStudio() {
         setDuration(buf.duration);
         setCurrentTime(0);
         setLyricsSearchInput(f.name.replace(/\.[^/.]+$/, ""));
-        handleLyricsSearch(f.name);
+        handleLyricsSearch(f.name, f);
 
         // Extract 64 real normalized waveform peaks from the uploaded audio track
         const channel = buf.getChannelData(0);

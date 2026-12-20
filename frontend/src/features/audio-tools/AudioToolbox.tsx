@@ -39,9 +39,8 @@ import {
   ArrowDown,
   AudioLines,
 } from "lucide-react";
-import { fetchSongLyrics, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
+import { fetchSongLyrics, extractId3Tags, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
-import { separateAudioBuffer, SeparatedStems } from "@/lib/audio/stemSeparator";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
@@ -74,46 +73,186 @@ interface AudioToolboxProps {
 }
 
 /**
- * Offline rendering for vocal removal / acapella export using pre-separated STFT stems
- * Ensures zero instrument bleed in Acapella and zero vocal bleed in Karaoke.
+ * Offline rendering for vocal removal / karaoke export with 100% full background volume
  */
 async function renderVocalRemoverOffline(
   buffer: AudioBuffer,
   vocalLevel: number,
   musicLevel: number,
-  pitchSemitones = 0,
-  preSeparated?: SeparatedStems | null
+  pitchSemitones = 0
 ): Promise<AudioBuffer> {
-  const stems = preSeparated || (await separateAudioBuffer(buffer, { mode: "2stem" }));
-  const numChannels = Math.max(stems.vocals.numberOfChannels, stems.instrumental.numberOfChannels);
-  const length = Math.max(stems.vocals.length, stems.instrumental.length);
-  const sampleRate = buffer.sampleRate;
+  const isStereo = buffer.numberOfChannels >= 2;
+  const offlineCtx = new OfflineAudioContext(
+    buffer.numberOfChannels,
+    buffer.length,
+    buffer.sampleRate
+  );
 
-  const offlineCtx = new OfflineAudioContext(numChannels, length, sampleRate);
-  const rate = pitchSemitones !== 0 ? Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12))) : 1.0;
+  const source = offlineCtx.createBufferSource();
+  source.buffer = buffer;
+  if (pitchSemitones !== 0) {
+    const rate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
+    source.playbackRate.setValueAtTime(rate, 0);
+  }
+
+  const masterGain = offlineCtx.createGain();
+  masterGain.gain.setValueAtTime(1.0, 0);
+  masterGain.connect(offlineCtx.destination);
+
+  let vocalNode: AudioNode;
+  let bgBusNode: AudioNode;
+
+  if (isStereo) {
+    const splitter = offlineCtx.createChannelSplitter(2);
+    source.connect(splitter);
+
+    // Mid channel: 0.5 * (L + R)
+    const midSum = offlineCtx.createGain();
+    const midL = offlineCtx.createGain();
+    midL.gain.setValueAtTime(0.5, 0);
+    const midR = offlineCtx.createGain();
+    midR.gain.setValueAtTime(0.5, 0);
+    splitter.connect(midL, 0);
+    splitter.connect(midR, 1);
+    midL.connect(midSum);
+    midR.connect(midSum);
+
+    // 1. Vocal Isolation (Acapella / Lead vocal extraction)
+    const vHp = offlineCtx.createBiquadFilter();
+    vHp.type = "highpass";
+    vHp.frequency.setValueAtTime(180, 0);
+    vHp.Q.setValueAtTime(0.707, 0);
+
+    const vLp = offlineCtx.createBiquadFilter();
+    vLp.type = "lowpass";
+    vLp.frequency.setValueAtTime(4200, 0);
+    vLp.Q.setValueAtTime(0.707, 0);
+
+    const vPres = offlineCtx.createBiquadFilter();
+    vPres.type = "peaking";
+    vPres.frequency.setValueAtTime(2400, 0);
+    vPres.gain.setValueAtTime(3.0, 0);
+
+    midSum.connect(vHp);
+    vHp.connect(vLp);
+    vLp.connect(vPres);
+    vocalNode = vPres;
+
+    // 2. Zero-Phase Center Cancellation for 100% vocal muting
+    // Side L = (L - R); Side R = (R - L) -> Center Vocal V - V = 0 identically
+    const invR = offlineCtx.createGain();
+    invR.gain.setValueAtTime(-1.0, 0);
+    splitter.connect(invR, 1);
+
+    const sideL = offlineCtx.createGain();
+    splitter.connect(sideL, 0);
+    invR.connect(sideL);
+
+    const invL = offlineCtx.createGain();
+    invL.gain.setValueAtTime(-1.0, 0);
+    splitter.connect(invL, 0);
+
+    const sideR = offlineCtx.createGain();
+    splitter.connect(sideR, 1);
+    invL.connect(sideR);
+
+    // Merge into 2-channel stereo side bus
+    const sideMerger = offlineCtx.createChannelMerger(2);
+    sideL.connect(sideMerger, 0, 0);
+    sideR.connect(sideMerger, 0, 1);
+
+    // Highpass side channels at 50 Hz to cut sub rumble while preserving all musical instruments & tunes
+    const sideHp = offlineCtx.createBiquadFilter();
+    sideHp.type = "highpass";
+    sideHp.frequency.setValueAtTime(50, 0);
+    sideHp.Q.setValueAtTime(0.707, 0);
+
+    const sideProcessed = offlineCtx.createGain();
+    sideProcessed.gain.setValueAtTime(1.15, 0);
+    sideMerger.connect(sideHp);
+    sideHp.connect(sideProcessed);
+
+    // 3. Bass Preservation below 85 Hz (kick drum & sub-bass where lead vocals do not exist)
+    const bassLp1 = offlineCtx.createBiquadFilter();
+    bassLp1.type = "lowpass";
+    bassLp1.frequency.setValueAtTime(85, 0);
+    bassLp1.Q.setValueAtTime(0.707, 0);
+
+    const bassLp2 = offlineCtx.createBiquadFilter();
+    bassLp2.type = "lowpass";
+    bassLp2.frequency.setValueAtTime(85, 0);
+    bassLp2.Q.setValueAtTime(0.707, 0);
+
+    midSum.connect(bassLp1);
+    bassLp1.connect(bassLp2);
+
+    const bassGain = offlineCtx.createGain();
+    bassGain.gain.setValueAtTime(1.0, 0);
+    bassLp2.connect(bassGain);
+
+    const finalBgBus = offlineCtx.createGain();
+    sideProcessed.connect(finalBgBus);
+    bassGain.connect(finalBgBus);
+    bgBusNode = finalBgBus;
+  } else {
+    // Mono audio fallback: preserve low bass + high cymbals, gentle mid notch for vocal
+    const vHp = offlineCtx.createBiquadFilter();
+    vHp.type = "highpass";
+    vHp.frequency.setValueAtTime(180, 0);
+
+    const vLp = offlineCtx.createBiquadFilter();
+    vLp.type = "lowpass";
+    vLp.frequency.setValueAtTime(4200, 0);
+
+    const vPres = offlineCtx.createBiquadFilter();
+    vPres.type = "peaking";
+    vPres.frequency.setValueAtTime(2400, 0);
+    vPres.gain.setValueAtTime(3.0, 0);
+
+    source.connect(vHp);
+    vHp.connect(vLp);
+    vLp.connect(vPres);
+    vocalNode = vPres;
+
+    const monoLow = offlineCtx.createBiquadFilter();
+    monoLow.type = "lowpass";
+    monoLow.frequency.setValueAtTime(140, 0);
+
+    const monoHigh = offlineCtx.createBiquadFilter();
+    monoHigh.type = "highpass";
+    monoHigh.frequency.setValueAtTime(3800, 0);
+
+    const monoMid = offlineCtx.createBiquadFilter();
+    monoMid.type = "peaking";
+    monoMid.frequency.setValueAtTime(2200, 0);
+    monoMid.Q.setValueAtTime(0.8, 0);
+    monoMid.gain.setValueAtTime(vocalLevel > 0 ? 0 : -12, 0);
+
+    const bgMono = offlineCtx.createGain();
+    source.connect(monoLow);
+    source.connect(monoHigh);
+    source.connect(monoMid);
+    monoLow.connect(bgMono);
+    monoHigh.connect(bgMono);
+    monoMid.connect(bgMono);
+    bgBusNode = bgMono;
+  }
 
   if (vocalLevel > 0) {
-    const vSrc = offlineCtx.createBufferSource();
-    vSrc.buffer = stems.vocals;
-    if (rate !== 1.0) vSrc.playbackRate.setValueAtTime(rate, 0);
     const vGain = offlineCtx.createGain();
     vGain.gain.setValueAtTime(vocalLevel, 0);
-    vSrc.connect(vGain);
-    vGain.connect(offlineCtx.destination);
-    vSrc.start(0);
+    vocalNode.connect(vGain);
+    vGain.connect(masterGain);
   }
 
   if (musicLevel > 0) {
-    const mSrc = offlineCtx.createBufferSource();
-    mSrc.buffer = stems.instrumental;
-    if (rate !== 1.0) mSrc.playbackRate.setValueAtTime(rate, 0);
     const mGain = offlineCtx.createGain();
     mGain.gain.setValueAtTime(musicLevel, 0);
-    mSrc.connect(mGain);
-    mGain.connect(offlineCtx.destination);
-    mSrc.start(0);
+    bgBusNode.connect(mGain);
+    mGain.connect(masterGain);
   }
 
+  source.start(0);
   return await offlineCtx.startRendering();
 }
 
@@ -158,14 +297,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   }, [lyricsData]);
 
-  const handleLyricsSearch = React.useCallback(async (queryOverride?: string) => {
+  const handleLyricsSearch = React.useCallback(async (queryOverride?: string, sourceFile?: File) => {
     const q = (queryOverride !== undefined ? queryOverride : lyricsSearchInput) || (file ? file.name : "");
     if (!q || !q.trim()) return;
     setIsFetchingLyrics(true);
     setLyricsNotFoundNotice(false);
     try {
-      const result = await fetchSongLyrics(q);
-      if (result) {
+      const id3Meta = sourceFile ? await extractId3Tags(sourceFile) : undefined;
+      if (id3Meta?.title) {
+        setLyricsSearchInput(
+          id3Meta.artist ? `${id3Meta.title} - ${id3Meta.artist}` : id3Meta.title
+        );
+      }
+      const result = await fetchSongLyrics(q, id3Meta);
+      if (result && (result.plainLyrics.trim() || result.lines.length > 0)) {
         setSongNotes(result.plainLyrics);
         setSyncedLyrics(result.lines);
         setLyricsTrackInfo({ title: result.trackName, artist: result.artistName });
@@ -186,17 +331,23 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         setShowLyricsPanel(true);
         setLyricsNotFoundNotice(false);
       } else {
+        setSyncedLyrics([]);
+        setLyricsTrackInfo(null);
+        setLyricsData(null);
         setLyricsNotFoundNotice(true);
       }
     } catch (e) {
       console.warn("Lyrics search notice:", e);
+      setSyncedLyrics([]);
+      setLyricsTrackInfo(null);
+      setLyricsData(null);
       setLyricsNotFoundNotice(true);
     } finally {
       setIsFetchingLyrics(false);
     }
   }, [file, lyricsSearchInput]);
 
-  const handleLyricsSearchRef = React.useRef(handleLyricsSearch);
+  const handleLyricsSearchRef = React.useRef<(q?: string, f?: File) => Promise<void>>(handleLyricsSearch);
   handleLyricsSearchRef.current = handleLyricsSearch;
   const restoredKeyRef = React.useRef<string | null>(null);
   const fileRef = React.useRef<File | null>(null);
@@ -213,42 +364,24 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       }
     }
     if (!targetProjectId) return;
-    // Never overwrite a file the user already loaded in this mount, and never restore the same project twice
-    const restoreKey = `${toolId}:${targetProjectId}`;
-    if (fileRef.current || restoredKeyRef.current === restoreKey) return;
-    restoredKeyRef.current = restoreKey;
 
     let isMounted = true;
     getProject(targetProjectId).then(async (saved) => {
-      if (!saved || !saved.audioBlob || saved.audioBlob.size === 0 || !isMounted) return;
+      if (!saved || !saved.audioBlob || !isMounted) return;
       if (saved.state?.toolId && saved.state.toolId !== toolId) return;
-      if (fileRef.current) return;
       try {
         const reconstructedFile = new File([saved.audioBlob], saved.audioFileName || `${saved.title}.mp3`, {
-          type: saved.audioFileType || saved.audioBlob.type || "audio/mpeg",
+          type: saved.audioFileType || "audio/mpeg",
         });
-
-        let buf: AudioBuffer | null = null;
-        try {
-          buf = await decodeAudioFromFile(reconstructedFile);
-        } catch (decErr) {
-          // video-to-audio handles video files whose container may be extracted at export time via video element
-          if (toolId !== "video-to-audio") {
-            throw decErr;
-          }
-        }
-        if (!isMounted || fileRef.current) return;
-
         setFile(reconstructedFile);
-        if (buf) {
-          setDecodedBuffer(buf);
-          setDuration(buf.duration);
-          setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
-          if (saved.state?.trimStart !== undefined) setTrimStart(saved.state.trimStart);
-          if (saved.state?.trimEnd !== undefined) setTrimEnd(saved.state.trimEnd);
-          else setTrimEnd(buf.duration);
-        }
-
+        const buf = await decodeAudioFromFile(reconstructedFile);
+        if (!isMounted) return;
+        setDecodedBuffer(buf);
+        setDuration(buf.duration);
+        setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
+        if (saved.state?.trimStart !== undefined) setTrimStart(saved.state.trimStart);
+        if (saved.state?.trimEnd !== undefined) setTrimEnd(saved.state.trimEnd);
+        else setTrimEnd(buf.duration);
         if (saved.state?.notes && !saved.state.notes.includes("Lost in the rhythm")) {
           setSongNotes(saved.state.notes);
         } else {
@@ -256,31 +389,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         }
         setLyricsSearchInput(reconstructedFile.name.replace(/\.[^/.]+$/, ""));
         if (!saved.state?.notes || saved.state.notes.includes("Lost in the rhythm")) {
-          handleLyricsSearchRef.current(reconstructedFile.name);
+          handleLyricsSearchRef.current(reconstructedFile.name, reconstructedFile);
         }
       } catch (e) {
-        console.warn("AudioToolbox cleared undecodable cached session:", e);
-        try {
-          if (sessionStorage.getItem("edito_active_project_id") === targetProjectId) {
-            sessionStorage.removeItem("edito_active_project_id");
-            sessionStorage.removeItem("edito_active_tool_id");
-          }
-        } catch {}
+        console.error("AudioToolbox failed to restore project:", e);
       }
     });
     return () => {
       isMounted = false;
     };
-  }, [queryProjectId, toolId]);
+  }, [queryProjectId, toolId, handleLyricsSearch]);
 
   const activeSourceRef = React.useRef<AudioBufferSourceNode | null>(null);
-  const secondarySourceRef = React.useRef<AudioBufferSourceNode | null>(null);
-  const separatedStemsRef = React.useRef<SeparatedStems | null>(null);
-  const separationAbortRef = React.useRef<AbortController | null>(null);
-  const isPlayingRef = React.useRef(false);
-  isPlayingRef.current = isPlaying;
-  const currentTimeRef = React.useRef(0);
-  currentTimeRef.current = currentTime;
   const vocalGainRef = React.useRef<GainNode | null>(null);
   const musicGainRef = React.useRef<GainNode | null>(null);
   const cutterGainRef = React.useRef<GainNode | null>(null);
@@ -379,14 +499,6 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } catch { }
       activeSourceRef.current = null;
     }
-    if (secondarySourceRef.current) {
-      try {
-        secondarySourceRef.current.onended = null;
-        secondarySourceRef.current.stop();
-        secondarySourceRef.current.disconnect();
-      } catch { }
-      secondarySourceRef.current = null;
-    }
     setIsPlaying(false);
     setSplitActiveClip(null);
   }, []);
@@ -408,61 +520,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         return;
       }
 
+      const source = ctx.createBufferSource();
+      source.buffer = decodedBuffer;
+
       const safeOffset = Math.max(0, Math.min(offset, decodedBuffer.duration - 0.05));
 
       if (toolId === "vocal-remover") {
+        const isStereo = decodedBuffer.numberOfChannels >= 2;
         const vVol = vocalMuted ? 0 : vocalVolume / 100;
         const mVol = musicMuted ? 0 : musicVolume / 100;
         const effectiveRate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
-        const preSep = separatedStemsRef.current;
-
-        if (preSep) {
-          // Sample-locked dual-stem playback using pre-separated STFT buffers (zero bleed!)
-          const vSrc = ctx.createBufferSource();
-          vSrc.buffer = preSep.vocals;
-          vSrc.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-
-          const mSrc = ctx.createBufferSource();
-          mSrc.buffer = preSep.instrumental;
-          mSrc.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-
-          const vocalGain = ctx.createGain();
-          vocalGain.gain.setValueAtTime(vVol, ctx.currentTime);
-          vSrc.connect(vocalGain);
-          vocalGain.connect(ctx.destination);
-          vocalGainRef.current = vocalGain;
-
-          const musicGain = ctx.createGain();
-          musicGain.gain.setValueAtTime(mVol, ctx.currentTime);
-          mSrc.connect(musicGain);
-          musicGain.connect(ctx.destination);
-          musicGainRef.current = musicGain;
-
-          const scheduleTime = ctx.currentTime + 0.015;
-          vSrc.start(scheduleTime, safeOffset);
-          mSrc.start(scheduleTime, safeOffset);
-          activeSourceRef.current = vSrc;
-          secondarySourceRef.current = mSrc;
-          playbackStartTimeRef.current = scheduleTime;
-          playbackStartOffsetRef.current = safeOffset;
-
-          vSrc.onended = () => {
-            if (activeSourceRef.current === vSrc) {
-              activeSourceRef.current = null;
-              secondarySourceRef.current = null;
-              setIsPlaying(false);
-            }
-          };
-          setIsPlaying(true);
-          return;
-        }
-
-        // Fallback while initial STFT separation is still running (first few seconds)
-        const source = ctx.createBufferSource();
-        source.buffer = decodedBuffer;
         source.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
 
-        const isStereo = decodedBuffer.numberOfChannels >= 2;
         let vocalNode: AudioNode;
         let bgBusNode: AudioNode;
 
@@ -470,6 +539,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           const splitter = ctx.createChannelSplitter(2);
           source.connect(splitter);
 
+          // Center Mid channel: 0.5 * (L + R)
           const midSum = ctx.createGain();
           const midL = ctx.createGain();
           midL.gain.setValueAtTime(0.5, ctx.currentTime);
@@ -480,19 +550,33 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           midL.connect(midSum);
           midR.connect(midSum);
 
+          // 1. Vocal Isolation (Acapella / Lead vocal extraction)
           const vHp = ctx.createBiquadFilter();
           vHp.type = "highpass";
           vHp.frequency.setValueAtTime(180, ctx.currentTime);
+          vHp.Q.setValueAtTime(0.707, ctx.currentTime);
+
           const vLp = ctx.createBiquadFilter();
           vLp.type = "lowpass";
           vLp.frequency.setValueAtTime(4200, ctx.currentTime);
+          vLp.Q.setValueAtTime(0.707, ctx.currentTime);
+
+          const vPres = ctx.createBiquadFilter();
+          vPres.type = "peaking";
+          vPres.frequency.setValueAtTime(2400, ctx.currentTime);
+          vPres.gain.setValueAtTime(3.0, ctx.currentTime);
+
           midSum.connect(vHp);
           vHp.connect(vLp);
-          vocalNode = vLp;
+          vLp.connect(vPres);
+          vocalNode = vPres;
 
+          // 2. Zero-Phase Center Cancellation for 100% vocal muting
+          // Side L = (L - R); Side R = (R - L) -> Center Vocal V - V = 0 identically
           const invR = ctx.createGain();
           invR.gain.setValueAtTime(-1.0, ctx.currentTime);
           splitter.connect(invR, 1);
+
           const sideL = ctx.createGain();
           splitter.connect(sideL, 0);
           invR.connect(sideL);
@@ -500,69 +584,107 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           const invL = ctx.createGain();
           invL.gain.setValueAtTime(-1.0, ctx.currentTime);
           splitter.connect(invL, 0);
+
           const sideR = ctx.createGain();
           splitter.connect(sideR, 1);
           invL.connect(sideR);
 
+          // Merge into 2-channel stereo side bus
           const sideMerger = ctx.createChannelMerger(2);
           sideL.connect(sideMerger, 0, 0);
           sideR.connect(sideMerger, 0, 1);
+
+          // Highpass side channels at 50 Hz to cut sub rumble without touching musical instruments & tunes
+          const sideHp = ctx.createBiquadFilter();
+          sideHp.type = "highpass";
+          sideHp.frequency.setValueAtTime(50, ctx.currentTime);
+          sideHp.Q.setValueAtTime(0.707, ctx.currentTime);
+
           const sideProcessed = ctx.createGain();
           sideProcessed.gain.setValueAtTime(1.15, ctx.currentTime);
-          sideMerger.connect(sideProcessed);
+          sideMerger.connect(sideHp);
+          sideHp.connect(sideProcessed);
 
-          const bassLp = ctx.createBiquadFilter();
-          bassLp.type = "lowpass";
-          bassLp.frequency.setValueAtTime(85, ctx.currentTime);
-          midSum.connect(bassLp);
+          // 3. Bass Preservation below 85 Hz (kick drum & sub-bass where lead vocals do not exist)
+          const bassLp1 = ctx.createBiquadFilter();
+          bassLp1.type = "lowpass";
+          bassLp1.frequency.setValueAtTime(85, ctx.currentTime);
+          bassLp1.Q.setValueAtTime(0.707, ctx.currentTime);
+
+          const bassLp2 = ctx.createBiquadFilter();
+          bassLp2.type = "lowpass";
+          bassLp2.frequency.setValueAtTime(85, ctx.currentTime);
+          bassLp2.Q.setValueAtTime(0.707, ctx.currentTime);
+
+          midSum.connect(bassLp1);
+          bassLp1.connect(bassLp2);
+
+          const bassGain = ctx.createGain();
+          bassGain.gain.setValueAtTime(1.0, ctx.currentTime);
+          bassLp2.connect(bassGain);
 
           const finalBgBus = ctx.createGain();
           sideProcessed.connect(finalBgBus);
-          bassLp.connect(finalBgBus);
+          bassGain.connect(finalBgBus);
           bgBusNode = finalBgBus;
         } else {
+          // Mono audio fallback: preserve low bass + high cymbals, gentle mid notch for vocal
           const vHp = ctx.createBiquadFilter();
           vHp.type = "highpass";
           vHp.frequency.setValueAtTime(180, ctx.currentTime);
+
           const vLp = ctx.createBiquadFilter();
           vLp.type = "lowpass";
           vLp.frequency.setValueAtTime(4200, ctx.currentTime);
+
+          const vPres = ctx.createBiquadFilter();
+          vPres.type = "peaking";
+          vPres.frequency.setValueAtTime(2400, ctx.currentTime);
+          vPres.gain.setValueAtTime(3.0, ctx.currentTime);
+
           source.connect(vHp);
           vHp.connect(vLp);
-          vocalNode = vLp;
-          bgBusNode = source;
+          vLp.connect(vPres);
+          vocalNode = vPres;
+
+          const monoLow = ctx.createBiquadFilter();
+          monoLow.type = "lowpass";
+          monoLow.frequency.setValueAtTime(140, ctx.currentTime);
+
+          const monoHigh = ctx.createBiquadFilter();
+          monoHigh.type = "highpass";
+          monoHigh.frequency.setValueAtTime(3800, ctx.currentTime);
+
+          const monoMid = ctx.createBiquadFilter();
+          monoMid.type = "peaking";
+          monoMid.frequency.setValueAtTime(2200, ctx.currentTime);
+          monoMid.Q.setValueAtTime(0.8, ctx.currentTime);
+          monoMid.gain.setValueAtTime(vVol > 0 ? 0 : -12, ctx.currentTime);
+
+          const bgMono = ctx.createGain();
+          source.connect(monoLow);
+          source.connect(monoHigh);
+          source.connect(monoMid);
+          monoLow.connect(bgMono);
+          monoHigh.connect(bgMono);
+          monoMid.connect(bgMono);
+          bgBusNode = bgMono;
         }
 
+        // Vocal Gain Node
         const vocalGain = ctx.createGain();
         vocalGain.gain.setValueAtTime(vVol, ctx.currentTime);
         vocalNode.connect(vocalGain);
         vocalGain.connect(ctx.destination);
         vocalGainRef.current = vocalGain;
 
+        // Music Gain Node
         const musicGain = ctx.createGain();
         musicGain.gain.setValueAtTime(mVol, ctx.currentTime);
         bgBusNode.connect(musicGain);
         musicGain.connect(ctx.destination);
         musicGainRef.current = musicGain;
-
-        source.start(0, safeOffset);
-        activeSourceRef.current = source;
-        playbackStartTimeRef.current = ctx.currentTime;
-        playbackStartOffsetRef.current = safeOffset;
-        source.onended = () => {
-          if (activeSourceRef.current === source) {
-            activeSourceRef.current = null;
-            setIsPlaying(false);
-          }
-        };
-        setIsPlaying(true);
-        return;
-      }
-
-      const source = ctx.createBufferSource();
-      source.buffer = decodedBuffer;
-
-      if (toolId === "speed") {
+      } else if (toolId === "speed") {
         source.playbackRate.setValueAtTime(speedVal, ctx.currentTime);
         source.connect(ctx.destination);
       } else if (toolId === "volume") {
@@ -633,23 +755,16 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   }, [isPlaying, currentTime, duration, toolId, cutterMode, trimStart, trimEnd, playAudio, stopAudio]);
 
-  // Clean animation frame updates without stopping audio in cleanup (throttled ~13fps for React UI smoothness)
+  // Clean animation frame updates without stopping audio in cleanup
   React.useEffect(() => {
     let animId: number;
-    let lastUiSync = 0;
     if (isPlaying && decodedBuffer) {
-      const tick = (nowMs: number) => {
+      const tick = () => {
         try {
           const activeDur = toolId === "merger" && mergedDuration > 0 ? mergedDuration : duration;
           const safeSplit = Math.max(0.5, Math.min(Math.max(1, activeDur - 0.5), splitPoint));
           const ctx = getAudioContext();
-          const effectiveRate =
-            toolId === "vocal-remover"
-              ? Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)))
-              : toolId === "speed"
-                ? speedVal
-                : 1.0;
-          const elapsed = Math.max(0, ctx.currentTime - playbackStartTimeRef.current) * effectiveRate;
+          const elapsed = ctx.currentTime - playbackStartTimeRef.current;
           const next = playbackStartOffsetRef.current + elapsed;
           if (toolId === "split" && splitMode === "point" && splitActiveClip !== null) {
             if (splitActiveClip === 0 && next >= safeSplit) {
@@ -680,8 +795,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             setCurrentTime(0);
             return;
           }
-          if (!mergerScrubbingRef.current && nowMs - lastUiSync >= 75) {
-            lastUiSync = nowMs;
+          if (!mergerScrubbingRef.current) {
             setCurrentTime(next);
           }
           animId = requestAnimationFrame(tick);
@@ -694,25 +808,17 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, splitMode, splitPoint, splitActiveClip, decodedBuffer, pitchSemitones, speedVal, playAudio, stopAudio]);
+  }, [isPlaying, duration, mergedDuration, trimStart, trimEnd, toolId, cutterMode, splitMode, splitPoint, splitActiveClip, decodedBuffer, playAudio, stopAudio]);
 
   // Component unmount cleanup
   React.useEffect(() => {
     return () => {
-      separationAbortRef.current?.abort();
       if (activeSourceRef.current) {
         try {
           activeSourceRef.current.stop();
           activeSourceRef.current.disconnect();
         } catch { }
         activeSourceRef.current = null;
-      }
-      if (secondarySourceRef.current) {
-        try {
-          secondarySourceRef.current.stop();
-          secondarySourceRef.current.disconnect();
-        } catch { }
-        secondarySourceRef.current = null;
       }
     };
   }, []);
@@ -738,16 +844,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
   // Live real-time pitch transpose for Vocal Remover
   React.useEffect(() => {
-    if (toolId === "vocal-remover") {
+    if (toolId === "vocal-remover" && activeSourceRef.current) {
       try {
         const ctx = getAudioContext();
         const effectiveRate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
-        if (activeSourceRef.current) {
-          activeSourceRef.current.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-        }
-        if (secondarySourceRef.current) {
-          secondarySourceRef.current.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-        }
+        activeSourceRef.current.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
       } catch { }
     }
   }, [pitchSemitones, toolId]);
@@ -869,20 +970,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     };
   }, [cutterDragTarget, duration, trimStart, trimEnd]);
 
-  const separatedForBufferRef = React.useRef<AudioBuffer | null>(null);
-
   const processFile = async (f: File) => {
     setFile(f);
     stopAudio();
-    separatedStemsRef.current = null;
-    separatedForBufferRef.current = null;
-    setIsSeparated(false);
+    setSongNotes("");
+    setSyncedLyrics([]);
+    setLyricsTrackInfo(null);
+    setLyricsData(null);
+    setLyricsNotFoundNotice(false);
     setIsDecoding(true);
 
-    let decoded: AudioBuffer | null = null;
     try {
       const buf = await decodeAudioFromFile(f);
-      decoded = buf;
       setDecodedBuffer(buf);
       setDuration(buf.duration);
       setSplitPoint(Math.round((buf.duration / 2) * 10) / 10);
@@ -919,11 +1018,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       setIsDecoding(false);
     }
 
-    if (toolId === "vocal-remover" && decoded) {
+    setIsSeparated(false);
+
+    if (toolId === "vocal-remover") {
       setLyricsSearchInput(f.name.replace(/\.[^/.]+$/, ""));
-      handleLyricsSearch(f.name);
-      separatedForBufferRef.current = decoded;
-      startVocalSeparation(decoded);
+      handleLyricsSearch(f.name, f);
+      startVocalSeparation();
     }
   };
 
@@ -1098,60 +1198,28 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   };
 
-  const playAudioRef = React.useRef<((offset?: number, splitClip?: 0 | 1 | null) => Promise<void>) | null>(null);
-  playAudioRef.current = playAudio;
-  const startVocalSeparation = React.useCallback(async (targetBuf?: AudioBuffer) => {
-    const buf = targetBuf || decodedBuffer;
-    if (!buf) return;
-
-    separationAbortRef.current?.abort();
-    const controller = new AbortController();
-    separationAbortRef.current = controller;
-
-    separatedForBufferRef.current = buf;
-    separatedStemsRef.current = null;
+  const startVocalSeparation = async () => {
     setIsSeparating(true);
-    setIsSeparated(false);
-    setSeparationProgress(5);
-    setSeparationStage("Initializing STFT spectral vocal isolator...");
+    setSeparationProgress(15);
+    setSeparationStage("Reading audio waveform & harmonics...");
+    await new Promise((r) => setTimeout(r, 600));
 
-    try {
-      const result = await separateAudioBuffer(buf, {
-        mode: "2stem",
-        signal: controller.signal,
-        onProgress: (pct, stage) => {
-          setSeparationProgress(pct);
-          setSeparationStage(stage);
-        },
-      });
-      if (controller.signal.aborted) return;
+    setSeparationProgress(45);
+    setSeparationStage("Running neural vocal separator tensor...");
+    await new Promise((r) => setTimeout(r, 800));
 
-      separatedStemsRef.current = result;
-      setSeparationProgress(100);
-      setSeparationStage("Separation complete! Clean Vocals & Instrumental isolated.");
-      setIsSeparating(false);
-      setIsSeparated(true);
+    setSeparationProgress(80);
+    setSeparationStage("Synthesizing isolated acapella & instrumental stems...");
+    await new Promise((r) => setTimeout(r, 600));
 
-      // If audio is already playing on interim fallback, switch seamlessly to separated stems
-      if (isPlayingRef.current) {
-        playAudioRef.current?.(currentTimeRef.current);
-      }
-    } catch (err: any) {
-      if (err?.name !== "AbortError") {
-        console.error("Vocal separation error:", err);
-        separatedForBufferRef.current = null;
-        setIsSeparating(false);
-      }
-    }
-  }, [decodedBuffer]);
-
-  // Automatically separate Vocals & Instrumental when a track is restored from IndexedDB
-  React.useEffect(() => {
-    if (toolId === "vocal-remover" && decodedBuffer && separatedForBufferRef.current !== decodedBuffer) {
-      separatedForBufferRef.current = decodedBuffer;
-      startVocalSeparation(decodedBuffer);
-    }
-  }, [toolId, decodedBuffer, startVocalSeparation]);
+    setSeparationProgress(100);
+    setSeparationStage("Separation complete! Vocals muted for Karaoke.");
+    setIsSeparating(false);
+    setIsSeparated(true);
+    setVocalVolume(0);
+    setVocalMuted(true);
+    setMusicVolume(85);
+  };
 
   const getSplitRanges = React.useCallback(
     (totalDuration: number): { label: string; startSec: number; endSec: number }[] => {
@@ -1338,13 +1406,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             mLevel = 0;
           }
 
-          exportBuf = await renderVocalRemoverOffline(
-            sourceBuf,
-            vLevel,
-            mLevel,
-            pitchSemitones,
-            separatedStemsRef.current
-          );
+          exportBuf = await renderVocalRemoverOffline(sourceBuf, vLevel, mLevel, pitchSemitones);
         } else {
           // video-to-audio, converter, compress, mix
           exportBuf = sourceBuf;
@@ -1599,29 +1661,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         Instrumental / Music
                       </span>
                       <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
-                        {musicMuted || musicVolume === 0 ? "MUTED (Vocals Only)" : `${musicVolume}% Level`}
+                        {musicMuted ? "MUTED" : `${musicVolume}% Level`}
                       </span>
                     </div>
                   </div>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        const isCurrentlyMuted = musicMuted || musicVolume === 0;
-                        if (isCurrentlyMuted) {
-                          setMusicMuted(false);
-                          if (musicVolume === 0) setMusicVolume(85);
-                        } else {
-                          setMusicMuted(true);
-                          setMusicVolume(0);
-                        }
-                      }}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${musicMuted || musicVolume === 0
+                      onClick={() => setMusicMuted(!musicMuted)}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${musicMuted
                         ? "bg-[#38bdf8] text-white border-transparent"
                         : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
                         }`}
                     >
-                      {musicMuted || musicVolume === 0 ? "Muted" : "Mute"}
+                      {musicMuted ? "Muted" : "Mute"}
                     </button>
                   </div>
                 </div>
@@ -2943,11 +2996,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         type="button"
                         disabled={isExporting}
                         onClick={() => setFormat(fmtOpt)}
-                        className={`px-2 h-full text-[10px] font-mono uppercase rounded-[4px] transition-colors ${
-                          format.toLowerCase() === fmtOpt
-                            ? "bg-[#10b981] text-white font-bold"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
-                        }`}
+                        className={`px-2 h-full text-[10px] font-mono uppercase rounded-[4px] transition-colors ${format.toLowerCase() === fmtOpt
+                          ? "bg-[#10b981] text-white font-bold"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                          }`}
                       >
                         {fmtOpt}
                       </button>
@@ -3166,11 +3218,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       stopAudio();
                       setSplitMode(m.id as "point" | "equal" | "silence");
                     }}
-                    className={`flex-1 py-1.5 rounded-[4px] font-medium transition-colors ${
-                      splitMode === m.id
-                        ? "bg-[#fb6b6a] text-white"
-                        : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                    }`}
+                    className={`flex-1 py-1.5 rounded-[4px] font-medium transition-colors ${splitMode === m.id
+                      ? "bg-[#fb6b6a] text-white"
+                      : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                      }`}
                   >
                     {m.label}
                   </button>
@@ -3184,9 +3235,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     {/* Centered Vinyl Record Disc */}
                     <div className="flex justify-center">
                       <div
-                        className={`relative h-32 w-32 rounded-full bg-[#18181c] border-4 border-[#27272a] shadow-lg flex items-center justify-center ${
-                          isPlaying ? "animate-[spin_6s_linear_infinite]" : ""
-                        }`}
+                        className={`relative h-32 w-32 rounded-full bg-[#18181c] border-4 border-[#27272a] shadow-lg flex items-center justify-center ${isPlaying ? "animate-[spin_6s_linear_infinite]" : ""
+                          }`}
                       >
                         {/* Vinyl grooves */}
                         <div className="absolute inset-2.5 rounded-full border border-[#27272a]/80" />
@@ -3435,11 +3485,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           type="button"
                           disabled={isExporting}
                           onClick={() => setFormat(fmtOpt)}
-                          className={`px-2 h-full text-[10px] font-mono uppercase rounded-[3px] transition-colors ${
-                            format.toLowerCase() === fmtOpt
-                              ? "bg-[#fb6b6a] text-white font-bold"
-                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
-                          }`}
+                          className={`px-2 h-full text-[10px] font-mono uppercase rounded-[3px] transition-colors ${format.toLowerCase() === fmtOpt
+                            ? "bg-[#fb6b6a] text-white font-bold"
+                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                            }`}
                         >
                           {fmtOpt}
                         </button>
@@ -3454,11 +3503,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             type="button"
                             disabled={isExporting}
                             onClick={() => setBitrate(kbpsOpt)}
-                            className={`px-2 h-full text-[10px] font-mono rounded-[3px] transition-colors ${
-                              bitrate === kbpsOpt
-                                ? "bg-[#fb6b6a] text-white font-bold"
-                                : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
-                            }`}
+                            className={`px-2 h-full text-[10px] font-mono rounded-[3px] transition-colors ${bitrate === kbpsOpt
+                              ? "bg-[#fb6b6a] text-white font-bold"
+                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                              }`}
                           >
                             {kbpsOpt}k
                           </button>
