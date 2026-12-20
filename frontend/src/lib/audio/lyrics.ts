@@ -25,7 +25,7 @@ export interface SongLyricsResult {
   hindiLines?: SyncedLyricLine[];
 }
 
-interface LrcLibItem {
+export interface LrcLibItem {
   trackName?: string;
   name?: string;
   artistName?: string;
@@ -312,7 +312,7 @@ function normalizeHinglishQuery(text: string): string {
     .trim();
 }
 
-function buildCandidateQueries(rawQuery: string, id3Meta?: AudioId3Metadata): string[] {
+export function buildCandidateQueries(rawQuery: string, id3Meta?: AudioId3Metadata): string[] {
   const seen = new Set<string>();
   const add = (val?: string | null) => {
     const cleaned = (val || "").trim();
@@ -356,7 +356,7 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 6500): Promise<T
   }
 }
 
-function buildResultFromText(
+export function buildResultFromText(
   trackName: string,
   artistName: string,
   rawPlain: string,
@@ -389,7 +389,7 @@ function buildResultFromText(
   };
 }
 
-function buildResultFromLrcItems(
+export function buildResultFromLrcItems(
   data: LrcLibItem[],
   fallbackQuery: string
 ): SongLyricsResult | null {
@@ -500,7 +500,24 @@ export async function fetchSongLyrics(
   let metadataHint: { track: string; artist: string } | null = null;
 
   try {
-    // 2. Try lrclib.net across candidate queries (strictly filtering out empty/instrumental results)
+    // 2. Server-assisted multi-provider lookup (resolves lyric-line filenames via JioSaavn + LRCLIB + Lyrics.ovh)
+    if (typeof window !== "undefined") {
+      const apiParams = new URLSearchParams({ q: query });
+      if (id3Meta?.title) apiParams.set("title", id3Meta.title);
+      if (id3Meta?.artist) apiParams.set("artist", id3Meta.artist);
+      const serverRes = await fetchJsonWithTimeout<{ lyrics?: SongLyricsResult | null }>(
+        `/api/v1/lyrics?${apiParams.toString()}`,
+        8000
+      );
+      if (
+        serverRes?.lyrics &&
+        (serverRes.lyrics.plainLyrics?.trim() || serverRes.lyrics.lines?.length > 0)
+      ) {
+        return serverRes.lyrics;
+      }
+    }
+
+    // 3. Direct browser fallback: try lrclib.net across candidate queries
     for (const q of candidates.slice(0, 5)) {
       const data = await fetchJsonWithTimeout<LrcLibItem[]>(
         `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`
