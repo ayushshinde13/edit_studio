@@ -36,7 +36,12 @@ import {
   Loader2,
   FileDown,
 } from "lucide-react";
-import { fetchSongLyrics, extractId3Tags, SyncedLyricLine } from "@/lib/audio/lyrics";
+import {
+  fetchSongLyrics,
+  extractId3Tags,
+  isGenericAudioFilename,
+  SyncedLyricLine,
+} from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
 import {
   separateAudioBuffer,
@@ -306,12 +311,27 @@ export default function StemStudio() {
     setIsFetchingLyrics(true);
     setLyricsNotFoundNotice(false);
     try {
-      const id3Meta = sourceFile ? await extractId3Tags(sourceFile) : undefined;
+      const strippedFileBase = file ? file.name.replace(/\.[^/.]+$/, "") : "";
+      const targetFile =
+        sourceFile ??
+        (file && (q.trim() === file.name || q.trim() === strippedFileBase) ? file : undefined);
+
+      const id3Meta = targetFile ? await extractId3Tags(targetFile) : undefined;
       if (id3Meta?.title) {
         setLyricsSearchInput(
           id3Meta.artist ? `${id3Meta.title} - ${id3Meta.artist}` : id3Meta.title
         );
       }
+
+      // Skip network calls on unlabelled WhatsApp/trimmed filenames if no embedded ID3/M4A/OGG tags exist
+      if (!id3Meta?.title && !id3Meta?.embeddedLyrics && isGenericAudioFilename(q)) {
+        setSyncedLyrics([]);
+        setLyricsTrackInfo(null);
+        setLyricsData(null);
+        setLyricsNotFoundNotice(true);
+        return;
+      }
+
       const result = await fetchSongLyrics(q, id3Meta);
       if (result && (result.plainLyrics.trim() || result.lines.length > 0)) {
         setSongNotes(result.plainLyrics);
@@ -1789,6 +1809,297 @@ export default function StemStudio() {
               </div>
             </div>
           </Card>
+
+          {/* Song Notes & Rehearsal Lyrics (Directly below Multitrack Stems Panel) */}
+          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5 whitespace-nowrap">
+                  <FileText className="h-4 w-4 text-[#fb6b6a] shrink-0" />
+                  Song Notes &amp; Lyrics
+                </span>
+                {lyricsTrackInfo && (
+                  <span className="inline-flex text-[10px] font-mono text-[#fb6b6a] border border-[#fb6b6a]/30 bg-[#fb6b6a]/10 px-2 py-0.5 rounded-[3px] whitespace-nowrap">
+                    {lyricsTrackInfo.title} {lyricsTrackInfo.artist ? `• ${lyricsTrackInfo.artist}` : ""}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {showLyricsPanel && syncedLyrics.length > 0 && (
+                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setLyricsMode("karaoke")}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                        lyricsMode === "karaoke"
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                      }`}
+                    >
+                      Karaoke Sync
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLyricsMode("edit")}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                        lyricsMode === "edit"
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                      }`}
+                    >
+                      Full / Edit
+                    </button>
+                  </div>
+                )}
+                {showLyricsPanel && lyricsData?.hasHindiOption && (
+                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchScript("hinglish")}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                        lyricsScript === "hinglish"
+                          ? "bg-[#fb6b6a] text-white font-medium"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                      }`}
+                    >
+                      Hinglish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchScript("hindi")}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                        lyricsScript === "hindi"
+                          ? "bg-[#fb6b6a] text-white font-medium"
+                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                      }`}
+                    >
+                      हिंदी (Hindi)
+                    </button>
+                  </div>
+                )}
+                {showLyricsPanel && (songNotes || syncedLyrics.length > 0) && (
+                  <button
+                    type="button"
+                    disabled={isExportingPdf}
+                    onClick={async () => {
+                      const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
+                      if (!content) return;
+                      setIsExportingPdf(true);
+                      try {
+                        await downloadLyricsPdf({
+                          title: lyricsTrackInfo?.title || file?.name || "Song Lyrics",
+                          artist: lyricsTrackInfo?.artist || "",
+                          lyrics: content,
+                          syncedLyrics,
+                          includeTimestamps: lyricsMode === "karaoke" && syncedLyrics.length > 0,
+                        });
+                      } finally {
+                        setIsExportingPdf(false);
+                      }
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    title="Download printable PDF of lyrics"
+                  >
+                    {isExportingPdf ? (
+                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-2.5 w-2.5 text-[#fb6b6a]" />
+                    )}
+                    <span>PDF</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowLyricsPanel(!showLyricsPanel)}
+                  className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {showLyricsPanel ? (
+                    <>
+                      <span>Collapse</span>
+                      <ChevronUp className="h-3 w-3" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Expand</span>
+                      <ChevronDown className="h-3 w-3" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Online Lyrics Search Bar */}
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa]" />
+                <input
+                  type="text"
+                  value={lyricsSearchInput}
+                  onChange={(e) => {
+                    setLyricsSearchInput(e.target.value);
+                    if (lyricsNotFoundNotice) setLyricsNotFoundNotice(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      handleLyricsSearch();
+                    }
+                  }}
+                  placeholder="Type song title or artist for lyrics (e.g. 3:59 AM Divine, Kesariya, Shape of You)..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => handleLyricsSearch()}
+                disabled={isFetchingLyrics}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-[#fb6b6a] text-white text-xs hover:bg-[#ea5857] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {isFetchingLyrics ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Searching...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3 w-3" />
+                    Fetch Lyrics
+                  </>
+                )}
+              </button>
+            </div>
+
+            {lyricsNotFoundNotice && (
+              <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-[4px] flex items-center justify-between">
+                <span>
+                  {isGenericAudioFilename(lyricsSearchInput || file?.name || "")
+                    ? `Uploaded file "${file?.name || lyricsSearchInput}" has no song title tags. Type the exact song name above (e.g. "3:59 AM Divine") and click Fetch Lyrics.`
+                    : `No online lyrics found for "${lyricsSearchInput || file?.name}". Try editing the song title and artist above, or paste lyrics manually below.`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLyricsNotFoundNotice(false)}
+                  className="text-amber-600 dark:text-amber-400 hover:opacity-75 text-xs ml-2"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {showLyricsPanel ? (
+              <div className="space-y-2">
+                {lyricsMode === "karaoke" && syncedLyrics.length > 0 ? (
+                  <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                    {syncedLyrics.map((line, idx) => {
+                      const nextTime = syncedLyrics[idx + 1]?.time ?? Infinity;
+                      const isActive = currentTime >= line.time && currentTime < nextTime;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => {
+                            seekTo(line.time);
+                            if (!isPlaying) {
+                              playAudio(line.time);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${
+                            isActive
+                              ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
+                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                          }`}
+                        >
+                          <span>{line.text}</span>
+                          <span className="font-mono text-[10px] opacity-60 ml-2 shrink-0">{formatTime(line.time)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <textarea
+                    value={songNotes}
+                    onChange={(e) => setSongNotes(e.target.value)}
+                    placeholder="Real song lyrics will appear here automatically, or paste your chords and rehearsal notes..."
+                    rows={7}
+                    className="w-full text-xs font-mono p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
+                  />
+                )}
+                <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa] pt-1">
+                  <span>
+                    {syncedLyrics.length > 0
+                      ? `${syncedLyrics.length} synchronized lines • tap line to jump`
+                      : "Persisted offline in browser IndexedDB."}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isExportingPdf || (!songNotes && syncedLyrics.length === 0)}
+                      onClick={async () => {
+                        const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
+                        if (!content) return;
+                        setIsExportingPdf(true);
+                        try {
+                          await downloadLyricsPdf({
+                            title: lyricsTrackInfo?.title || file?.name || "Song Lyrics",
+                            artist: lyricsTrackInfo?.artist || "",
+                            lyrics: content,
+                            syncedLyrics,
+                            includeTimestamps: lyricsMode === "karaoke" && syncedLyrics.length > 0,
+                          });
+                        } finally {
+                          setIsExportingPdf(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                      title="Download formatted printable PDF of these lyrics"
+                    >
+                      {isExportingPdf ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <span>Generating PDF...</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileDown className="h-3 w-3 text-[#fb6b6a]" />
+                          <span>Download PDF</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!songNotes && syncedLyrics.length === 0}
+                      onClick={() => {
+                        const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
+                        if (!content) return;
+                        navigator.clipboard.writeText(content);
+                        setLyricsCopied(true);
+                        setTimeout(() => setLyricsCopied(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                    >
+                      {lyricsCopied ? (
+                        <>
+                          <Check className="h-3 w-3 text-green-500" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Copy Lyrics</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p
+                onClick={() => setShowLyricsPanel(true)}
+                className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[#f4f4f5] transition-colors"
+              >
+                {songNotes || "No lyrics loaded yet. Click to expand or type song name above to fetch real lyrics."}
+              </p>
+            )}
+          </Card>
         </div>
 
         {/* ========================================================================= */}
@@ -2028,293 +2339,6 @@ export default function StemStudio() {
                 );
               })}
             </div>
-          </Card>
-
-          {/* Song Notes & Rehearsal Lyrics (PRD Section 5.1 M9 & Live Karaoke Sync) */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
-                  <FileText className="h-4 w-4 text-[#fb6b6a]" />
-                  Song Notes & Lyrics
-                </span>
-                {lyricsTrackInfo && (
-                  <span className="hidden sm:inline-flex text-[10px] font-mono text-[#fb6b6a] border border-[#fb6b6a]/30 bg-[#fb6b6a]/10 px-2 py-0.5 rounded-[3px]">
-                    {lyricsTrackInfo.title} {lyricsTrackInfo.artist ? `• ${lyricsTrackInfo.artist}` : ""}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {showLyricsPanel && syncedLyrics.length > 0 && (
-                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c]">
-                    <button
-                      type="button"
-                      onClick={() => setLyricsMode("karaoke")}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                        lyricsMode === "karaoke"
-                          ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                      }`}
-                    >
-                      Karaoke Sync
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLyricsMode("edit")}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                        lyricsMode === "edit"
-                          ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                      }`}
-                    >
-                      Full / Edit
-                    </button>
-                  </div>
-                )}
-                {showLyricsPanel && lyricsData?.hasHindiOption && (
-                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c]">
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchScript("hinglish")}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                        lyricsScript === "hinglish"
-                          ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                      }`}
-                    >
-                      Hinglish
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchScript("hindi")}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${
-                        lyricsScript === "hindi"
-                          ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
-                      }`}
-                    >
-                      हिंदी (Hindi)
-                    </button>
-                  </div>
-                )}
-                {showLyricsPanel && (songNotes || syncedLyrics.length > 0) && (
-                  <button
-                    type="button"
-                    disabled={isExportingPdf}
-                    onClick={async () => {
-                      const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
-                      if (!content) return;
-                      setIsExportingPdf(true);
-                      try {
-                        await downloadLyricsPdf({
-                          title: lyricsTrackInfo?.title || file?.name || "Song Lyrics",
-                          artist: lyricsTrackInfo?.artist || "",
-                          lyrics: content,
-                          syncedLyrics,
-                          includeTimestamps: lyricsMode === "karaoke" && syncedLyrics.length > 0,
-                        });
-                      } finally {
-                        setIsExportingPdf(false);
-                      }
-                    }}
-                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50"
-                    title="Download printable PDF of lyrics"
-                  >
-                    {isExportingPdf ? (
-                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                    ) : (
-                      <FileDown className="h-2.5 w-2.5 text-[#fb6b6a]" />
-                    )}
-                    <span>PDF</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowLyricsPanel(!showLyricsPanel)}
-                  className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors cursor-pointer"
-                >
-                  {showLyricsPanel ? (
-                    <>
-                      <span>Collapse</span>
-                      <ChevronUp className="h-3 w-3" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Expand</span>
-                      <ChevronDown className="h-3 w-3" />
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Online Lyrics Search Bar */}
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa]" />
-                <input
-                  type="text"
-                  value={lyricsSearchInput}
-                  onChange={(e) => {
-                    setLyricsSearchInput(e.target.value);
-                    if (lyricsNotFoundNotice) setLyricsNotFoundNotice(false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      handleLyricsSearch();
-                    }
-                  }}
-                  placeholder="Search song title or artist for real lyrics (e.g. Kesariya, Shape of You, Tum Hi Ho)..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => handleLyricsSearch()}
-                disabled={isFetchingLyrics}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-[#fb6b6a] text-white text-xs hover:bg-[#ea5857] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                {isFetchingLyrics ? (
-                  <>
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Searching...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3 w-3" />
-                    Fetch Lyrics
-                  </>
-                )}
-              </button>
-            </div>
-
-            {lyricsNotFoundNotice && (
-              <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-[4px] flex items-center justify-between">
-                <span>No online lyrics found for &quot;{lyricsSearchInput || file?.name}&quot;. Try typing the exact song title and artist above, or paste lyrics manually below.</span>
-                <button
-                  type="button"
-                  onClick={() => setLyricsNotFoundNotice(false)}
-                  className="text-amber-600 dark:text-amber-400 hover:opacity-75 text-xs ml-2"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            {showLyricsPanel ? (
-              <div className="space-y-2">
-                {lyricsMode === "karaoke" && syncedLyrics.length > 0 ? (
-                  <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
-                    {syncedLyrics.map((line, idx) => {
-                      const nextTime = syncedLyrics[idx + 1]?.time ?? Infinity;
-                      const isActive = currentTime >= line.time && currentTime < nextTime;
-                      return (
-                        <div
-                          key={idx}
-                          onClick={() => {
-                            seekTo(line.time);
-                            if (!isPlaying) {
-                              playAudio(line.time);
-                            }
-                          }}
-                          className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${
-                            isActive
-                              ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
-                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
-                          }`}
-                        >
-                          <span>{line.text}</span>
-                          <span className="font-mono text-[10px] opacity-60 ml-2 shrink-0">{formatTime(line.time)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <textarea
-                    value={songNotes}
-                    onChange={(e) => setSongNotes(e.target.value)}
-                    placeholder="Real song lyrics will appear here automatically, or paste your chords and rehearsal notes..."
-                    rows={7}
-                    className="w-full text-xs font-mono p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
-                  />
-                )}
-                <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa] pt-1">
-                  <span>
-                    {syncedLyrics.length > 0
-                      ? `${syncedLyrics.length} synchronized lines • tap line to jump`
-                      : "Persisted offline in browser IndexedDB."}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isExportingPdf || (!songNotes && syncedLyrics.length === 0)}
-                      onClick={async () => {
-                        const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
-                        if (!content) return;
-                        setIsExportingPdf(true);
-                        try {
-                          await downloadLyricsPdf({
-                            title: lyricsTrackInfo?.title || file?.name || "Song Lyrics",
-                            artist: lyricsTrackInfo?.artist || "",
-                            lyrics: content,
-                            syncedLyrics,
-                            includeTimestamps: lyricsMode === "karaoke" && syncedLyrics.length > 0,
-                          });
-                        } finally {
-                          setIsExportingPdf(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
-                      title="Download formatted printable PDF of these lyrics"
-                    >
-                      {isExportingPdf ? (
-                        <>
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                          <span>Generating PDF...</span>
-                        </>
-                      ) : (
-                        <>
-                          <FileDown className="h-3 w-3 text-[#fb6b6a]" />
-                          <span>Download PDF</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!songNotes && syncedLyrics.length === 0}
-                      onClick={() => {
-                        const content = songNotes || syncedLyrics.map((l) => l.text).join("\n");
-                        if (!content) return;
-                        navigator.clipboard.writeText(content);
-                        setLyricsCopied(true);
-                        setTimeout(() => setLyricsCopied(false), 2000);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
-                    >
-                      {lyricsCopied ? (
-                        <>
-                          <Check className="h-3 w-3 text-green-500" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy Lyrics</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p
-                onClick={() => setShowLyricsPanel(true)}
-                className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[#f4f4f5] transition-colors"
-              >
-                {songNotes || "No lyrics loaded yet. Click to expand or type song name above to fetch real lyrics."}
-              </p>
-            )}
           </Card>
         </div>
       </div>

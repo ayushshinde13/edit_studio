@@ -39,7 +39,13 @@ import {
   ArrowDown,
   AudioLines,
 } from "lucide-react";
-import { fetchSongLyrics, extractId3Tags, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
+import {
+  fetchSongLyrics,
+  extractId3Tags,
+  isGenericAudioFilename,
+  parseLrc,
+  SyncedLyricLine,
+} from "@/lib/audio/lyrics";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
@@ -303,12 +309,26 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setIsFetchingLyrics(true);
     setLyricsNotFoundNotice(false);
     try {
-      const id3Meta = sourceFile ? await extractId3Tags(sourceFile) : undefined;
+      const strippedFileBase = file ? file.name.replace(/\.[^/.]+$/, "") : "";
+      const targetFile =
+        sourceFile ??
+        (file && (q.trim() === file.name || q.trim() === strippedFileBase) ? file : undefined);
+
+      const id3Meta = targetFile ? await extractId3Tags(targetFile) : undefined;
       if (id3Meta?.title) {
         setLyricsSearchInput(
           id3Meta.artist ? `${id3Meta.title} - ${id3Meta.artist}` : id3Meta.title
         );
       }
+
+      if (!id3Meta?.title && !id3Meta?.embeddedLyrics && isGenericAudioFilename(q)) {
+        setSyncedLyrics([]);
+        setLyricsTrackInfo(null);
+        setLyricsData(null);
+        setLyricsNotFoundNotice(true);
+        return;
+      }
+
       const result = await fetchSongLyrics(q, id3Meta);
       if (result && (result.plainLyrics.trim() || result.lines.length > 0)) {
         setSongNotes(result.plainLyrics);
@@ -1875,7 +1895,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
               {lyricsNotFoundNotice && (
                 <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-[4px] flex items-center justify-between">
-                  <span>No online lyrics found for &quot;{lyricsSearchInput || file?.name}&quot;. Try typing the exact song title and artist above, or paste lyrics manually below.</span>
+                  <span>
+                  {isGenericAudioFilename(lyricsSearchInput || file?.name || "")
+                    ? `Uploaded file "${file?.name || lyricsSearchInput}" has no song title tags. Type the exact song name above (e.g. "3:59 AM Divine") and click Fetch Lyrics.`
+                    : `No online lyrics found for "${lyricsSearchInput || file?.name}". Try editing the song title and artist above, or paste lyrics manually below.`}
+                </span>
                   <button
                     type="button"
                     onClick={() => setLyricsNotFoundNotice(false)}

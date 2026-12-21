@@ -182,100 +182,193 @@ function decodeId3TextBytes(encodingByte: number, payload: Uint8Array): string {
   }
 }
 
+function readNullOrDelimitedIso(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0) break;
+    out += String.fromCharCode(bytes[i]);
+  }
+  return out.trim();
+}
+
+function extractMp4Atoms(bytes: Uint8Array, meta: AudioId3Metadata) {
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  const text = decoder.decode(bytes);
+  const readAtom = (tag: string): string | undefined => {
+    const idx = text.indexOf(tag);
+    if (idx === -1) return undefined;
+    // Look ahead for 'data' atom within 48 bytes
+    const slice = bytes.subarray(idx + 4, Math.min(bytes.length, idx + 8192));
+    for (let j = 0; j + 12 < slice.length; j++) {
+      if (
+        slice[j] === 0x64 &&
+        slice[j + 1] === 0x61 &&
+        slice[j + 2] === 0x74 &&
+        slice[j + 3] === 0x61
+      ) {
+        const atomStart = idx + 4 + j;
+        if (atomStart >= 4) {
+          const dataAtomLen =
+            ((bytes[atomStart - 4] << 24) |
+              (bytes[atomStart - 3] << 16) |
+              (bytes[atomStart - 2] << 8) |
+              bytes[atomStart - 1]) >>>
+            0;
+          const payloadStart = atomStart + 12; // skip 'data' + 4 flags + 4 reserved
+          const payloadEnd =
+            dataAtomLen > 16
+              ? Math.min(bytes.length, atomStart - 4 + dataAtomLen)
+              : Math.min(bytes.length, payloadStart + 512);
+          if (payloadEnd > payloadStart) {
+            return decoder.decode(bytes.subarray(payloadStart, payloadEnd)).replace(/\0+$/, "").trim();
+          }
+        }
+        break;
+      }
+    }
+    return undefined;
+  };
+
+  const nam = readAtom("\xa9nam");
+  const art = readAtom("\xa9ART") || readAtom("aART");
+  const lyr = readAtom("\xa9lyr");
+  if (nam && !meta.title) meta.title = nam;
+  if (art && !meta.artist) meta.artist = art;
+  if (lyr && lyr.length > 10 && !meta.embeddedLyrics) meta.embeddedLyrics = lyr;
+}
+
+function extractVorbisComments(bytes: Uint8Array, meta: AudioId3Metadata) {
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const titleMatch = text.match(/(?:^|\0)TITLE=([^\0\r\n]{2,120})/i);
+  const artistMatch = text.match(/(?:^|\0)ARTIST=([^\0\r\n]{2,120})/i);
+  const lyricsMatch = text.match(/(?:^|\0)(?:LYRICS|UNSYNCEDLYRICS)=([^\0]{12,8000})/i);
+  if (titleMatch?.[1] && !meta.title) meta.title = titleMatch[1].trim();
+  if (artistMatch?.[1] && !meta.artist) meta.artist = artistMatch[1].trim();
+  if (lyricsMatch?.[1] && !meta.embeddedLyrics) meta.embeddedLyrics = lyricsMatch[1].trim();
+}
+
 /**
- * Reads ID3v2 tags (Title, Artist, and embedded USLT lyrics) directly from MP3 headers.
+ * Reads metadata tags (Title, Artist, embedded lyrics) from ID3v2 (up to 2MB),
+ * ID3v1 (last 128 bytes), MP4/M4A atoms, and OGG/FLAC Vorbis comments.
  */
 export async function extractId3Tags(file: File): Promise<AudioId3Metadata> {
   try {
     if (!file || file.size < 16) return {};
-    const buf = await file.slice(0, Math.min(file.size, 262144)).arrayBuffer();
+    const headLen = Math.min(file.size, 2 * 1024 * 1024);
+    const buf = await file.slice(0, headLen).arrayBuffer();
     const bytes = new Uint8Array(buf);
-
-    // Check "ID3" magic
-    if (bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) {
-      return {};
-    }
-
-    const version = bytes[3];
-    if (version < 3 || version > 4) return {};
-
-    const tagSize =
-      ((bytes[6] & 0x7f) << 21) |
-      ((bytes[7] & 0x7f) << 14) |
-      ((bytes[8] & 0x7f) << 7) |
-      (bytes[9] & 0x7f);
-    const limit = Math.min(bytes.length, 10 + tagSize);
-
-    let offset = 10;
-    // Skip extended header if flag bit 6 is set
-    if ((bytes[5] & 0x40) !== 0 && offset + 4 <= limit) {
-      const extSize =
-        version === 4
-          ? ((bytes[offset] & 0x7f) << 21) |
-            ((bytes[offset + 1] & 0x7f) << 14) |
-            ((bytes[offset + 2] & 0x7f) << 7) |
-            (bytes[offset + 3] & 0x7f)
-          : ((bytes[offset] << 24) |
-              (bytes[offset + 1] << 16) |
-              (bytes[offset + 2] << 8) |
-              bytes[offset + 3]) >>> 0;
-      offset += version === 4 ? extSize : extSize + 4;
-    }
-
     const meta: AudioId3Metadata = {};
-    while (offset + 10 <= limit) {
-      if (bytes[offset] === 0) break;
-      const frameId = String.fromCharCode(
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3]
-      );
-      if (!/^[A-Z0-9]{4}$/.test(frameId)) break;
 
-      const frameSize =
-        version === 4
-          ? ((bytes[offset + 4] & 0x7f) << 21) |
-            ((bytes[offset + 5] & 0x7f) << 14) |
-            ((bytes[offset + 6] & 0x7f) << 7) |
-            (bytes[offset + 7] & 0x7f)
-          : ((bytes[offset + 4] << 24) |
-              (bytes[offset + 5] << 16) |
-              (bytes[offset + 6] << 8) |
-              bytes[offset + 7]) >>> 0;
+    // 1. Check "ID3" v2 header
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      const version = bytes[3];
+      if (version >= 3 && version <= 4) {
+        const tagSize =
+          ((bytes[6] & 0x7f) << 21) |
+          ((bytes[7] & 0x7f) << 14) |
+          ((bytes[8] & 0x7f) << 7) |
+          (bytes[9] & 0x7f);
+        const limit = Math.min(bytes.length, 10 + tagSize);
 
-      offset += 10;
-      if (frameSize <= 0 || offset + frameSize > limit) break;
-
-      const payload = bytes.subarray(offset, offset + frameSize);
-      offset += frameSize;
-
-      if (frameId === "TIT2" && payload.length > 1) {
-        const text = decodeId3TextBytes(payload[0], payload.subarray(1));
-        if (text) meta.title = text;
-      } else if (frameId === "TPE1" && payload.length > 1) {
-        const text = decodeId3TextBytes(payload[0], payload.subarray(1));
-        if (text) meta.artist = text;
-      } else if (frameId === "USLT" && payload.length > 5) {
-        // USLT: 1 byte encoding, 3 bytes language, null-terminated content descriptor, then lyrics
-        const enc = payload[0];
-        let pos = 4;
-        if (enc === 1 || enc === 2) {
-          while (pos + 1 < payload.length && !(payload[pos] === 0 && payload[pos + 1] === 0)) {
-            pos += 2;
-          }
-          pos += 2;
-        } else {
-          while (pos < payload.length && payload[pos] !== 0) {
-            pos += 1;
-          }
-          pos += 1;
+        let offset = 10;
+        if ((bytes[5] & 0x40) !== 0 && offset + 4 <= limit) {
+          const extSize =
+            version === 4
+              ? ((bytes[offset] & 0x7f) << 21) |
+                ((bytes[offset + 1] & 0x7f) << 14) |
+                ((bytes[offset + 2] & 0x7f) << 7) |
+                (bytes[offset + 3] & 0x7f)
+              : ((bytes[offset] << 24) |
+                  (bytes[offset + 1] << 16) |
+                  (bytes[offset + 2] << 8) |
+                  bytes[offset + 3]) >>>
+                0;
+          offset += version === 4 ? extSize : extSize + 4;
         }
-        if (pos < payload.length) {
-          const text = decodeId3TextBytes(enc, payload.subarray(pos));
-          if (text && text.length > 10) meta.embeddedLyrics = text;
+
+        while (offset + 10 <= limit) {
+          if (bytes[offset] === 0) break;
+          const frameId = String.fromCharCode(
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3]
+          );
+          if (!/^[A-Z0-9]{4}$/.test(frameId)) break;
+
+          const frameSize =
+            version === 4
+              ? ((bytes[offset + 4] & 0x7f) << 21) |
+                ((bytes[offset + 5] & 0x7f) << 14) |
+                ((bytes[offset + 6] & 0x7f) << 7) |
+                (bytes[offset + 7] & 0x7f)
+              : ((bytes[offset + 4] << 24) |
+                  (bytes[offset + 5] << 16) |
+                  (bytes[offset + 6] << 8) |
+                  bytes[offset + 7]) >>>
+                0;
+
+          offset += 10;
+          if (frameSize <= 0 || offset + frameSize > limit) break;
+
+          if (frameId === "TIT2" || frameId === "TPE1" || frameId === "USLT") {
+            const payload = bytes.subarray(offset, offset + frameSize);
+            if (frameId === "TIT2" && payload.length > 1) {
+              const text = decodeId3TextBytes(payload[0], payload.subarray(1));
+              if (text) meta.title = text;
+            } else if (frameId === "TPE1" && payload.length > 1) {
+              const text = decodeId3TextBytes(payload[0], payload.subarray(1));
+              if (text) meta.artist = text;
+            } else if (frameId === "USLT" && payload.length > 5) {
+              const enc = payload[0];
+              let pos = 4;
+              if (enc === 1 || enc === 2) {
+                while (pos + 1 < payload.length && !(payload[pos] === 0 && payload[pos + 1] === 0)) {
+                  pos += 2;
+                }
+                pos += 2;
+              } else {
+                while (pos < payload.length && payload[pos] !== 0) {
+                  pos += 1;
+                }
+                pos += 1;
+              }
+              if (pos < payload.length) {
+                const text = decodeId3TextBytes(enc, payload.subarray(pos));
+                if (text && text.length > 10) meta.embeddedLyrics = text;
+              }
+            }
+          }
+          offset += frameSize;
         }
       }
+    }
+
+    // 2. Fallback: Check ID3v1 "TAG" in the last 128 bytes
+    if (!meta.title && file.size >= 128) {
+      const tailBuf = await file.slice(file.size - 128, file.size).arrayBuffer();
+      const tail = new Uint8Array(tailBuf);
+      if (tail[0] === 0x54 && tail[1] === 0x41 && tail[2] === 0x47) {
+        const t = readNullOrDelimitedIso(tail.subarray(3, 33));
+        const a = readNullOrDelimitedIso(tail.subarray(33, 63));
+        if (t) meta.title = t;
+        if (a && !meta.artist) meta.artist = a;
+      }
+    }
+
+    // 3. Fallback: Check MP4/M4A atoms (first 512KB + last 256KB)
+    if (!meta.title && (/m4a|mp4|aac/i.test(file.type) || /\.(m4a|mp4|aac)$/i.test(file.name))) {
+      extractMp4Atoms(bytes.subarray(0, Math.min(bytes.length, 524288)), meta);
+      if (!meta.title && file.size > 524288) {
+        const tailLen = Math.min(file.size, 262144);
+        const tailBuf = await file.slice(file.size - tailLen, file.size).arrayBuffer();
+        extractMp4Atoms(new Uint8Array(tailBuf), meta);
+      }
+    }
+
+    // 4. Fallback: Check OGG/FLAC Vorbis comments
+    if (!meta.title && (/ogg|flac|opus/i.test(file.type) || /\.(ogg|flac|opus)$/i.test(file.name))) {
+      extractVorbisComments(bytes.subarray(0, Math.min(bytes.length, 262144)), meta);
     }
 
     return meta;
@@ -290,15 +383,28 @@ export async function extractId3Tags(file: File): Promise<AudioId3Metadata> {
 export function cleanSongQuery(raw: string): string {
   return raw
     .replace(/\.(mp3|wav|ogg|m4a|aac|flac|webm|mp4|opus)$/i, "")
-    .replace(/^\d+[\s\.\-_]+/, "")
+    .replace(/\b(\d{1,2})[-._](\d{2})\s*(am|pm)\b/gi, "$1:$2 $3")
+    .replace(/^\d{1,2}\s*[\.\)]\s+/, "")
+    .replace(/^\d{2}\s+-\s+/, "")
     .replace(/[\(\[\{].*?[\)\]\}]/g, "")
+    .replace(/\b[a-z0-9-]+\.(com|in|fm|org|net|pk|cc|co|me|info)\b/gi, "")
     .replace(
-      /(official\s*(music\s*)?video|official\s*audio|lyrics?|remaster(ed)?|hd|4k|ft\..*|feat\..*|\b\d+kbps\b|pagalworld|naasongs|djmaza|pendujatt|songs\.pk|mr-jatt)/gi,
+      /(official\s*(music\s*)?video|official\s*audio|full\s*song|lyrical\s*video|lyrics?|remaster(ed)?|lofi|slowed\s*\+?\s*reverb|hd|4k|ft\..*|feat\..*|\b\d+kbps\b|pagalworld|pagalall|raag\.?fm|audiotrimmer|naasongs|djmaza|pendujatt|songs\.?pk|mr-?jatt|djpunjab|koshalworld|ytmp3|y2mate|spotidown)/gi,
       ""
     )
     .replace(/[-_]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export function isGenericAudioFilename(raw: string): boolean {
+  const base = raw
+    .replace(/\.(mp3|wav|ogg|m4a|aac|flac|webm|mp4|opus)$/i, "")
+    .replace(/[\(\[\{].*?[\)\]\}]/g, "")
+    .trim();
+  return /^(whatsapp[\s_-]*audio|ptt|aud|audio|recording|voice[\s_-]*note|record|track|clip|untitled|vn|memo)[\s_-]*[\d\s\-_.:at]*$/i.test(
+    base
+  );
 }
 
 function normalizeHinglishQuery(text: string): string {
@@ -328,16 +434,31 @@ export function buildCandidateQueries(rawQuery: string, id3Meta?: AudioId3Metada
     add(cleanTitle);
   }
 
-  const base = cleanSongQuery(rawQuery);
-  const normalized = normalizeHinglishQuery(base);
-  const normWords = normalized.split(/\s+/).filter(Boolean);
-  const baseWords = base.split(/\s+/).filter(Boolean);
+  // Skip adding raw WhatsApp/recorder timestamps if we already have real ID3 tags
+  if (!(id3Meta?.title && isGenericAudioFilename(rawQuery))) {
+    const dashParts = rawQuery
+      .replace(/\.(mp3|wav|ogg|m4a|aac|flac|webm|mp4|opus)$/i, "")
+      .split(/\s+[-–|]\s+/)
+      .map((p) => cleanSongQuery(p))
+      .filter((p) => p.length >= 2);
 
-  add(base);
-  add(normalized);
-  if (normWords.length > 3) add(normWords.slice(0, 3).join(" "));
-  if (normWords.length > 4) add(normWords.slice(0, 4).join(" "));
-  if (baseWords.length > 3) add(baseWords.slice(0, 3).join(" "));
+    const base = cleanSongQuery(rawQuery);
+    const normalized = normalizeHinglishQuery(base);
+    const normWords = normalized.split(/\s+/).filter(Boolean);
+    const baseWords = base.split(/\s+/).filter(Boolean);
+
+    add(base);
+    add(normalized);
+    if (dashParts.length >= 2) {
+      add(`${dashParts[0]} ${dashParts[1]}`);
+      add(`${dashParts[1]} ${dashParts[0]}`);
+      add(dashParts[0]);
+      add(dashParts[1]);
+    }
+    if (normWords.length > 3) add(normWords.slice(0, 3).join(" "));
+    if (normWords.length > 4) add(normWords.slice(0, 4).join(" "));
+    if (baseWords.length > 3) add(baseWords.slice(0, 3).join(" "));
+  }
 
   return Array.from(seen);
 }
