@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Users,
   Eye,
@@ -11,6 +12,8 @@ import {
   Globe,
   Zap,
   RefreshCw,
+  Layers,
+  Clock,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import {
@@ -52,7 +55,13 @@ export default function AdminDashboardPage() {
 
   React.useEffect(() => {
     fetchDashboard();
+    const timer = setInterval(fetchDashboard, 15000);
+    return () => clearInterval(timer);
   }, [fetchDashboard]);
+
+  const serviceBreakdown: any[] = charts?.serviceBreakdown || [];
+  const recentActivity: any[] = charts?.recentActivity || [];
+  const rangeLabel = dateRange === "today" ? "Today" : dateRange === "7d" ? "Last 7 Days" : "Last 30 Days";
 
   const hasCategoryData = charts?.categoryShare && charts.categoryShare.length > 0;
   const hasToolData = charts?.topTools && charts.topTools.length > 0;
@@ -303,14 +312,29 @@ export default function AdminDashboardPage() {
         <Card className="p-4 border-[#27272a] bg-[#121215]">
           <span className="text-xs font-semibold text-white mb-3 flex items-center gap-1.5">
             <Globe className="h-3.5 w-3.5 text-[#fb6b6a]" />
-            Top Countries (Edge Geo Headers)
+            Visitor Countries ({rangeLabel})
           </span>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {hasGeoCountries ? (
               charts.geoCountries.map((c: any) => (
-                <div key={c.code} className="flex items-center justify-between text-xs">
-                  <span className="text-[#a1a1aa]">{c.code} - {c.name}</span>
-                  <span className="font-mono text-white text-[11px]">{c.visits} ({c.percentage}%)</span>
+                <div key={c.code} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#f4f4f5] font-medium">
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272a] text-[#fb6b6a] mr-1.5">
+                        {c.code}
+                      </span>
+                      {c.name}
+                    </span>
+                    <span className="font-mono text-white text-[11px]">
+                      {c.visits} ({c.percentage}%)
+                    </span>
+                  </div>
+                  <div className="h-1 w-full bg-[#18181c] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#fb6b6a] rounded-full"
+                      style={{ width: `${c.percentage}%` }}
+                    />
+                  </div>
                 </div>
               ))
             ) : (
@@ -323,14 +347,16 @@ export default function AdminDashboardPage() {
 
         <Card className="p-4 border-[#27272a] bg-[#121215]">
           <span className="text-xs font-semibold text-white mb-3 block">
-            Top Cities
+            Top Visitor Cities ({rangeLabel})
           </span>
           <div className="space-y-2">
             {hasTopCities ? (
               charts.topCities.map((c: any) => (
-                <div key={c.city} className="flex items-center justify-between text-xs">
-                  <span className="text-[#a1a1aa]">{c.city}, {c.country}</span>
-                  <span className="font-mono text-[#fb6b6a] text-[11px] font-semibold">{c.visits} hits</span>
+                <div key={`${c.city}_${c.country}`} className="flex items-center justify-between text-xs py-1 border-b border-[#27272a]/40 last:border-none">
+                  <span className="text-[#f4f4f5]">
+                    {c.city} <span className="text-[#a1a1aa] font-mono text-[10px]">({c.country})</span>
+                  </span>
+                  <span className="font-mono text-sky-400 text-[11px] font-semibold">{c.visits} hits</span>
                 </div>
               ))
             ) : (
@@ -374,6 +400,113 @@ export default function AdminDashboardPage() {
               <span className="font-mono text-white text-[11px]">{wasmFallbackPct}%</span>
             </div>
           </div>
+        </Card>
+      </div>
+
+      {/* All Services Used Breakdown + Recent Visitors (Selected Window — Default 7 Days) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-[#27272a]">
+            <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
+              Services Used ({rangeLabel})
+            </span>
+            <Link href="/admin/logs" className="text-[11px] font-mono text-[#fb6b6a] hover:underline">
+              Full Logs &rarr;
+            </Link>
+          </div>
+          {serviceBreakdown.length === 0 ? (
+            <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
+              No services recorded in {rangeLabel.toLowerCase()} yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-[#f4f4f5]">
+                <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
+                  <tr>
+                    <th className="py-1.5 pr-2">Service / Tool</th>
+                    <th className="py-1.5 px-2">Category</th>
+                    <th className="py-1.5 px-2 text-right">Users</th>
+                    <th className="py-1.5 px-2 text-right">Opens</th>
+                    <th className="py-1.5 px-2 text-right">Exports</th>
+                    <th className="py-1.5 pl-2 text-right">Hits</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#27272a]/50">
+                  {serviceBreakdown.map((srv) => (
+                    <tr key={srv.tool} className="hover:bg-[#18181c]">
+                      <td className="py-2 pr-2 font-mono text-white font-medium">{srv.tool}</td>
+                      <td className="py-2 px-2 capitalize text-[#a1a1aa]">{srv.category}</td>
+                      <td className="py-2 px-2 text-right font-mono text-sky-400">
+                        {srv.uniqueUsers ?? 1}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-[#a1a1aa]">{srv.opens}</td>
+                      <td className="py-2 px-2 text-right font-mono text-[#10b981]">{srv.exports}</td>
+                      <td className="py-2 pl-2 text-right font-mono text-[#fb6b6a] font-semibold">
+                        {srv.totalHits}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-[#27272a]">
+            <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-sky-400" />
+              Recent Visitor Activity ({rangeLabel})
+            </span>
+            <Link href="/admin/logs" className="text-[11px] font-mono text-sky-400 hover:underline">
+              Inspect All &rarr;
+            </Link>
+          </div>
+          {recentActivity.length === 0 ? (
+            <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
+              No visitor hits recorded in {rangeLabel.toLowerCase()} yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto max-h-72 overflow-y-auto">
+              <table className="w-full text-left text-xs text-[#f4f4f5]">
+                <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
+                  <tr>
+                    <th className="py-1.5 pr-2">Visitor IP</th>
+                    <th className="py-1.5 px-2">Location</th>
+                    <th className="py-1.5 px-2">Service</th>
+                    <th className="py-1.5 px-2">Action</th>
+                    <th className="py-1.5 pl-2 text-right">Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#27272a]/50">
+                  {recentActivity.map((ev) => {
+                    const locParts = [ev.city && ev.city !== "Unknown" ? ev.city : "", ev.region || "", ev.country_code]
+                      .filter(Boolean);
+                    return (
+                      <tr key={ev.id} className="hover:bg-[#18181c]">
+                        <td className="py-2 pr-2 font-mono text-[11px] text-[#fb6b6a] whitespace-nowrap">
+                          {ev.ip_masked}
+                        </td>
+                        <td className="py-2 px-2 text-[11px] text-[#a1a1aa] whitespace-nowrap">
+                          {locParts.join(", ") || "Unknown"}
+                        </td>
+                        <td className="py-2 px-2 font-mono text-white">{ev.tool}</td>
+                        <td className="py-2 px-2 font-mono text-[10px] text-[#a1a1aa]">{ev.action}</td>
+                        <td className="py-2 pl-2 text-right font-mono text-[10px] text-[#a1a1aa] whitespace-nowrap">
+                          {new Date(ev.ts).toLocaleTimeString("en-IN", {
+                            timeZone: "Asia/Kolkata",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       </div>
     </div>

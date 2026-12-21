@@ -16,10 +16,10 @@ export async function trackEvents(req, res) {
   for (const item of eventList) {
     const eventPayload = {
       session_hash: item.session_hash || item.sessionId || "anon",
-      ip_hash: client.ipHash,
-      ip_masked: client.ipMasked,
-      country_code: client.countryCode,
-      city: client.city,
+      ip_hash: item.ip_hash || client.ipHash,
+      ip_masked: item.ip_masked || client.ipMasked,
+      country_code: item.country_code || client.countryCode,
+      city: item.city || client.city,
       category: item.category || "general",
       tool: item.tool || "General",
       action: item.action || "open",

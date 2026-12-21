@@ -39,13 +39,8 @@ import {
   ArrowDown,
   AudioLines,
 } from "lucide-react";
-import {
-  fetchSongLyrics,
-  extractId3Tags,
-  isGenericAudioFilename,
-  parseLrc,
-  SyncedLyricLine,
-} from "@/lib/audio/lyrics";
+import { fetchSongLyrics, extractId3Tags, isGenericAudioFilename, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
+import { analytics } from "@/lib/analytics/tracker";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
@@ -1239,6 +1234,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setVocalVolume(0);
     setVocalMuted(true);
     setMusicVolume(85);
+    analytics.track({ action: "tool_process", tool: toolId, category: "audio" });
   };
 
   const getSplitRanges = React.useCallback(
@@ -1286,6 +1282,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       const segBuf = sliceAudioBuffer(sourceBuf, startSec, endSec);
       const blob = await exportAudioBlobAsync(segBuf, ext, kbps, setExportProgress);
       triggerBlobDownload(blob, `${baseName}_${clipLabel}.${ext}`);
+      analytics.track({ action: "tool_export", tool: toolId, category: "audio" });
     } catch (err: any) {
       console.error("Split single export error:", err);
       alert("Error exporting audio clip. Please try again.");
@@ -1325,6 +1322,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         }
       }
       setExportProgress(100);
+      analytics.track({ action: "tool_export", tool: toolId, category: "audio" });
     } catch (err: any) {
       console.error("Split batch export error:", err);
       alert("Error exporting split clips. Please try again.");
@@ -1379,6 +1377,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         const zipBlob = new Blob([zipped.buffer as ArrayBuffer], { type: "application/zip" });
         triggerBlobDownload(zipBlob, `${baseName}_split_segments.zip`);
         setExportProgress(100);
+        analytics.track({ action: "tool_export", tool: toolId, category: "audio" });
         return;
       }
 
@@ -1472,6 +1471,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       }
 
       triggerBlobDownload(blob, filename);
+      analytics.track({
+        action: "tool_export",
+        tool: toolId === "video-to-audio" ? "video-to-audio" : toolId,
+        category: toolId === "video-to-audio" ? "video" : "audio",
+      });
     } catch (err) {
       console.error("Export error:", err);
       alert("Error exporting audio file. Please try again.");

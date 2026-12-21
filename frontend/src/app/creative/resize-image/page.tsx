@@ -17,6 +17,7 @@ import { Input } from "@/design-system/primitives/input";
 import { resizeImage } from "@/lib/image/imageProcessing";
 import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/tracker";
 
 interface ImageFileItem {
   id: string;
@@ -213,6 +214,7 @@ export default function ResizeImagePage() {
       const zipped = zipSync(zipData);
       const zipBlob = new Blob([zipped as unknown as BlobPart], { type: "application/zip" });
       triggerBlobDownload(zipBlob, `edito_resized_batch_${Date.now()}.zip`);
+      analytics.track({ action: "tool_export", tool: "resize-image", category: "image" });
     } catch (e) {
       console.error(e);
     } finally {
@@ -232,6 +234,7 @@ export default function ResizeImagePage() {
           await new Promise((r) => setTimeout(r, 150));
         }
       }
+      analytics.track({ action: "tool_export", tool: "resize-image", category: "image" });
     } catch (e) {
       console.error(e);
     } finally {
@@ -244,6 +247,7 @@ export default function ResizeImagePage() {
     try {
       const { blob, fileName } = await renderResizedItem(item, "image/png");
       triggerBlobDownload(blob, fileName);
+      analytics.track({ action: "tool_export", tool: "resize-image", category: "image" });
     } catch (e) {
       console.error(e);
     } finally {

@@ -29,7 +29,7 @@ let adminConfig = {
   retention_days: 90,
   excluded_ip_hashes: [] as string[],
   log_full_ip: false,
-  exclude_admin_session: true,
+  exclude_admin_session: false,
   alert_email: "admin@edito.studio",
 };
 
@@ -174,20 +174,66 @@ export async function getChartsData(range = "7d") {
         { name: "Video Studio", value: catMap.video, color: "#a855f7" },
       ].filter((c) => c.value > 0);
 
-  // 2. Real Top Tools
-  const toolMap: Record<string, { tool: string; opens: number; processes: number; exports: number }> = {};
-  for (const e of scoped) {
-    if (!toolMap[e.tool]) {
-      toolMap[e.tool] = { tool: e.tool, opens: 0, processes: 0, exports: 0 };
+  // 2. Real Top Tools & Full Service Breakdown
+  const toolMap: Record<
+    string,
+    {
+      tool: string;
+      category: string;
+      opens: number;
+      processes: number;
+      exports: number;
+      totalHits: number;
+      uniqueSet: Set<string>;
+      lastUsed: string;
     }
-    if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") toolMap[e.tool].opens++;
-    if (e.action === "process" || e.action === "tool_process") toolMap[e.tool].processes++;
-    if ((e.action === "export" || e.action === "tool_export") && e.ok) toolMap[e.tool].exports++;
+  > = {};
+  for (const e of scoped) {
+    const toolKey = e.tool || "General";
+    if (!toolMap[toolKey]) {
+      toolMap[toolKey] = {
+        tool: toolKey,
+        category: e.category || "general",
+        opens: 0,
+        processes: 0,
+        exports: 0,
+        totalHits: 0,
+        uniqueSet: new Set(),
+        lastUsed: e.ts,
+      };
+    }
+    const entry = toolMap[toolKey];
+    entry.totalHits++;
+    if (e.ip_hash) entry.uniqueSet.add(e.ip_hash);
+    if (new Date(e.ts) > new Date(entry.lastUsed)) entry.lastUsed = e.ts;
+    if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") entry.opens++;
+    if (e.action === "process" || e.action === "tool_process") entry.processes++;
+    if ((e.action === "export" || e.action === "tool_export") && e.ok) entry.exports++;
   }
 
-  const topTools = Object.values(toolMap)
-    .sort((a, b) => b.opens + b.processes + b.exports - (a.opens + a.processes + a.exports))
-    .slice(0, 8);
+  const serviceBreakdown = Object.values(toolMap)
+    .map(({ uniqueSet, ...rest }) => ({
+      ...rest,
+      uniqueUsers: uniqueSet.size,
+    }))
+    .sort((a, b) => b.totalHits + b.exports * 2 - (a.totalHits + a.exports * 2));
+
+  const topTools = serviceBreakdown.slice(0, 12);
+
+  const recentActivity = scoped.slice(0, 20).map((e) => ({
+    id: e.id,
+    ts: e.ts,
+    ip_masked: e.ip_masked,
+    country_code: e.country_code,
+    city: e.city,
+    region: e.metadata?.region || "",
+    category: e.category,
+    tool: e.tool,
+    action: e.action,
+    ok: e.ok,
+    device_class: e.device_class,
+    browser: e.browser,
+  }));
 
   // 3. Real Daily Trend Line
   const trendDays = range === "today" ? 1 : range === "30d" ? 30 : 7;
@@ -244,12 +290,23 @@ export async function getChartsData(range = "7d") {
     }
   }
   const totalGeo = Object.values(geoMap).reduce((a, b) => a + b, 0);
+  const regionDisplayNames =
+    typeof Intl !== "undefined" && Intl.DisplayNames
+      ? new Intl.DisplayNames(["en"], { type: "region" })
+      : null;
+  const formatCountryName = (code: string) => {
+    try {
+      return regionDisplayNames?.of(code) || code;
+    } catch {
+      return code;
+    }
+  };
   const geoCountries = Object.entries(geoMap)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
     .map(([code, visits]) => ({
       code,
-      name: code,
+      name: formatCountryName(code),
       visits,
       percentage: totalGeo > 0 ? Math.round((visits / totalGeo) * 100) : 0,
     }));
@@ -270,6 +327,8 @@ export async function getChartsData(range = "7d") {
   return {
     categoryShare,
     topTools,
+    serviceBreakdown,
+    recentActivity,
     trendLine,
     deviceSplit: devMap,
     deviceBreakdown,

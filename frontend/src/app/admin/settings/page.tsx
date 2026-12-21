@@ -18,7 +18,7 @@ import { Badge } from "@/design-system/primitives/badge";
 
 export default function AdminSettingsPage() {
   const [retentionDays, setRetentionDays] = React.useState(90);
-  const [excludeAdminSession, setExcludeAdminSession] = React.useState(true);
+  const [excludeAdminSession, setExcludeAdminSession] = React.useState(false);
   const [excludedIps, setExcludedIps] = React.useState<string[]>([]);
   const [newIpToExclude, setNewIpToExclude] = React.useState("");
   const [totalRows, setTotalRows] = React.useState(0);

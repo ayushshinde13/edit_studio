@@ -13,7 +13,7 @@ class MemoryStore {
       retentionDays: 90,
       excludedIpHashes: [],
       logFullIp: false,
-      excludeAdminSession: true,
+      excludeAdminSession: false,
       alertEmail: "admin@edito.studio",
       updatedAt: new Date().toISOString(),
     };
@@ -254,18 +254,56 @@ class MemoryStore {
         { name: "Video Studio", value: catCounts.video, color: "#a855f7" },
       ].filter((c) => c.value > 0);
 
-    // 2. Top tools leaderboard
+    // 2. Top tools leaderboard & full service breakdown
     const toolCounts = {};
     for (const e of scoped) {
-      if (!toolCounts[e.tool]) toolCounts[e.tool] = { tool: e.tool, opens: 0, processes: 0, exports: 0 };
-      if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") toolCounts[e.tool].opens++;
-      if (e.action === "process" || e.action === "tool_process") toolCounts[e.tool].processes++;
-      if ((e.action === "export" || e.action === "tool_export") && e.ok) toolCounts[e.tool].exports++;
+      const toolKey = e.tool || "General";
+      if (!toolCounts[toolKey]) {
+        toolCounts[toolKey] = {
+          tool: toolKey,
+          category: e.category || "general",
+          opens: 0,
+          processes: 0,
+          exports: 0,
+          totalHits: 0,
+          uniqueSet: new Set(),
+          lastUsed: e.ts || e.created_at,
+        };
+      }
+      const entry = toolCounts[toolKey];
+      entry.totalHits++;
+      if (e.ip_hash) entry.uniqueSet.add(e.ip_hash);
+      if (e.ts && (!entry.lastUsed || new Date(e.ts) > new Date(entry.lastUsed))) {
+        entry.lastUsed = e.ts;
+      }
+      if (e.action === "open" || e.action === "tool_open" || e.action === "page_view") entry.opens++;
+      if (e.action === "process" || e.action === "tool_process") entry.processes++;
+      if ((e.action === "export" || e.action === "tool_export") && e.ok) entry.exports++;
     }
 
-    const topTools = Object.values(toolCounts)
-      .sort((a, b) => b.opens + b.processes + b.exports - (a.opens + a.processes + a.exports))
-      .slice(0, 8);
+    const serviceBreakdown = Object.values(toolCounts)
+      .map(({ uniqueSet, ...rest }) => ({
+        ...rest,
+        uniqueUsers: uniqueSet.size,
+      }))
+      .sort((a, b) => b.totalHits + b.exports * 2 - (a.totalHits + a.exports * 2));
+
+    const topTools = serviceBreakdown.slice(0, 12);
+
+    const recentActivity = scoped.slice(0, 20).map((e) => ({
+      id: e.id,
+      ts: e.ts,
+      ip_masked: e.ip_masked,
+      country_code: e.country_code,
+      city: e.city,
+      region: e.metadata?.region || "",
+      category: e.category,
+      tool: e.tool,
+      action: e.action,
+      ok: e.ok,
+      device_class: e.device_class,
+      browser: e.browser,
+    }));
 
     // 3. Device & platform split
     const deviceCounts = { desktop: 0, mobile: 0, tablet: 0 };
@@ -321,12 +359,23 @@ class MemoryStore {
       }
     }
     const totalGeo = Object.values(geoMap).reduce((a, b) => a + b, 0);
+    const regionDisplayNames =
+      typeof Intl !== "undefined" && Intl.DisplayNames
+        ? new Intl.DisplayNames(["en"], { type: "region" })
+        : null;
+    const formatCountryName = (code) => {
+      try {
+        return regionDisplayNames?.of(code) || code;
+      } catch {
+        return code;
+      }
+    };
     const geoCountries = Object.entries(geoMap)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map(([code, visits]) => ({
         code,
-        name: code,
+        name: formatCountryName(code),
         visits,
         percentage: totalGeo > 0 ? Math.round((visits / totalGeo) * 100) : 0,
       }));
@@ -335,6 +384,8 @@ class MemoryStore {
     return {
       categoryShare,
       topTools,
+      serviceBreakdown,
+      recentActivity,
       trendLine,
       deviceSplit: deviceCounts,
       deviceBreakdown,

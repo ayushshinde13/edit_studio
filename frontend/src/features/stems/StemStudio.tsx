@@ -65,6 +65,7 @@ import {
 } from "@/lib/audio/pitchShift";
 import { useSearchParams } from "next/navigation";
 import { saveProject, getProject, type StoredProject } from "@/lib/storage/indexeddb";
+import { analytics } from "@/lib/analytics/tracker";
 import { formatTime, formatBytes } from "@/lib/utils";
 import { zipSync } from "fflate";
 
@@ -1085,6 +1086,12 @@ export default function StemStudio() {
 
       setHasSeparated(true);
       setIsProcessing(false);
+      analytics.track({
+        action: "tool_process",
+        tool: "stem-separator",
+        category: "audio",
+        metadata: { stemMode: mode },
+      });
       await saveProjectToDbRef.current(fileRef.current || undefined, nextStems, true);
 
       if (isPlayingRef.current) {
@@ -1317,6 +1324,12 @@ export default function StemStudio() {
         a.click();
         URL.revokeObjectURL(url);
       }
+      analytics.track({
+        action: "tool_export",
+        tool: "stem-separator",
+        category: "audio",
+        metadata: { option },
+      });
     } catch (err) {
       console.error(err);
     } finally {

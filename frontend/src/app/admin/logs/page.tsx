@@ -218,14 +218,21 @@ export default function AdminLogsPage() {
 
           <select
             value={countryFilter}
-            onChange={(e) => setCountryFilter(e.target.value)}
+            onChange={(e) => {
+              setCountryFilter(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
           >
             <option value="all">All Countries</option>
-            <option value="US">United States (US)</option>
             <option value="IN">India (IN)</option>
+            <option value="US">United States (US)</option>
             <option value="GB">United Kingdom (GB)</option>
+            <option value="CA">Canada (CA)</option>
+            <option value="AU">Australia (AU)</option>
+            <option value="AE">UAE (AE)</option>
             <option value="DE">Germany (DE)</option>
+            <option value="SG">Singapore (SG)</option>
             <option value="JP">Japan (JP)</option>
           </select>
 
@@ -284,7 +291,7 @@ export default function AdminLogsPage() {
                     {log.ip_masked}
                   </td>
                   <td className="p-2.5 whitespace-nowrap">
-                    {log.country_code} ({log.city})
+                    {log.city}{log.metadata?.region ? `, ${log.metadata.region}` : ""} ({log.country_code})
                   </td>
                   <td className="p-2.5 capitalize">{log.category}</td>
                   <td className="p-2.5 font-semibold text-white whitespace-nowrap">
@@ -381,7 +388,9 @@ export default function AdminLogsPage() {
                 <div>
                   <span className="text-[#a1a1aa] text-[10px]">Location:</span>
                   <div className="text-white">
-                    {selectedRow.city}, {selectedRow.country_code}
+                    {[selectedRow.city, selectedRow.metadata?.region, selectedRow.country_code]
+                      .filter(Boolean)
+                      .join(", ")}
                   </div>
                 </div>
               </div>

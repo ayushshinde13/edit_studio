@@ -24,11 +24,13 @@ class AnalyticsTracker {
       // Memory-only session ID (no tracking cookies)
       this.sessionHash = "s_" + Math.random().toString(36).substring(2, 12);
       // Respect Do Not Track or in-app opt-out
-      const dnt = navigator.doNotTrack === "1" || (window as any).doNotTrack === "1";
       const localOptOut = localStorage.getItem("edito_opt_out") === "true";
-      this.isOptedOut = dnt || localOptOut;
+      this.isOptedOut = localOptOut;
 
       window.addEventListener("beforeunload", () => this.flush());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") this.flush();
+      });
     }
   }
 
@@ -53,16 +55,22 @@ class AnalyticsTracker {
     delete sanitizedMetadata.text;
     delete sanitizedMetadata.query;
 
+    if (!sanitizedMetadata.timezone && typeof Intl !== "undefined") {
+      try {
+        sanitizedMetadata.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      } catch {}
+    }
+
     this.queue.push({
       ...event,
       session_hash: this.sessionHash,
       metadata: sanitizedMetadata,
     });
 
-    if (this.queue.length >= 5) {
+    if (this.queue.length >= 3) {
       this.flush();
     } else if (!this.flushTimer) {
-      this.flushTimer = setTimeout(() => this.flush(), 3500);
+      this.flushTimer = setTimeout(() => this.flush(), 500);
     }
   }
 
