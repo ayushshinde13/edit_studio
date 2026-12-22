@@ -62,6 +62,10 @@ import {
 import {
   transposeChord,
   TEMPO_PRESETS,
+  ensurePitchShiftWorklet,
+  createRealTimePitchShifter,
+  pitchShiftAudioBuffer,
+  type RealTimePitchShifterHandle,
 } from "@/lib/audio/pitchShift";
 import { useSearchParams } from "next/navigation";
 import { saveProject, getProject, type StoredProject } from "@/lib/storage/indexeddb";
@@ -117,7 +121,8 @@ function pickStemBuffer(stems: SeparatedStems, stemId: string, isTwoStem: boolea
 async function renderStemOffline(
   buffer: AudioBuffer,
   stemId: string,
-  preSeparated?: SeparatedStems | null
+  preSeparated?: SeparatedStems | null,
+  pitchSemitones = 0
 ): Promise<AudioBuffer> {
   const stems =
     preSeparated ||
@@ -125,17 +130,21 @@ async function renderStemOffline(
       mode: stemId === "vocals" ? "2stem" : "5stem",
     }));
 
-  if (stemId === "vocals") return stems.vocals;
-
-  if (!stems.drums || !stems.bass || !stems.other || !stems.guitar) {
-    const sub = await splitInstrumentalIntoSubStems(stems.instrumental);
-    stems.drums = sub.drums;
-    stems.bass = sub.bass;
-    stems.guitar = sub.guitar;
-    stems.other = sub.other;
+  let outBuf: AudioBuffer;
+  if (stemId === "vocals") {
+    outBuf = stems.vocals;
+  } else {
+    if (!stems.drums || !stems.bass || !stems.other || !stems.guitar) {
+      const sub = await splitInstrumentalIntoSubStems(stems.instrumental);
+      stems.drums = sub.drums;
+      stems.bass = sub.bass;
+      stems.guitar = sub.guitar;
+      stems.other = sub.other;
+    }
+    outBuf = pickStemBuffer(stems, stemId, false);
   }
 
-  return pickStemBuffer(stems, stemId, false);
+  return pitchSemitones !== 0 ? pitchShiftAudioBuffer(outBuf, pitchSemitones) : outBuf;
 }
 
 /**
@@ -146,7 +155,8 @@ async function renderMixOffline(
   buffer: AudioBuffer,
   activeStems: { id: string; volume: number }[],
   masterVol = 1.0,
-  preSeparated?: SeparatedStems | null
+  preSeparated?: SeparatedStems | null,
+  pitchSemitones = 0
 ): Promise<AudioBuffer> {
   const isTwoStem = activeStems.length <= 2;
   const stems =
@@ -185,7 +195,8 @@ async function renderMixOffline(
     src.start(0);
   }
 
-  return await offlineCtx.startRendering();
+  const rendered = await offlineCtx.startRendering();
+  return pitchSemitones !== 0 ? pitchShiftAudioBuffer(rendered, pitchSemitones) : rendered;
 }
 
 export default function StemStudio() {
@@ -233,9 +244,14 @@ export default function StemStudio() {
   const stemGainsRef = React.useRef<Map<string, GainNode>>(new Map());
   const playbackStartTimeRef = React.useRef<number>(0);
   const playbackStartOffsetRef = React.useRef<number>(0);
+  const pitchShifterRef = React.useRef<RealTimePitchShifterHandle | null>(null);
+  const playTokenRef = React.useRef<number>(0);
+  const pitchSemitonesRef = React.useRef<number>(pitchSemitones);
+  pitchSemitonesRef.current = pitchSemitones;
 
   // Audio Playback Engine stopAudio
   const stopAudio = React.useCallback(() => {
+    playTokenRef.current += 1;
     for (const src of activeSourcesRef.current) {
       try {
         src.onended = null;
@@ -251,6 +267,10 @@ export default function StemStudio() {
         activeSourceRef.current.disconnect();
       } catch {}
       activeSourceRef.current = null;
+    }
+    if (pitchShifterRef.current) {
+      pitchShifterRef.current.dispose();
+      pitchShifterRef.current = null;
     }
     setIsPlaying(false);
   }, []);
@@ -665,27 +685,47 @@ export default function StemStudio() {
     });
   }, []);
 
-  const playAudio = React.useCallback((offsetSec?: number) => {
+  // Preload AudioWorklet pitch shifter when decoded audio is ready
+  React.useEffect(() => {
+    if (decodedBuffer && typeof window !== "undefined") {
+      try {
+        ensurePitchShiftWorklet(getAudioContext());
+      } catch {}
+    }
+  }, [decodedBuffer]);
+
+  const playAudio = React.useCallback(async (offsetSec?: number) => {
     if (!decodedBuffer) {
       setIsPlaying(true);
       return;
     }
     stopAudio();
+    const myToken = ++playTokenRef.current;
 
     try {
       const ctx = getAudioContext();
       if (ctx.state === "suspended") {
-        ctx.resume();
+        await ctx.resume();
       }
+      if (myToken !== playTokenRef.current) return;
 
       const masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(masterVolume, ctx.currentTime);
       masterGain.connect(ctx.destination);
       masterGainRef.current = masterGain;
 
+      const pitchShifter = await createRealTimePitchShifter(ctx, pitchSemitonesRef.current);
+      if (myToken !== playTokenRef.current) {
+        pitchShifter.dispose();
+        return;
+      }
+      pitchShifter.output.connect(masterGain);
+      pitchShifterRef.current = pitchShifter;
+
       const currentSec = offsetSec !== undefined ? offsetSec : currentTime;
       const safeOffset = Math.max(0, Math.min(currentSec, decodedBuffer.duration - 0.05));
-      const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
+      // Playback speed strictly tracks tempoRate ONLY; pitch transposition runs independently via AudioWorklet
+      const effectiveRate = Math.max(0.25, Math.min(4, tempoRate));
 
       // Multi-Stem DSP Routing Engine (Vocals, Drums, Bass, Melodic/Other)
       stemGainsRef.current.clear();
@@ -711,7 +751,7 @@ export default function StemStudio() {
           stemGainsRef.current.set(stem.id, stemGain);
 
           src.connect(stemGain);
-          stemGain.connect(masterGain);
+          stemGain.connect(pitchShifter.input);
           src.start(scheduleTime, safeOffset);
           createdSources.push(src);
 
@@ -839,7 +879,7 @@ export default function StemStudio() {
           bgBusNode.connect(otherHp);
           otherHp.connect(stemGain);
         }
-        stemGain.connect(masterGain);
+        stemGain.connect(pitchShifter.input);
       });
 
       source.start(0, safeOffset);
@@ -860,7 +900,7 @@ export default function StemStudio() {
       console.error("Audio playback error:", e);
       setIsPlaying(true);
     }
-  }, [decodedBuffer, masterVolume, tempoRate, pitchSemitones, currentTime, stopAudio]);
+  }, [decodedBuffer, masterVolume, tempoRate, currentTime, stopAudio]);
 
   const seekTo = React.useCallback((targetTime: number) => {
     const clamped = Math.max(0, Math.min(targetTime, duration));
@@ -879,9 +919,12 @@ export default function StemStudio() {
     }
   }, [masterVolume]);
 
-  // Pitch & Tempo real-time sync across all active stem sources
+  // Live Pitch-only & Tempo-only real-time sync (changing Song Key never changes speed)
   React.useEffect(() => {
-    const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
+    if (pitchShifterRef.current) {
+      pitchShifterRef.current.setSemitones(pitchSemitones);
+    }
+    const effectiveRate = Math.max(0.25, Math.min(4, tempoRate));
     const now = getAudioContext().currentTime;
     for (const src of activeSourcesRef.current) {
       try {
@@ -908,7 +951,7 @@ export default function StemStudio() {
         let nextTime: number;
         if (decodedBuffer) {
           const ctx = getAudioContext();
-          const effectiveRate = Math.max(0.25, Math.min(4, tempoRate * Math.pow(2, pitchSemitones / 12)));
+          const effectiveRate = Math.max(0.25, Math.min(4, tempoRate));
           const elapsed = Math.max(0, ctx.currentTime - playbackStartTimeRef.current) * effectiveRate;
           nextTime = playbackStartOffsetRef.current + elapsed;
         } else {
@@ -946,7 +989,7 @@ export default function StemStudio() {
       animId = requestAnimationFrame(tick);
     }
     return () => cancelAnimationFrame(animId);
-  }, [isPlaying, duration, tempoRate, pitchSemitones, loopActive, loopA, loopB, metronomeActive, bpm, playMetronomeClick, decodedBuffer, seekTo, stopAudio]);
+  }, [isPlaying, duration, tempoRate, loopActive, loopA, loopB, metronomeActive, bpm, playMetronomeClick, decodedBuffer, seekTo, stopAudio]);
 
   // Handle Play toggle with optional Count-In
   const handleTogglePlay = () => {
@@ -1243,7 +1286,7 @@ export default function StemStudio() {
         // Build ZIP package containing each individual stem WAV file rendered via clean STFT DSP
         const zipData: Record<string, Uint8Array> = {};
         for (const stem of currentStems) {
-          const renderedBuf = await renderStemOffline(sourceBuf, stem.id, preSep);
+          const renderedBuf = await renderStemOffline(sourceBuf, stem.id, preSep, pitchSemitones);
           const wavBlob = audioBufferToWav(renderedBuf);
           const arrayBuf = await wavBlob.arrayBuffer();
           zipData[`${songBaseName}_${stem.name.toLowerCase().replace(/[^a-z0-9]/g, "_")}.wav`] = new Uint8Array(arrayBuf);
@@ -1263,7 +1306,7 @@ export default function StemStudio() {
           id: s.id,
           volume: s.id === "vocals" ? 0 : s.volume,
         }));
-        const rendered = await renderMixOffline(sourceBuf, karaokeStems, masterVolume, preSep);
+        const rendered = await renderMixOffline(sourceBuf, karaokeStems, masterVolume, preSep, pitchSemitones);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1277,7 +1320,7 @@ export default function StemStudio() {
           id: s.id,
           volume: s.id === "drums" ? 0 : s.volume,
         }));
-        const rendered = await renderMixOffline(sourceBuf, drumlessStems, masterVolume, preSep);
+        const rendered = await renderMixOffline(sourceBuf, drumlessStems, masterVolume, preSep, pitchSemitones);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1287,7 +1330,7 @@ export default function StemStudio() {
         URL.revokeObjectURL(url);
       } else if (option === "acapella") {
         // Acapella: Isolated vocals
-        const rendered = await renderStemOffline(sourceBuf, "vocals", preSep);
+        const rendered = await renderStemOffline(sourceBuf, "vocals", preSep, pitchSemitones);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1298,7 +1341,7 @@ export default function StemStudio() {
       } else if (option.startsWith("single_")) {
         const targetStemName = option.replace("single_", "").toLowerCase();
         const foundStem = currentStems.find((s) => s.name.toLowerCase() === targetStemName || s.id.toLowerCase() === targetStemName) || currentStems[0];
-        const rendered = await renderStemOffline(sourceBuf, foundStem.id, preSep);
+        const rendered = await renderStemOffline(sourceBuf, foundStem.id, preSep, pitchSemitones);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
@@ -1315,7 +1358,7 @@ export default function StemStudio() {
           else vol = s.muted ? 0 : s.volume;
           return { id: s.id, volume: vol };
         });
-        const rendered = await renderMixOffline(sourceBuf, mixStems, masterVolume, preSep);
+        const rendered = await renderMixOffline(sourceBuf, mixStems, masterVolume, preSep, pitchSemitones);
         const wavBlob = audioBufferToWav(rendered);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");

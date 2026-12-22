@@ -41,6 +41,11 @@ import {
 } from "lucide-react";
 import { fetchSongLyrics, extractId3Tags, isGenericAudioFilename, parseLrc, SyncedLyricLine } from "@/lib/audio/lyrics";
 import { analytics } from "@/lib/analytics/tracker";
+import {
+  createRealTimePitchShifter,
+  pitchShiftAudioBuffer,
+  type RealTimePitchShifterHandle,
+} from "@/lib/audio/pitchShift";
 import { downloadLyricsPdf } from "@/lib/audio/lyricsPdf";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
@@ -91,10 +96,6 @@ async function renderVocalRemoverOffline(
 
   const source = offlineCtx.createBufferSource();
   source.buffer = buffer;
-  if (pitchSemitones !== 0) {
-    const rate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
-    source.playbackRate.setValueAtTime(rate, 0);
-  }
 
   const masterGain = offlineCtx.createGain();
   masterGain.gain.setValueAtTime(1.0, 0);
@@ -254,7 +255,8 @@ async function renderVocalRemoverOffline(
   }
 
   source.start(0);
-  return await offlineCtx.startRendering();
+  const rendered = await offlineCtx.startRendering();
+  return pitchSemitones !== 0 ? pitchShiftAudioBuffer(rendered, pitchSemitones) : rendered;
 }
 
 export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
@@ -479,6 +481,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [mergedDuration, setMergedDuration] = React.useState(0);
   const mergerScrubbingRef = React.useRef(false);
   const playTokenRef = React.useRef(0);
+  const pitchShifterRef = React.useRef<RealTimePitchShifterHandle | null>(null);
+  const pitchSemitonesRef = React.useRef(pitchSemitones);
+  pitchSemitonesRef.current = pitchSemitones;
 
   // 9. Compress params
   const [compressionRatio, setCompressionRatio] = React.useState(60);
@@ -514,6 +519,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } catch { }
       activeSourceRef.current = null;
     }
+    if (pitchShifterRef.current) {
+      pitchShifterRef.current.dispose();
+      pitchShifterRef.current = null;
+    }
     setIsPlaying(false);
     setSplitActiveClip(null);
   }, []);
@@ -544,8 +553,15 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         const isStereo = decodedBuffer.numberOfChannels >= 2;
         const vVol = vocalMuted ? 0 : vocalVolume / 100;
         const mVol = musicMuted ? 0 : musicVolume / 100;
-        const effectiveRate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
-        source.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
+        source.playbackRate.setValueAtTime(1.0, ctx.currentTime);
+
+        const pitchShifter = await createRealTimePitchShifter(ctx, pitchSemitonesRef.current);
+        if (myToken !== playTokenRef.current) {
+          pitchShifter.dispose();
+          return;
+        }
+        pitchShifter.output.connect(ctx.destination);
+        pitchShifterRef.current = pitchShifter;
 
         let vocalNode: AudioNode;
         let bgBusNode: AudioNode;
@@ -690,14 +706,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         const vocalGain = ctx.createGain();
         vocalGain.gain.setValueAtTime(vVol, ctx.currentTime);
         vocalNode.connect(vocalGain);
-        vocalGain.connect(ctx.destination);
+        vocalGain.connect(pitchShifterRef.current ? pitchShifterRef.current.input : ctx.destination);
         vocalGainRef.current = vocalGain;
 
         // Music Gain Node
         const musicGain = ctx.createGain();
         musicGain.gain.setValueAtTime(mVol, ctx.currentTime);
         bgBusNode.connect(musicGain);
-        musicGain.connect(ctx.destination);
+        musicGain.connect(pitchShifterRef.current ? pitchShifterRef.current.input : ctx.destination);
         musicGainRef.current = musicGain;
       } else if (toolId === "speed") {
         source.playbackRate.setValueAtTime(speedVal, ctx.currentTime);
@@ -727,13 +743,21 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       source.onended = () => {
         if (activeSourceRef.current === source) {
           activeSourceRef.current = null;
-          setIsPlaying(false);
+          if (pitchShifterRef.current) {
+      pitchShifterRef.current.dispose();
+      pitchShifterRef.current = null;
+    }
+    setIsPlaying(false);
         }
       };
       setIsPlaying(true);
     } catch (e) {
       console.error("Playback error:", e);
-      setIsPlaying(false);
+      if (pitchShifterRef.current) {
+      pitchShifterRef.current.dispose();
+      pitchShifterRef.current = null;
+    }
+    setIsPlaying(false);
     }
   }, [
     decodedBuffer,
@@ -857,14 +881,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   }, [vocalMuted, vocalVolume, musicMuted, musicVolume, toolId]);
 
-  // Live real-time pitch transpose for Vocal Remover
+  // Live real-time pitch transpose for Vocal Remover (pitch-only, zero speed change)
   React.useEffect(() => {
-    if (toolId === "vocal-remover" && activeSourceRef.current) {
-      try {
-        const ctx = getAudioContext();
-        const effectiveRate = Math.max(0.25, Math.min(4, Math.pow(2, pitchSemitones / 12)));
-        activeSourceRef.current.playbackRate.setValueAtTime(effectiveRate, ctx.currentTime);
-      } catch { }
+    if (toolId === "vocal-remover" && pitchShifterRef.current) {
+      pitchShifterRef.current.setSemitones(pitchSemitones);
     }
   }, [pitchSemitones, toolId]);
 
