@@ -171,16 +171,16 @@ export function OverviewShowcase() {
             </div>
 
             <div className="animate-fade-up animate-delay-3 flex flex-wrap items-center gap-3 pt-1">
-              <Link href="/">
+              <a href="#studios">
                 <Button className="relative overflow-hidden h-10 px-5 text-xs font-semibold bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white transition-transform duration-200 hover:-translate-y-0.5">
                   <span
                     aria-hidden="true"
                     className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                   />
-                  <span className="relative">Explore All Tools</span>
+                  <span className="relative">Explore Studios</span>
                   <ArrowRight className="relative h-3.5 w-3.5 ml-1.5" />
                 </Button>
-              </Link>
+              </a>
               <Link href="/stems">
                 <Button
                   variant="outline"
@@ -407,7 +407,7 @@ export function OverviewShowcase() {
       {/* ===================================================================== */}
       {/* THREE STUDIO PILLARS                                                  */}
       {/* ===================================================================== */}
-      <section className="space-y-4">
+      <section id="studios" className="space-y-4 scroll-mt-16">
         <ScrollReveal direction="left">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
@@ -418,13 +418,6 @@ export function OverviewShowcase() {
                 Switch effortlessly between audio engineering, photo processing, and video utilities.
               </p>
             </div>
-            <Link
-              href="/"
-              className="text-xs font-semibold text-[var(--accent-text)] dark:text-[#fb6b6a] hover:underline inline-flex items-center gap-1"
-            >
-              View all tools
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
           </div>
         </ScrollReveal>
 

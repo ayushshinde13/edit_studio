@@ -65,7 +65,7 @@ export function ResponsiveShell({ children }: { children: React.ReactNode }) {
   }
 
   const mobileTabs = [
-    { label: "Home", href: "/", icon: Home },
+    { label: "Home", href: "/overview", icon: Home },
     { label: "Studio", href: "/studio", icon: FolderHeart },
     { label: "Create", href: "#", icon: Plus, isCreate: true },
     { label: "Creative", href: "/creative", icon: Palette },

@@ -37,6 +37,9 @@ import {
   Search,
   Palette,
   X,
+  Check,
+  ChevronDown,
+  PanelRightClose,
 } from "lucide-react";
 import fixWebmDuration from "fix-webm-duration";
 import { Button } from "@/design-system/primitives/button";
@@ -503,7 +506,27 @@ export default function VideoStudioPage() {
   const [aspectRatio, setAspectRatio] = React.useState<AspectRatioId>("9:16");
   const [backdropColor, setBackdropColor] = React.useState("#09090b");
   const [activeTab, setActiveTab] = React.useState<SidebarTabId>("media");
+  const [blendMenuOpen, setBlendMenuOpen] = React.useState(false);
+  const blendDropdownRef = React.useRef<HTMLDivElement | null>(null);
   const [filterSearch, setFilterSearch] = React.useState("");
+
+  React.useEffect(() => {
+    if (!blendMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (blendDropdownRef.current && !blendDropdownRef.current.contains(ev.target as Node)) {
+        setBlendMenuOpen(false);
+      }
+    };
+    const handleEsc = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setBlendMenuOpen(false);
+    };
+    window.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      window.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [blendMenuOpen]);
   const [effectSearch, setEffectSearch] = React.useState("");
   const [timelineZoom, setTimelineZoom] = React.useState(56); // px per second
 
@@ -933,9 +956,17 @@ export default function VideoStudioPage() {
               ctx.restore();
             }
 
+            const isDefaultDarkBackdrop =
+              (backdropColor === "#09090b" || backdropColor === "#000000") &&
+              activeClip.effect !== "blur-fill";
+            const activeBlend = activeClip.blendMode || "source-over";
+
             ctx.save();
             ctx.globalAlpha = alpha;
-            ctx.globalCompositeOperation = activeClip.blendMode || "source-over";
+            ctx.globalCompositeOperation =
+              activeBlend !== "source-over" && isDefaultDarkBackdrop
+                ? "source-over"
+                : activeBlend;
             ctx.filter = combinedFilter;
 
             const fitRatio = Math.min(targetW / srcW, targetH / srcH);
@@ -989,6 +1020,15 @@ export default function VideoStudioPage() {
                 }
               } else {
                 ctx.drawImage(sourceEl, -drawW / 2, -drawH / 2, drawW, drawH);
+              }
+
+              // Self-blend pass when using blend modes over default dark canvas
+              if (activeBlend !== "source-over" && isDefaultDarkBackdrop) {
+                ctx.save();
+                ctx.globalCompositeOperation = activeBlend;
+                ctx.globalAlpha = alpha * 0.65;
+                ctx.drawImage(sourceEl, -drawW / 2, -drawH / 2, drawW, drawH);
+                ctx.restore();
               }
 
               // Chromatic Aberration & Glitch RGB Split + Slice Jitter
@@ -2728,20 +2768,20 @@ export default function VideoStudioPage() {
               const targetClip = selectedClip ?? clips[0] ?? null;
               const blendModes: Array<{ value: GlobalCompositeOperation; label: string }> = [
                 { value: "source-over", label: "Normal" },
+                { value: "darken", label: "Darken" },
                 { value: "multiply", label: "Multiply" },
+                { value: "lighten", label: "Lighten" },
                 { value: "screen", label: "Screen" },
                 { value: "overlay", label: "Overlay" },
-                { value: "soft-light", label: "Soft light" },
-                { value: "hard-light", label: "Hard light" },
-                { value: "darken", label: "Darken" },
-                { value: "lighten", label: "Lighten" },
-                { value: "color-dodge", label: "Color dodge" },
-                { value: "color-burn", label: "Color burn" },
-                { value: "difference", label: "Difference" },
               ];
+              const activeBlendMode = targetClip?.blendMode ?? "source-over";
+              const activeBlendLabel =
+                blendModes.find((b) => b.value === activeBlendMode)?.label ?? "Normal";
+              const rangeThumbClass =
+                "w-full h-1 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#8b5cf6] [&::-webkit-slider-thumb]:ring-4 [&::-webkit-slider-thumb]:ring-[#8b5cf6]/30 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#18181b] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-[#8b5cf6] [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#18181b]";
 
               return (
-                <div className="space-y-3.5">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
@@ -2749,35 +2789,41 @@ export default function VideoStudioPage() {
                       </span>
                       {targetClip && (
                         <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#1c1c21] px-1.5 py-0.5 text-[10px] font-mono text-[#6b7280] dark:text-[#d4d4d8]">
-                          <Film className="h-2.5 w-2.5" />
+                          <Play className="h-2.5 w-2.5" />
                           {Math.max(1, clips.findIndex((c) => c.id === targetClip.id) + 1)}
                         </span>
                       )}
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveTab("filters")}
-                      className="text-[10px] font-medium text-[#a855f7] hover:underline"
+                      onClick={() => {
+                        setBlendMenuOpen(false);
+                        setActiveTab("media");
+                      }}
+                      title="Back to Media panel"
+                      aria-label="Close Adjust colors panel"
+                      className="h-6 w-6 rounded-[4px] flex items-center justify-center text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#f4f4f5] dark:hover:bg-[#1c1c21] hover:text-[#111827] dark:hover:text-white transition-colors"
                     >
-                      Filters &rarr;
+                      <PanelRightClose className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
                   {targetClip ? (
                     <>
-                      <div className="space-y-3">
+                      <div className="space-y-4">
                         {/* Exposure */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             <span>Exposure</span>
-                            <span className="font-mono text-[#a855f7]">
-                              {targetClip.brightness - 100 >= 0
+                            <span className="font-mono text-[11px] text-[#a855f7]">
+                              {targetClip.brightness - 100 > 0
                                 ? `+${targetClip.brightness - 100}`
                                 : targetClip.brightness - 100}
                             </span>
                           </div>
                           <input
                             type="range"
+                            aria-label="Exposure"
                             min={30}
                             max={170}
                             step={1}
@@ -2786,26 +2832,27 @@ export default function VideoStudioPage() {
                               if (!selectedClipId) setSelectedClipId(targetClip.id);
                               updateClip(targetClip.id, { brightness: Number(e.target.value) });
                             }}
-                            className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#9333ea]"
+                            className={rangeThumbClass}
                             style={{
                               background:
-                                "linear-gradient(90deg, #18181b 0%, #52525b 48%, #ffffff 100%)",
+                                "linear-gradient(90deg, #3f3f46 0%, #71717a 45%, #ffffff 100%)",
                             }}
                           />
                         </div>
 
                         {/* Contrast */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             <span>Contrast</span>
-                            <span className="font-mono text-[#a855f7]">
-                              {targetClip.contrast - 100 >= 0
+                            <span className="font-mono text-[11px] text-[#a855f7]">
+                              {targetClip.contrast - 100 > 0
                                 ? `+${targetClip.contrast - 100}`
                                 : targetClip.contrast - 100}
                             </span>
                           </div>
                           <input
                             type="range"
+                            aria-label="Contrast"
                             min={30}
                             max={170}
                             step={1}
@@ -2814,26 +2861,27 @@ export default function VideoStudioPage() {
                               if (!selectedClipId) setSelectedClipId(targetClip.id);
                               updateClip(targetClip.id, { contrast: Number(e.target.value) });
                             }}
-                            className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#9333ea]"
+                            className={rangeThumbClass}
                             style={{
                               background:
-                                "linear-gradient(90deg, #18181b 0%, #52525b 48%, #ffffff 100%)",
+                                "linear-gradient(90deg, #3f3f46 0%, #71717a 45%, #ffffff 100%)",
                             }}
                           />
                         </div>
 
                         {/* Saturation */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             <span>Saturation</span>
-                            <span className="font-mono text-[#a855f7]">
-                              {targetClip.saturation - 100 >= 0
+                            <span className="font-mono text-[11px] text-[#a855f7]">
+                              {targetClip.saturation - 100 > 0
                                 ? `+${targetClip.saturation - 100}`
                                 : targetClip.saturation - 100}
                             </span>
                           </div>
                           <input
                             type="range"
+                            aria-label="Saturation"
                             min={0}
                             max={200}
                             step={1}
@@ -2842,19 +2890,19 @@ export default function VideoStudioPage() {
                               if (!selectedClipId) setSelectedClipId(targetClip.id);
                               updateClip(targetClip.id, { saturation: Number(e.target.value) });
                             }}
-                            className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#9333ea]"
+                            className={rangeThumbClass}
                             style={{
                               background:
-                                "linear-gradient(90deg, #3f3f46 0%, #71717a 45%, #4ade80 100%)",
+                                "linear-gradient(90deg, #3f3f46 0%, #71717a 48%, #4ade80 100%)",
                             }}
                           />
                         </div>
 
                         {/* Temperature */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             <span>Temperature</span>
-                            <span className="font-mono text-[#a855f7]">
+                            <span className="font-mono text-[11px] text-[#a855f7]">
                               {(targetClip.temperature ?? 0) > 0
                                 ? `+${targetClip.temperature}`
                                 : (targetClip.temperature ?? 0)}
@@ -2862,6 +2910,7 @@ export default function VideoStudioPage() {
                           </div>
                           <input
                             type="range"
+                            aria-label="Temperature"
                             min={-100}
                             max={100}
                             step={1}
@@ -2870,7 +2919,7 @@ export default function VideoStudioPage() {
                               if (!selectedClipId) setSelectedClipId(targetClip.id);
                               updateClip(targetClip.id, { temperature: Number(e.target.value) });
                             }}
-                            className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#9333ea]"
+                            className={rangeThumbClass}
                             style={{
                               background:
                                 "linear-gradient(90deg, #3b82f6 0%, #93c5fd 40%, #d4d4d8 50%, #fdba74 62%, #f97316 100%)",
@@ -2879,15 +2928,16 @@ export default function VideoStudioPage() {
                         </div>
 
                         {/* Transparency */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             <span>Transparency</span>
-                            <span className="font-mono text-[#a855f7]">
+                            <span className="font-mono text-[11px] text-[#a855f7]">
                               {targetClip.transparency ?? 0}%
                             </span>
                           </div>
                           <input
                             type="range"
+                            aria-label="Transparency"
                             min={0}
                             max={100}
                             step={1}
@@ -2896,35 +2946,70 @@ export default function VideoStudioPage() {
                               if (!selectedClipId) setSelectedClipId(targetClip.id);
                               updateClip(targetClip.id, { transparency: Number(e.target.value) });
                             }}
-                            className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#9333ea] bg-[#3f3f46]"
+                            className={rangeThumbClass}
+                            style={{
+                              background: `linear-gradient(90deg, #8b5cf6 0%, #8b5cf6 ${
+                                targetClip.transparency ?? 0
+                              }%, #3f3f46 ${targetClip.transparency ?? 0}%, #3f3f46 100%)`,
+                            }}
                           />
                         </div>
 
-                        {/* Blend mode */}
-                        <div className="space-y-1.5 pt-1">
-                          <label
-                            htmlFor="video-blend-mode"
-                            className="block text-[11px] font-medium text-[#111827] dark:text-[#e4e4e7]"
-                          >
+                        {/* Blend mode custom popover menu */}
+                        <div ref={blendDropdownRef} className="relative space-y-1.5 pt-1">
+                          <span className="block text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
                             Blend mode
-                          </label>
-                          <select
-                            id="video-blend-mode"
-                            value={targetClip.blendMode ?? "source-over"}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, {
-                                blendMode: e.target.value as GlobalCompositeOperation,
-                              });
-                            }}
-                            className="w-full h-8 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] px-2.5 text-xs text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:ring-1 focus:ring-[#9333ea]"
+                          </span>
+
+                          {blendMenuOpen && (
+                            <div
+                              role="listbox"
+                              aria-label="Blend mode options"
+                              className="absolute bottom-9 left-0 right-0 z-30 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#1c1c21] p-1.5 shadow-xl space-y-0.5"
+                            >
+                              {blendModes.map((bm) => {
+                                const isSelected = activeBlendMode === bm.value;
+                                return (
+                                  <button
+                                    key={bm.value}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => {
+                                      if (!selectedClipId) setSelectedClipId(targetClip.id);
+                                      updateClip(targetClip.id, { blendMode: bm.value });
+                                      setBlendMenuOpen(false);
+                                    }}
+                                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-[6px] text-xs text-left transition-colors ${
+                                      isSelected
+                                        ? "border border-[#111827]/70 dark:border-white/75 bg-[#f4f4f5] dark:bg-[#27272e] text-[#111827] dark:text-white font-medium"
+                                        : "border border-transparent text-[#374151] dark:text-[#e4e4e7] hover:bg-[#f4f4f5] dark:hover:bg-[#27272a]"
+                                    }`}
+                                  >
+                                    <span className="w-4 flex items-center justify-center shrink-0">
+                                      {isSelected && <Check className="h-3.5 w-3.5" />}
+                                    </span>
+                                    <span>{bm.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            aria-haspopup="listbox"
+                            aria-expanded={blendMenuOpen}
+                            onClick={() => setBlendMenuOpen((prev) => !prev)}
+                            className="w-full h-9 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] px-3 text-xs text-[#111827] dark:text-[#f4f4f5] flex items-center justify-between hover:border-[#8b5cf6] transition-colors"
                           >
-                            {blendModes.map((bm) => (
-                              <option key={bm.value} value={bm.value}>
-                                {bm.label}
-                              </option>
-                            ))}
-                          </select>
+                            <span>{activeBlendLabel}</span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa] transition-transform ${
+                                blendMenuOpen ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
                         </div>
                       </div>
 
@@ -2932,8 +3017,9 @@ export default function VideoStudioPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="w-full h-8 text-xs font-medium"
-                        onClick={() =>
+                        className="w-full h-9 text-xs font-medium border-[#e5e7eb] dark:border-[#27272a]"
+                        onClick={() => {
+                          setBlendMenuOpen(false);
                           updateClip(targetClip.id, {
                             brightness: 100,
                             contrast: 100,
@@ -2941,14 +3027,14 @@ export default function VideoStudioPage() {
                             temperature: 0,
                             transparency: 0,
                             blendMode: "source-over",
-                          })
-                        }
+                          });
+                        }}
                       >
                         <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> Reset
                       </Button>
                     </>
                   ) : (
-                    <p className="text-[11px] text-[#6b7280]">
+                    <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
                       Select or upload a clip on the timeline to adjust colors.
                     </p>
                   )}
