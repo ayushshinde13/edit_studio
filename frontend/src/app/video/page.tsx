@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Video,
+  Film,
   Maximize,
   Scissors,
   FileAudio,
@@ -22,6 +23,13 @@ export const metadata: Metadata = constructMetadata({
 
 export default function VideoHubPage() {
   const tools = [
+    {
+      title: "Video Editor Studio",
+      href: "/creative/video-studio",
+      desc: "Clipchamp-style multi-track timeline: upload media, split clips, zoom in/out effects, styled text overlays & music.",
+      icon: Film,
+      badge: "Pro Timeline",
+    },
     {
       title: "Video Watermark Remover",
       href: "/creative/remove-video-watermark",

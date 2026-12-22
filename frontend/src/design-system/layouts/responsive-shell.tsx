@@ -33,6 +33,7 @@ export function ResponsiveShell({ children }: { children: React.ReactNode }) {
     if (isAdmin) return;
     const videoPrefixes = [
       "/video",
+      "/creative/video-studio",
       "/creative/remove-video-watermark",
       "/creative/resize-video",
       "/creative/video-editor",

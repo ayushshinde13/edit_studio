@@ -405,6 +405,21 @@ export const TOOLS: ToolDefinition[] = [
     ]
   },
   {
+    id: "video-studio",
+    name: "Video Editor Studio",
+    slug: "video-studio",
+    category: "creative",
+    route: "/creative/video-studio",
+    title: "Online Timeline Video Editor - Split, Zoom Effects, Text Fonts & Media",
+    shortDesc: "Clipchamp-style multi-track video editor: split clips, Zoom In/Out effects, colored text fonts & media upload.",
+    description: "Full multi-track browser video editor with timeline splitting, Zoom In/Out motion effects, filters, styled text overlays, background audio tracks, and MP4 export.",
+    colorClass: "card-video",
+    iconName: "Film",
+    badge: "Pro Timeline",
+    seoTarget: "Online Multi-Track Video Editor Free",
+    keywords: ["online video editor", "clipchamp alternative", "split video timeline", "add text to video", "zoom in out video effect"]
+  },
+  {
     id: "video-editor",
     name: "Edit a Video",
     slug: "video-editor",

@@ -12,6 +12,7 @@ import {
   Eraser,
   FileAudio,
   FileText,
+  Film,
   Flame,
   FolderArchive,
   Gauge,
@@ -679,6 +680,23 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
         description:
           "Shorten clips, create slow-motion or fast-forward sequences, mute unwanted audio, or rip crisp soundtracks directly from any video.",
         tools: [
+          {
+            id: "video-studio",
+            name: "Video Editor Studio",
+            route: "/creative/video-studio",
+            badge: "Pro Timeline",
+            tagline: "Clipchamp-style timeline with clip split, zoom effects, color filters, styled text & music.",
+            icon: Film,
+            howToUse: [
+              "Upload videos, photos, and audio tracks in the Media Library and append them to the multi-track timeline.",
+              "Scrub the playhead and click Split to divide clips, reorder segments, adjust speed, or set fade in/out.",
+              "Apply Zoom In, Zoom Out, Pan Left/Right, Beat Pulse motion effects, color filters, and custom text overlays with font & color controls.",
+              "Click Export Video to render cleanly as MP4 or WebM inside your browser.",
+            ],
+            howItWorks:
+              "Composites multi-clip video and image timelines with per-clip motion keyframes, CSS/canvas color grading, animated typography, and mixed background audio right in the browser.",
+            outputs: "Edited multi-clip MP4 or WebM video with effects, text overlays, and music.",
+          },
           {
             id: "video-editor",
             name: "Video Trimmer & Speed Editor",

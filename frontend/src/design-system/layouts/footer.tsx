@@ -46,6 +46,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
   ];
 
   const videoTools = [
+    { label: "Video Editor Studio", href: "/creative/video-studio" },
     { label: "Remove Video Watermark", href: "/creative/remove-video-watermark" },
     { label: "Video Resizer & Ratio", href: "/creative/resize-video" },
     { label: "Video Clip Trimmer", href: "/creative/video-editor" },

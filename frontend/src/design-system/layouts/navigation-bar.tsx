@@ -68,6 +68,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
 
   const videoRoutePrefixes = [
     "/video",
+    "/creative/video-studio",
     "/creative/remove-video-watermark",
     "/creative/resize-video",
     "/creative/video-editor",
