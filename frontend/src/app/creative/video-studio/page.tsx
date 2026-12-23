@@ -15,7 +15,6 @@ import {
   Download,
   Play,
   Pause,
-  RotateCcw,
   Undo2,
   Redo2,
   Plus,
@@ -32,9 +31,6 @@ import {
   Loader2,
   SkipBack,
   Palette,
-  Check,
-  ChevronDown,
-  PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
 import fixWebmDuration from "fix-webm-duration";
@@ -50,6 +46,15 @@ import { TextPresetPanel } from "@/components/video-studio/TextPresetPanel";
 import { TextOverlayInspector } from "@/components/video-studio/TextOverlayInspector";
 import { FiltersPanel } from "@/components/video-studio/FiltersPanel";
 import { EffectsPanel } from "@/components/video-studio/EffectsPanel";
+import {
+  AdjustColorsPanel,
+  ClipColorValues,
+} from "@/components/video-studio/AdjustColorsPanel";
+import {
+  BlendModeId,
+  renderWebGLBlendCanvas,
+  renderWebGLColorAdjustCanvas,
+} from "@/lib/video/webglColorBlendEngine";
 import {
   FilterPresetId as SharedFilterPresetId,
   VIDEO_FILTER_PRESET_MAP,
@@ -105,12 +110,13 @@ interface VideoTimelineClip {
   effectSeed?: number;
   filter: FilterPresetId;
   filterIntensity: number; // 0..100
-  brightness: number; // 30..170 (100 = 0 Exposure)
-  contrast: number; // 30..170 (100 = 0 Contrast)
-  saturation: number; // 0..200 (100 = 0 Saturation)
-  temperature: number; // -100..100 (0 = neutral)
-  transparency: number; // 0..100 (0 = opaque)
-  blendMode: GlobalCompositeOperation; // "source-over" = Normal
+  exposure: number; // -100..100 (0 neutral)
+  contrast: number; // -100..100 (0 neutral)
+  saturation: number; // -100..100 (0 neutral)
+  temperature: number; // -100..100 (0 neutral)
+  transparency: number; // 0..100 (0 opaque, 100 invisible)
+  blendMode: BlendModeId; // "source-over" = Normal
+  layer?: 0 | 1; // 0 = Main Video track, 1 = Overlay Layer above Main track
   scale: number; // 50..250 (%)
   rotation: number; // -180..180
   flipX: boolean;
@@ -154,6 +160,7 @@ const ASPECT_PRESETS: Array<{ id: AspectRatioId; label: string; w: number; h: nu
 function recomputeSequentialStarts(clips: VideoTimelineClip[]): VideoTimelineClip[] {
   let cursor = 0;
   return clips.map((c) => {
+    if ((c.layer ?? 0) > 0) return c;
     const updated = { ...c, timelineStart: cursor };
     cursor += c.duration;
     return updated;
@@ -232,26 +239,6 @@ export default function VideoStudioPage() {
   const [activeTab, setActiveTab] = React.useState<SidebarTabId>("media");
   const [drawerOpen, setDrawerOpen] = React.useState(true);
   const [textPanelView, setTextPanelView] = React.useState<"presets" | "inspector">("presets");
-  const [blendMenuOpen, setBlendMenuOpen] = React.useState(false);
-  const blendDropdownRef = React.useRef<HTMLDivElement | null>(null);
-
-  React.useEffect(() => {
-    if (!blendMenuOpen) return;
-    const handleOutside = (ev: MouseEvent) => {
-      if (blendDropdownRef.current && !blendDropdownRef.current.contains(ev.target as Node)) {
-        setBlendMenuOpen(false);
-      }
-    };
-    const handleEsc = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setBlendMenuOpen(false);
-    };
-    window.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleEsc);
-    return () => {
-      window.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleEsc);
-    };
-  }, [blendMenuOpen]);
   const [timelineZoom, setTimelineZoom] = React.useState(56); // px per second
 
   const [selectedClipId, setSelectedClipId] = React.useState<string | null>(null);
@@ -300,6 +287,7 @@ export default function VideoStudioPage() {
   const timelineContainerRef = React.useRef<HTMLDivElement | null>(null);
   const idCounterRef = React.useRef(0);
   const stageClipBufferRef = React.useRef<HTMLCanvasElement | null>(null);
+  const stageLowerBufferRef = React.useRef<HTMLCanvasElement | null>(null);
   const objectUrlsRef = React.useRef<string[]>([]);
 
   const totalDuration = React.useMemo(() => {
@@ -389,7 +377,7 @@ export default function VideoStudioPage() {
     }
   };
 
-  const appendAssetToTimeline = (asset: MediaAsset) => {
+  const appendAssetToTimeline = (asset: MediaAsset, targetLayer: 0 | 1 = 0, insertAt?: number) => {
     pushSnapshot();
     idCounterRef.current += 1;
     if (asset.kind === "audio") {
@@ -421,7 +409,7 @@ export default function VideoStudioPage() {
       kind: asset.kind,
       name: asset.name,
       url: asset.url,
-      timelineStart: 0,
+      timelineStart: targetLayer === 1 ? Math.max(0, insertAt ?? currentTime) : 0,
       duration: asset.duration,
       sourceOffset: 0,
       sourceTotalDuration: asset.duration,
@@ -435,12 +423,13 @@ export default function VideoStudioPage() {
       effectSeed: 17 + idCounterRef.current,
       filter: "none",
       filterIntensity: 100,
-      brightness: 100,
-      contrast: 100,
-      saturation: 100,
+      exposure: 0,
+      contrast: 0,
+      saturation: 0,
       temperature: 0,
       transparency: 0,
       blendMode: "source-over",
+      layer: targetLayer,
       scale: 100,
       rotation: 0,
       flipX: false,
@@ -595,12 +584,12 @@ export default function VideoStudioPage() {
       ctx.fillStyle = backdropColor;
       ctx.fillRect(0, 0, targetW, targetH);
 
-      // 1. Active video or image clip at time `t`
-      const activeClip = clips.find(
-        (c) => t >= c.timelineStart && t <= c.timelineStart + c.duration + 0.001
-      );
+      // 1. Active video/image layers at time `t`, sorted bottom-to-top (layer 0, then layer 1 overlay)
+      const activeClips = clips
+        .filter((c) => t >= c.timelineStart && t <= c.timelineStart + c.duration + 0.001)
+        .sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
 
-      if (activeClip) {
+      for (const activeClip of activeClips) {
         const localT = Math.max(0, t - activeClip.timelineStart);
 
         // Fade In / Fade Out + Clip Transparency alpha
@@ -620,149 +609,130 @@ export default function VideoStudioPage() {
             ? videoElementsRef.current.get(activeClip.url)
             : imageElementsRef.current.get(activeClip.url);
 
-        if (sourceEl) {
-          const srcW =
-            sourceEl instanceof HTMLVideoElement ? sourceEl.videoWidth : sourceEl.naturalWidth;
-          const srcH =
-            sourceEl instanceof HTMLVideoElement ? sourceEl.videoHeight : sourceEl.naturalHeight;
+        if (!sourceEl) continue;
+        const srcW =
+          sourceEl instanceof HTMLVideoElement ? sourceEl.videoWidth : sourceEl.naturalWidth;
+        const srcH =
+          sourceEl instanceof HTMLVideoElement ? sourceEl.videoHeight : sourceEl.naturalHeight;
+        if (srcW <= 0 || srcH <= 0) continue;
 
-          if (srcW > 0 && srcH > 0) {
-            const activeFilterPreset = VIDEO_FILTER_PRESET_MAP[activeClip.filter];
-            const intensity01 = Math.max(
-              0,
-              Math.min(1, (activeClip.filterIntensity ?? 100) / 100)
-            );
-            // 1. Shared WebGL Filter pass (source media stays unbaked & intact)
-            const gradedFrame =
-              activeFilterPreset && activeFilterPreset.id !== "none" && intensity01 > 0.001
-                ? renderWebGLFilteredCanvas(
-                    sourceEl,
-                    Math.min(targetW, srcW),
-                    Math.min(targetH, srcH),
-                    activeFilterPreset.id,
-                    activeFilterPreset.params,
-                    intensity01,
-                    localT
-                  )
-                : null;
-            const filteredSource: CanvasImageSource = gradedFrame || sourceEl;
+        const gradeW = Math.min(targetW, srcW);
+        const gradeH = Math.min(targetH, srcH);
 
-            const tempVal = activeClip.temperature ?? 0;
-            const tempCss =
-              tempVal > 0
-                ? `sepia(${Math.round((tempVal / 100) * 26)}%) saturate(${Math.round(100 + (tempVal / 100) * 18)}%)`
-                : tempVal < 0
-                  ? `hue-rotate(${Math.round((Math.abs(tempVal) / 100) * 14)}deg)`
-                  : "";
-            const adjustFilterCss = `brightness(${activeClip.brightness}%) contrast(${activeClip.contrast}%) saturate(${activeClip.saturation}%) ${tempCss}`.trim();
-            const fitRatio = Math.min(targetW / srcW, targetH / srcH);
-            const drawW = srcW * fitRatio;
-            const drawH = srcH * fitRatio;
+        // STEP 1: Color Adjustments WebGL Shader (source -> exposure, contrast, saturation, temperature)
+        const hasColorAdj =
+          (activeClip.exposure ?? 0) !== 0 ||
+          (activeClip.contrast ?? 0) !== 0 ||
+          (activeClip.saturation ?? 0) !== 0 ||
+          (activeClip.temperature ?? 0) !== 0;
 
-            // 2. Shared WebGL Effect Module pass (works together with filters + trim/split)
-            const activeEffectMod =
-              activeClip.effect !== "none" ? VIDEO_EFFECT_MAP[activeClip.effect] : undefined;
+        const colorAdjustedSource: CanvasImageSource =
+          (hasColorAdj
+            ? renderWebGLColorAdjustCanvas(sourceEl, gradeW, gradeH, {
+                exposure: activeClip.exposure ?? 0,
+                contrast: activeClip.contrast ?? 0,
+                saturation: activeClip.saturation ?? 0,
+                temperature: activeClip.temperature ?? 0,
+              })
+            : null) || sourceEl;
 
-            let finalClipSource: CanvasImageSource = filteredSource;
-            let preFramedStageEffect = false;
+        // STEP 2: Filter WebGL Shader
+        const activeFilterPreset = VIDEO_FILTER_PRESET_MAP[activeClip.filter];
+        const intensity01 = Math.max(
+          0,
+          Math.min(1, (activeClip.filterIntensity ?? 100) / 100)
+        );
+        const filteredSource: CanvasImageSource =
+          (activeFilterPreset && activeFilterPreset.id !== "none" && intensity01 > 0.001
+            ? renderWebGLFilteredCanvas(
+                colorAdjustedSource,
+                gradeW,
+                gradeH,
+                activeFilterPreset.id,
+                activeFilterPreset.params,
+                intensity01,
+                localT
+              )
+            : null) || colorAdjustedSource;
 
-            if (activeEffectMod) {
-              if (!stageClipBufferRef.current) {
-                stageClipBufferRef.current = document.createElement("canvas");
-              }
-              const buf = stageClipBufferRef.current;
-              if (buf.width !== targetW || buf.height !== targetH) {
-                buf.width = targetW;
-                buf.height = targetH;
-              }
-              const bctx = buf.getContext("2d");
-              if (bctx) {
-                bctx.clearRect(0, 0, targetW, targetH);
-                bctx.save();
-                bctx.filter = adjustFilterCss;
-                bctx.translate(
-                  targetW / 2 + activeClip.panX * targetW,
-                  targetH / 2 + activeClip.panY * targetH
-                );
-                if (activeClip.rotation !== 0) {
-                  bctx.rotate((activeClip.rotation * Math.PI) / 180);
-                }
-                const userScale = activeClip.scale / 100;
-                bctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
-                bctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
-                bctx.restore();
+        // Frame the graded clip onto stage-sized transparent buffer with clip transforms
+        if (!stageClipBufferRef.current) {
+          stageClipBufferRef.current = document.createElement("canvas");
+        }
+        const clipBuf = stageClipBufferRef.current;
+        if (clipBuf.width !== targetW || clipBuf.height !== targetH) {
+          clipBuf.width = targetW;
+          clipBuf.height = targetH;
+        }
+        const bctx = clipBuf.getContext("2d");
+        if (!bctx) continue;
 
-                const fxOut = renderWebGLEffectCanvas(
-                  buf,
-                  targetW,
-                  targetH,
-                  activeEffectMod,
-                  activeClip.effectSettings,
-                  localT,
-                  activeClip.duration,
-                  activeClip.effectSeed ?? 17
-                );
-                if (fxOut) {
-                  finalClipSource = fxOut;
-                  preFramedStageEffect = true;
-                }
-              }
-            }
+        const fitRatio = Math.min(targetW / srcW, targetH / srcH);
+        const drawW = srcW * fitRatio;
+        const drawH = srcH * fitRatio;
 
-            const activeBlend = activeClip.blendMode || "source-over";
-            const isDefaultDarkBackdrop =
-              backdropColor === "#09090b" || backdropColor === "#000000";
+        bctx.clearRect(0, 0, targetW, targetH);
+        bctx.save();
+        bctx.translate(
+          targetW / 2 + activeClip.panX * targetW,
+          targetH / 2 + activeClip.panY * targetH
+        );
+        if (activeClip.rotation !== 0) {
+          bctx.rotate((activeClip.rotation * Math.PI) / 180);
+        }
+        const userScale = activeClip.scale / 100;
+        bctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
+        bctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
+        bctx.restore();
 
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.globalCompositeOperation =
-              activeBlend !== "source-over" && isDefaultDarkBackdrop
-                ? "source-over"
-                : activeBlend;
+        // STEP 3: Effects WebGL Shader
+        const activeEffectMod =
+          activeClip.effect !== "none" ? VIDEO_EFFECT_MAP[activeClip.effect] : undefined;
+        const fxCanvas = activeEffectMod
+          ? renderWebGLEffectCanvas(
+              clipBuf,
+              targetW,
+              targetH,
+              activeEffectMod,
+              activeClip.effectSettings,
+              localT,
+              activeClip.duration,
+              activeClip.effectSeed ?? 17
+            )
+          : null;
+        const topLayerCanvas = fxCanvas || clipBuf;
 
-            if (preFramedStageEffect) {
-              ctx.drawImage(finalClipSource, 0, 0, targetW, targetH);
-              if (activeBlend !== "source-over" && isDefaultDarkBackdrop) {
-                ctx.save();
-                ctx.globalCompositeOperation = activeBlend;
-                ctx.globalAlpha = alpha * 0.65;
-                ctx.drawImage(finalClipSource, 0, 0, targetW, targetH);
-                ctx.restore();
-              }
-            } else {
-              ctx.filter = adjustFilterCss;
-              ctx.translate(
-                targetW / 2 + activeClip.panX * targetW,
-                targetH / 2 + activeClip.panY * targetH
-              );
-              if (activeClip.rotation !== 0) {
-                ctx.rotate((activeClip.rotation * Math.PI) / 180);
-              }
-              const userScale = activeClip.scale / 100;
-              ctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
-              ctx.drawImage(finalClipSource, -drawW / 2, -drawH / 2, drawW, drawH);
+        // STEP 4: Transparency & Blend Mode WebGL Shader with lower layers
+        if (!stageLowerBufferRef.current) {
+          stageLowerBufferRef.current = document.createElement("canvas");
+        }
+        const lowerBuf = stageLowerBufferRef.current;
+        if (lowerBuf.width !== targetW || lowerBuf.height !== targetH) {
+          lowerBuf.width = targetW;
+          lowerBuf.height = targetH;
+        }
+        const lctx = lowerBuf.getContext("2d");
+        const blendedCanvas = lctx
+          ? (lctx.clearRect(0, 0, targetW, targetH),
+            lctx.drawImage(canvas, 0, 0, targetW, targetH),
+            renderWebGLBlendCanvas(
+              lowerBuf,
+              topLayerCanvas,
+              targetW,
+              targetH,
+              alpha,
+              activeClip.blendMode || "source-over"
+            ))
+          : null;
 
-              if (activeBlend !== "source-over" && isDefaultDarkBackdrop) {
-                ctx.save();
-                ctx.globalCompositeOperation = activeBlend;
-                ctx.globalAlpha = alpha * 0.65;
-                ctx.drawImage(finalClipSource, -drawW / 2, -drawH / 2, drawW, drawH);
-                ctx.restore();
-              }
-
-              if ((activeClip.temperature ?? 0) !== 0) {
-                const tv = activeClip.temperature ?? 0;
-                ctx.filter = "none";
-                ctx.globalCompositeOperation = "soft-light";
-                ctx.fillStyle =
-                  tv > 0
-                    ? `rgba(249, 115, 22, ${((tv / 100) * 0.35).toFixed(3)})`
-                    : `rgba(59, 130, 246, ${((Math.abs(tv) / 100) * 0.35).toFixed(3)})`;
-                ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
-              }
-            }
-            ctx.restore();
-          }
+        if (blendedCanvas) {
+          ctx.drawImage(blendedCanvas, 0, 0, targetW, targetH);
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.globalCompositeOperation = activeClip.blendMode || "source-over";
+          ctx.drawImage(topLayerCanvas, 0, 0, targetW, targetH);
+          ctx.restore();
         }
       }
 
@@ -797,12 +767,13 @@ export default function VideoStudioPage() {
   // Seek media elements cleanly when scrubbing or pausing
   const syncMediaForTime = React.useCallback(
     (t: number, playing: boolean) => {
-      const activeClip = clips.find(
+      const activeClips = clips.filter(
         (c) => t >= c.timelineStart && t <= c.timelineStart + c.duration + 0.001
       );
 
       for (const [url, v] of videoElementsRef.current.entries()) {
-        if (activeClip && activeClip.kind === "video" && activeClip.url === url) {
+        const activeClip = activeClips.find((c) => c.kind === "video" && c.url === url);
+        if (activeClip) {
           const desiredSrcT = Math.min(
             activeClip.sourceTotalDuration - 0.03,
             activeClip.sourceOffset + Math.max(0, t - activeClip.timelineStart) * activeClip.speed
@@ -976,6 +947,10 @@ export default function VideoStudioPage() {
       const second: VideoTimelineClip = {
         ...clipToSplit,
         id: `clip-${idCounterRef.current}`,
+        timelineStart:
+          (clipToSplit.layer ?? 0) > 0
+            ? Math.round(t * 100) / 100
+            : clipToSplit.timelineStart,
         duration: secondDur,
         sourceOffset: secondSrcOffset,
         effectSettings: clipToSplit.effectSettings ? { ...clipToSplit.effectSettings } : undefined,
@@ -987,6 +962,7 @@ export default function VideoStudioPage() {
         )
       );
       setSelectedClipId(second.id);
+      setSelectedClipIds([second.id]);
       setSelectedTextId(null);
       setSelectedAudioId(null);
     }
@@ -1100,12 +1076,13 @@ export default function VideoStudioPage() {
           effect: c.effect,
           effectSettings: c.effectSettings,
           effectSeed: c.effectSeed,
-          brightness: c.brightness,
-          contrast: c.contrast,
-          saturation: c.saturation,
-          temperature: c.temperature,
-          transparency: c.transparency,
-          blendMode: c.blendMode,
+          exposure: c.exposure ?? 0,
+          contrast: c.contrast ?? 0,
+          saturation: c.saturation ?? 0,
+          temperature: c.temperature ?? 0,
+          transparency: c.transparency ?? 0,
+          blendMode: c.blendMode ?? "source-over",
+          layer: c.layer ?? 0,
         })),
         updatedAt: Date.now(),
       };
@@ -1351,11 +1328,12 @@ export default function VideoStudioPage() {
             return;
           }
 
-          const activeClip = clips.find(
+          const activeExpClips = clips.filter(
             (c) => elapsed >= c.timelineStart && elapsed <= c.timelineStart + c.duration + 0.001
           );
           for (const [url, v] of expVideos.entries()) {
-            if (activeClip && activeClip.kind === "video" && activeClip.url === url) {
+            const activeClip = activeExpClips.find((c) => c.kind === "video" && c.url === url);
+            if (activeClip) {
               const desired = Math.min(
                 activeClip.sourceTotalDuration - 0.03,
                 activeClip.sourceOffset + (elapsed - activeClip.timelineStart) * activeClip.speed
@@ -1771,15 +1749,29 @@ export default function VideoStudioPage() {
                             </div>
                           </div>
                         </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => appendAssetToTimeline(asset)}
-                          className="h-6 px-2 text-[10px] shrink-0"
-                        >
-                          <Plus className="h-3 w-3 mr-0.5" /> Add
-                        </Button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => appendAssetToTimeline(asset, 0)}
+                            className="h-6 px-2 text-[10px]"
+                          >
+                            <Plus className="h-3 w-3 mr-0.5" /> Add
+                          </Button>
+                          {asset.kind !== "audio" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => appendAssetToTimeline(asset, 1, currentTime)}
+                              title="Add overlapping clip onto Overlay layer at playhead"
+                              className="h-6 px-1.5 text-[10px] border-[#8b5cf6]/40 text-[#c4b5fd] hover:bg-[#8b5cf6]/15"
+                            >
+                              Overlay
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1947,280 +1939,67 @@ export default function VideoStudioPage() {
             })()}
 
             {activeTab === "colors" && (() => {
-              const targetClip = selectedClip ?? clips[0] ?? null;
-              const blendModes: Array<{ value: GlobalCompositeOperation; label: string }> = [
-                { value: "source-over", label: "Normal" },
-                { value: "darken", label: "Darken" },
-                { value: "multiply", label: "Multiply" },
-                { value: "lighten", label: "Lighten" },
-                { value: "screen", label: "Screen" },
-                { value: "overlay", label: "Overlay" },
-              ];
-              const activeBlendMode = targetClip?.blendMode ?? "source-over";
-              const activeBlendLabel =
-                blendModes.find((b) => b.value === activeBlendMode)?.label ?? "Normal";
-              const rangeThumbClass =
-                "w-full h-1 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#8b5cf6] [&::-webkit-slider-thumb]:ring-4 [&::-webkit-slider-thumb]:ring-[#8b5cf6]/30 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#18181b] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-[#8b5cf6] [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#18181b]";
+              const effectiveSelectedIds = selectedClipIds.filter((id) =>
+                clips.some((c) => c.id === id)
+              );
+              const fallbackTarget = selectedClipId
+                ? clips.find((c) => c.id === selectedClipId) ?? null
+                : null;
+              const targetIds =
+                effectiveSelectedIds.length > 0
+                  ? effectiveSelectedIds
+                  : fallbackTarget
+                    ? [fallbackTarget.id]
+                    : [];
+              const targetClip =
+                targetIds.length > 0
+                  ? clips.find((c) => c.id === targetIds[0]) ?? null
+                  : null;
+              const colorValues: ClipColorValues | null = targetClip
+                ? {
+                    exposure: targetClip.exposure ?? 0,
+                    contrast: targetClip.contrast ?? 0,
+                    saturation: targetClip.saturation ?? 0,
+                    temperature: targetClip.temperature ?? 0,
+                    transparency: targetClip.transparency ?? 0,
+                    blendMode: targetClip.blendMode || "source-over",
+                  }
+                : null;
 
               return (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                        Adjust colors
-                      </span>
-                      {targetClip && (
-                        <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#1c1c21] px-1.5 py-0.5 text-[10px] font-mono text-[#6b7280] dark:text-[#d4d4d8]">
-                          <Play className="h-2.5 w-2.5" />
-                          {Math.max(1, clips.findIndex((c) => c.id === targetClip.id) + 1)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBlendMenuOpen(false);
-                        setActiveTab("media");
-                      }}
-                      title="Back to Media panel"
-                      aria-label="Close Adjust colors panel"
-                      className="h-6 w-6 rounded-[4px] flex items-center justify-center text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#f4f4f5] dark:hover:bg-[#1c1c21] hover:text-[#111827] dark:hover:text-white transition-colors"
-                    >
-                      <PanelRightClose className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {targetClip ? (
-                    <>
-                      <div className="space-y-4">
-                        {/* Exposure */}
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            <span>Exposure</span>
-                            <span className="font-mono text-[11px] text-[#a855f7]">
-                              {targetClip.brightness - 100 > 0
-                                ? `+${targetClip.brightness - 100}`
-                                : targetClip.brightness - 100}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Exposure"
-                            min={30}
-                            max={170}
-                            step={1}
-                            value={targetClip.brightness}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { brightness: Number(e.target.value) });
-                            }}
-                            className={rangeThumbClass}
-                            style={{
-                              background:
-                                "linear-gradient(90deg, #3f3f46 0%, #71717a 45%, #ffffff 100%)",
-                            }}
-                          />
-                        </div>
-
-                        {/* Contrast */}
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            <span>Contrast</span>
-                            <span className="font-mono text-[11px] text-[#a855f7]">
-                              {targetClip.contrast - 100 > 0
-                                ? `+${targetClip.contrast - 100}`
-                                : targetClip.contrast - 100}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Contrast"
-                            min={30}
-                            max={170}
-                            step={1}
-                            value={targetClip.contrast}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { contrast: Number(e.target.value) });
-                            }}
-                            className={rangeThumbClass}
-                            style={{
-                              background:
-                                "linear-gradient(90deg, #3f3f46 0%, #71717a 45%, #ffffff 100%)",
-                            }}
-                          />
-                        </div>
-
-                        {/* Saturation */}
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            <span>Saturation</span>
-                            <span className="font-mono text-[11px] text-[#a855f7]">
-                              {targetClip.saturation - 100 > 0
-                                ? `+${targetClip.saturation - 100}`
-                                : targetClip.saturation - 100}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Saturation"
-                            min={0}
-                            max={200}
-                            step={1}
-                            value={targetClip.saturation}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { saturation: Number(e.target.value) });
-                            }}
-                            className={rangeThumbClass}
-                            style={{
-                              background:
-                                "linear-gradient(90deg, #3f3f46 0%, #71717a 48%, #4ade80 100%)",
-                            }}
-                          />
-                        </div>
-
-                        {/* Temperature */}
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            <span>Temperature</span>
-                            <span className="font-mono text-[11px] text-[#a855f7]">
-                              {(targetClip.temperature ?? 0) > 0
-                                ? `+${targetClip.temperature}`
-                                : (targetClip.temperature ?? 0)}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Temperature"
-                            min={-100}
-                            max={100}
-                            step={1}
-                            value={targetClip.temperature ?? 0}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { temperature: Number(e.target.value) });
-                            }}
-                            className={rangeThumbClass}
-                            style={{
-                              background:
-                                "linear-gradient(90deg, #3b82f6 0%, #93c5fd 40%, #d4d4d8 50%, #fdba74 62%, #f97316 100%)",
-                            }}
-                          />
-                        </div>
-
-                        {/* Transparency */}
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            <span>Transparency</span>
-                            <span className="font-mono text-[11px] text-[#a855f7]">
-                              {targetClip.transparency ?? 0}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Transparency"
-                            min={0}
-                            max={100}
-                            step={1}
-                            value={targetClip.transparency ?? 0}
-                            onChange={(e) => {
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { transparency: Number(e.target.value) });
-                            }}
-                            className={rangeThumbClass}
-                            style={{
-                              background: `linear-gradient(90deg, #8b5cf6 0%, #8b5cf6 ${
-                                targetClip.transparency ?? 0
-                              }%, #3f3f46 ${targetClip.transparency ?? 0}%, #3f3f46 100%)`,
-                            }}
-                          />
-                        </div>
-
-                        {/* Blend mode custom popover menu */}
-                        <div ref={blendDropdownRef} className="relative space-y-1.5 pt-1">
-                          <span className="block text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">
-                            Blend mode
-                          </span>
-
-                          {blendMenuOpen && (
-                            <div
-                              role="listbox"
-                              aria-label="Blend mode options"
-                              className="absolute bottom-9 left-0 right-0 z-30 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#1c1c21] p-1.5 shadow-xl space-y-0.5"
-                            >
-                              {blendModes.map((bm) => {
-                                const isSelected = activeBlendMode === bm.value;
-                                return (
-                                  <button
-                                    key={bm.value}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={isSelected}
-                                    onClick={() => {
-                                      if (!selectedClipId) setSelectedClipId(targetClip.id);
-                                      updateClip(targetClip.id, { blendMode: bm.value });
-                                      setBlendMenuOpen(false);
-                                    }}
-                                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-[6px] text-xs text-left transition-colors ${
-                                      isSelected
-                                        ? "border border-[#111827]/70 dark:border-white/75 bg-[#f4f4f5] dark:bg-[#27272e] text-[#111827] dark:text-white font-medium"
-                                        : "border border-transparent text-[#374151] dark:text-[#e4e4e7] hover:bg-[#f4f4f5] dark:hover:bg-[#27272a]"
-                                    }`}
-                                  >
-                                    <span className="w-4 flex items-center justify-center shrink-0">
-                                      {isSelected && <Check className="h-3.5 w-3.5" />}
-                                    </span>
-                                    <span>{bm.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          <button
-                            type="button"
-                            aria-haspopup="listbox"
-                            aria-expanded={blendMenuOpen}
-                            onClick={() => setBlendMenuOpen((prev) => !prev)}
-                            className="w-full h-9 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] px-3 text-xs text-[#111827] dark:text-[#f4f4f5] flex items-center justify-between hover:border-[#8b5cf6] transition-colors"
-                          >
-                            <span>{activeBlendLabel}</span>
-                            <ChevronDown
-                              className={`h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa] transition-transform ${
-                                blendMenuOpen ? "rotate-180" : ""
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="w-full h-9 text-xs font-medium border-[#e5e7eb] dark:border-[#27272a]"
-                        onClick={() => {
-                          setBlendMenuOpen(false);
-                          updateClip(targetClip.id, {
-                            brightness: 100,
-                            contrast: 100,
-                            saturation: 100,
-                            temperature: 0,
-                            transparency: 0,
-                            blendMode: "source-over",
-                          });
-                        }}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> Reset
-                      </Button>
-                    </>
-                  ) : (
-                    <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-                      Select or upload a clip on the timeline to adjust colors.
-                    </p>
-                  )}
-                </div>
+                <AdjustColorsPanel
+                  values={colorValues}
+                  selectedClipCount={targetIds.length}
+                  onCheckpointUndo={pushSnapshot}
+                  onChangeValues={(patch) => {
+                    if (targetIds.length === 0) return;
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        targetIds.includes(c.id) ? { ...c, ...patch } : c
+                      )
+                    );
+                  }}
+                  onResetColors={() => {
+                    if (targetIds.length === 0) return;
+                    pushSnapshot();
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        targetIds.includes(c.id)
+                          ? {
+                              ...c,
+                              exposure: 0,
+                              contrast: 0,
+                              saturation: 0,
+                              temperature: 0,
+                              transparency: 0,
+                              blendMode: "source-over",
+                            }
+                          : c
+                      )
+                    );
+                  }}
+                  onCollapse={() => setDrawerOpen(false)}
+                />
               );
             })()}
 
@@ -2734,6 +2513,55 @@ export default function VideoStudioPage() {
               </div>
             </div>
 
+            {/* Track 2A: Overlay Video / Layer Track (Layer 1 — composites over Video Track below) */}
+            {clips.some((c) => (c.layer ?? 0) === 1) && (
+              <div className="flex items-center min-h-[52px] border-b border-[#27272a]/70 bg-[#12101a]">
+                <div className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#c4b5fd] border-r border-[#27272a]">
+                  <Film className="h-3 w-3 text-[#8b5cf6]" />
+                  <span>Overlay</span>
+                </div>
+                <div className="relative flex-1 h-12">
+                  {clips
+                    .filter((c) => (c.layer ?? 0) === 1)
+                    .map((c) => {
+                      const leftPx = c.timelineStart * timelineZoom;
+                      const widthPx = Math.max(48, c.duration * timelineZoom);
+                      const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
+                      return (
+                        <div
+                          key={c.id}
+                          onClick={(ev) => {
+                            if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+                              setSelectedClipIds((prev) =>
+                                prev.includes(c.id)
+                                  ? prev.filter((id) => id !== c.id)
+                                  : [...prev, c.id]
+                              );
+                            } else {
+                              setSelectedClipIds([c.id]);
+                            }
+                            setSelectedClipId(c.id);
+                            setSelectedTextId(null);
+                            setSelectedAudioId(null);
+                          }}
+                          style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                          className={`absolute top-1 h-10 rounded-[6px] overflow-hidden cursor-pointer border-2 transition-colors flex ${
+                            isSel
+                              ? "border-[#8b5cf6] ring-1 ring-[#a855f7]"
+                              : "border-[#6d28d9]/70 hover:border-[#8b5cf6]"
+                          }`}
+                        >
+                          <div className="relative z-10 w-full px-1.5 py-0.5 flex items-center justify-between gap-1 bg-[#1e1b4b]/85 text-[9px] font-mono text-white">
+                            <span className="truncate font-semibold">{c.name}</span>
+                            <span className="shrink-0">{c.blendMode !== "source-over" ? c.blendMode : `${c.duration.toFixed(1)}s`}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
             {/* Track 2: Main Video & Media Strip Track */}
             <div className="flex items-center min-h-[60px] border-b border-[#27272a]/70 bg-[#0d0d12]">
               <button
@@ -2745,7 +2573,7 @@ export default function VideoStudioPage() {
                 <span>Video</span>
               </button>
               <div className="relative flex-1 h-14">
-                {clips.length === 0 ? (
+                {clips.filter((c) => (c.layer ?? 0) === 0).length === 0 ? (
                   <button
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}
@@ -2754,7 +2582,9 @@ export default function VideoStudioPage() {
                     + Upload or drop video / image clips onto timeline
                   </button>
                 ) : (
-                  clips.map((c) => {
+                  clips
+                    .filter((c) => (c.layer ?? 0) === 0)
+                    .map((c) => {
                     const leftPx = c.timelineStart * timelineZoom;
                     const widthPx = Math.max(48, c.duration * timelineZoom);
                     const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
