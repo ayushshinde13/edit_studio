@@ -31,10 +31,7 @@ import {
   CheckCircle2,
   Loader2,
   SkipBack,
-  FlipHorizontal2,
-  Search,
   Palette,
-  X,
   Check,
   ChevronDown,
   PanelRightClose,
@@ -44,7 +41,6 @@ import fixWebmDuration from "fix-webm-duration";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
-import { Input } from "@/design-system/primitives/input";
 import { Badge } from "@/design-system/primitives/badge";
 import { formatTime } from "@/lib/utils";
 import { resolveVideoDuration, triggerVideoDownload } from "@/lib/video/videoMedia";
@@ -52,6 +48,20 @@ import { convertBlobToMp4WithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
 import { TextPresetPanel } from "@/components/video-studio/TextPresetPanel";
 import { TextOverlayInspector } from "@/components/video-studio/TextOverlayInspector";
+import { FiltersPanel } from "@/components/video-studio/FiltersPanel";
+import { EffectsPanel } from "@/components/video-studio/EffectsPanel";
+import {
+  FilterPresetId as SharedFilterPresetId,
+  VIDEO_FILTER_PRESET_MAP,
+} from "@/lib/video/filterPresets";
+import { renderWebGLFilteredCanvas } from "@/lib/video/webglFilterEngine";
+import {
+  BASE_EFFECT_SETTINGS,
+  ClipEffectSettings,
+  EffectPresetId as SharedEffectPresetId,
+  VIDEO_EFFECT_MAP,
+} from "@/lib/video/effects";
+import { renderWebGLEffectCanvas } from "@/lib/video/webglEffectEngine";
 import {
   TextOverlayBounds,
   TextOverlayItem,
@@ -60,59 +70,8 @@ import {
 } from "@/lib/video/textPresets";
 
 type AspectRatioId = "9:16" | "16:9" | "1:1" | "4:5";
-type EffectPresetId =
-  | "none"
-  | "flash"
-  | "pulse"
-  | "spin"
-  | "vhs"
-  | "rotate"
-  | "vaporwave"
-  | "chromatic"
-  | "crash-zoom"
-  | "slow-zoom"
-  | "bw-removal"
-  | "blur"
-  | "blur-fill"
-  | "filmic"
-  | "glitch"
-  | "disco"
-  | "color-shift"
-  | "glass"
-  | "comic"
-  | "retro-graphics"
-  | "vertical"
-  | "radial"
-  | "zoom-in"
-  | "zoom-out"
-  | "pan-left"
-  | "pan-right";
-type FilterPresetId =
-  | "none"
-  | "retro"
-  | "orange-teal"
-  | "bold-blue"
-  | "golden-hour"
-  | "vibrant-vlogger"
-  | "purple-undertone"
-  | "winter-sunset"
-  | "35mm"
-  | "contrast"
-  | "autumn"
-  | "winter"
-  | "old-western"
-  | "warm-coastline"
-  | "cool-coastline"
-  | "warm-countryside"
-  | "cool-countryside"
-  | "golden"
-  | "dreamscape"
-  | "sunrise"
-  | "warm-tone-film"
-  | "cool-tone"
-  | "pastel-dreams"
-  | "increased"
-  | "bw";
+type EffectPresetId = SharedEffectPresetId;
+type FilterPresetId = SharedFilterPresetId;
 type SidebarTabId = "media" | "text" | "filters" | "effects" | "colors" | "audio" | "speed" | "aspect";
 
 interface MediaAsset {
@@ -142,7 +101,10 @@ interface VideoTimelineClip {
   fadeIn: number; // 0 .. 2s
   fadeOut: number; // 0 .. 2s
   effect: EffectPresetId;
+  effectSettings?: ClipEffectSettings;
+  effectSeed?: number;
   filter: FilterPresetId;
+  filterIntensity: number; // 0..100
   brightness: number; // 30..170 (100 = 0 Exposure)
   contrast: number; // 30..170 (100 = 0 Contrast)
   saturation: number; // 0..200 (100 = 0 Saturation)
@@ -187,205 +149,6 @@ const ASPECT_PRESETS: Array<{ id: AspectRatioId; label: string; w: number; h: nu
   { id: "16:9", label: "16:9 YouTube / HD", w: 1280, h: 720 },
   { id: "1:1", label: "1:1 Square Feed", w: 1080, h: 1080 },
   { id: "4:5", label: "4:5 Portrait", w: 864, h: 1080 },
-];
-
-interface EffectPresetDef {
-  id: EffectPresetId;
-  label: string;
-  desc: string;
-}
-
-const EFFECT_PRESETS: EffectPresetDef[] = [
-  { id: "none", label: "None", desc: "Static framing" },
-  { id: "flash", label: "Flash", desc: "Rhythmic light strobe pulse" },
-  { id: "pulse", label: "Pulse", desc: "Beat-synced zoom pulse" },
-  { id: "spin", label: "Spin", desc: "Smooth 360° rotation sweep" },
-  { id: "vhs", label: "VHS", desc: "Retro scanlines & tape glow" },
-  { id: "rotate", label: "Rotate", desc: "90° sideways frame tilt" },
-  { id: "vaporwave", label: "Vaporwave", desc: "Neon synth purple & scanlines" },
-  { id: "chromatic", label: "Chromatic aberration", desc: "RGB prism edge split" },
-  { id: "crash-zoom", label: "Crash zoom", desc: "Fast punch-in zoom snap" },
-  { id: "slow-zoom", label: "Slow zoom", desc: "Smooth slow push-in" },
-  { id: "bw-removal", label: "Black/white removal", desc: "Bright high-key contrast lift" },
-  { id: "blur", label: "Blur", desc: "Soft out-of-focus background" },
-  { id: "blur-fill", label: "Blur fill", desc: "Blurred canvas fill behind clip" },
-  { id: "filmic", label: "Filmic", desc: "35mm vignette & warm cinema" },
-  { id: "glitch", label: "Glitch", desc: "Digital slice jitter & RGB split" },
-  { id: "disco", label: "Disco", desc: "Color-cycling club wash" },
-  { id: "color-shift", label: "Color shift", desc: "Continuous rainbow hue cycle" },
-  { id: "glass", label: "Glass", desc: "Frosted glass blur & sheen" },
-  { id: "comic", label: "Comic", desc: "Bold inked poster contrast" },
-  { id: "retro-graphics", label: "Retro graphics", desc: "8-bit mosaic pixel crunch" },
-  { id: "vertical", label: "Vertical", desc: "Tiled column video wall" },
-  { id: "radial", label: "Radial", desc: "Staggered brick matrix" },
-  { id: "zoom-in", label: "Zoom In", desc: "Smooth 1.0x -> 1.28x push" },
-  { id: "zoom-out", label: "Zoom Out", desc: "Smooth 1.28x -> 1.0x pull" },
-  { id: "pan-left", label: "Pan Left", desc: "Gentle camera pan left" },
-  { id: "pan-right", label: "Pan Right", desc: "Gentle camera pan right" },
-];
-
-interface FilterPresetDef {
-  id: FilterPresetId;
-  label: string;
-  css: string;
-  tint?: string;
-  blend?: "soft-light" | "overlay" | "multiply" | "color";
-}
-
-const FILTER_PRESETS: FilterPresetDef[] = [
-  { id: "none", label: "None", css: "" },
-  {
-    id: "retro",
-    label: "Retro",
-    css: "sepia(36%) contrast(112%) saturate(114%) brightness(97%) hue-rotate(-6deg)",
-  },
-  {
-    id: "orange-teal",
-    label: "Orange and teal",
-    css: "contrast(114%) saturate(138%) hue-rotate(-12deg)",
-    tint: "rgba(13, 148, 136, 0.22)",
-    blend: "soft-light",
-  },
-  {
-    id: "bold-blue",
-    label: "Bold and blue",
-    css: "contrast(116%) saturate(126%) brightness(99%) hue-rotate(14deg)",
-    tint: "rgba(37, 99, 235, 0.22)",
-    blend: "soft-light",
-  },
-  {
-    id: "golden-hour",
-    label: "Golden hour",
-    css: "sepia(24%) saturate(134%) brightness(106%) contrast(105%)",
-    tint: "rgba(245, 158, 11, 0.2)",
-    blend: "soft-light",
-  },
-  {
-    id: "vibrant-vlogger",
-    label: "Vibrant vlogger",
-    css: "saturate(148%) contrast(110%) brightness(106%)",
-  },
-  {
-    id: "purple-undertone",
-    label: "Purple undertone",
-    css: "saturate(110%) contrast(106%) brightness(98%) hue-rotate(-22deg)",
-    tint: "rgba(147, 51, 234, 0.24)",
-    blend: "soft-light",
-  },
-  {
-    id: "winter-sunset",
-    label: "Winter sunset",
-    css: "saturate(114%) hue-rotate(10deg) brightness(104%) contrast(108%) sepia(10%)",
-    tint: "rgba(236, 72, 153, 0.16)",
-    blend: "soft-light",
-  },
-  {
-    id: "35mm",
-    label: "35mm",
-    css: "contrast(114%) sepia(18%) saturate(90%) brightness(98%)",
-  },
-  {
-    id: "contrast",
-    label: "Contrast",
-    css: "contrast(138%) saturate(108%)",
-  },
-  {
-    id: "autumn",
-    label: "Autumn",
-    css: "sepia(34%) saturate(136%) hue-rotate(-10deg) contrast(106%)",
-    tint: "rgba(234, 88, 12, 0.18)",
-    blend: "soft-light",
-  },
-  {
-    id: "winter",
-    label: "Winter",
-    css: "saturate(84%) brightness(106%) contrast(105%) hue-rotate(18deg)",
-    tint: "rgba(56, 189, 248, 0.2)",
-    blend: "soft-light",
-  },
-  {
-    id: "old-western",
-    label: "Old Western",
-    css: "sepia(64%) contrast(116%) brightness(94%) saturate(84%)",
-  },
-  {
-    id: "warm-coastline",
-    label: "Warm coastline",
-    css: "sepia(18%) saturate(126%) brightness(106%) hue-rotate(-4deg)",
-    tint: "rgba(251, 146, 60, 0.15)",
-    blend: "soft-light",
-  },
-  {
-    id: "cool-coastline",
-    label: "Cool coastline",
-    css: "saturate(110%) hue-rotate(12deg) brightness(104%) contrast(104%)",
-    tint: "rgba(14, 165, 233, 0.18)",
-    blend: "soft-light",
-  },
-  {
-    id: "warm-countryside",
-    label: "Warm countryside",
-    css: "sepia(24%) saturate(128%) brightness(102%) contrast(104%)",
-    tint: "rgba(217, 119, 6, 0.16)",
-    blend: "soft-light",
-  },
-  {
-    id: "cool-countryside",
-    label: "Cool countryside",
-    css: "saturate(96%) hue-rotate(14deg) contrast(108%) brightness(101%)",
-    tint: "rgba(16, 185, 129, 0.16)",
-    blend: "soft-light",
-  },
-  {
-    id: "golden",
-    label: "Golden",
-    css: "sepia(30%) saturate(142%) brightness(107%) contrast(104%)",
-    tint: "rgba(234, 179, 8, 0.2)",
-    blend: "soft-light",
-  },
-  {
-    id: "dreamscape",
-    label: "Dreamscape",
-    css: "brightness(109%) contrast(92%) saturate(118%) hue-rotate(-14deg)",
-    tint: "rgba(192, 132, 252, 0.2)",
-    blend: "soft-light",
-  },
-  {
-    id: "sunrise",
-    label: "Sunrise",
-    css: "sepia(20%) saturate(138%) brightness(108%) hue-rotate(-12deg)",
-    tint: "rgba(244, 63, 94, 0.18)",
-    blend: "soft-light",
-  },
-  {
-    id: "warm-tone-film",
-    label: "Warm tone film",
-    css: "sepia(26%) contrast(108%) saturate(112%) brightness(99%)",
-  },
-  {
-    id: "cool-tone",
-    label: "Cool tone",
-    css: "hue-rotate(16deg) saturate(92%) contrast(108%) brightness(101%)",
-    tint: "rgba(59, 130, 246, 0.18)",
-    blend: "soft-light",
-  },
-  {
-    id: "pastel-dreams",
-    label: "Pastel dreams",
-    css: "brightness(112%) contrast(88%) saturate(116%) sepia(8%)",
-    tint: "rgba(244, 114, 182, 0.18)",
-    blend: "soft-light",
-  },
-  {
-    id: "increased",
-    label: "Increased",
-    css: "contrast(124%) saturate(136%) brightness(103%)",
-  },
-  {
-    id: "bw",
-    label: "Noir B&W",
-    css: "grayscale(100%) contrast(120%)",
-  },
 ];
 
 function recomputeSequentialStarts(clips: VideoTimelineClip[]): VideoTimelineClip[] {
@@ -471,7 +234,6 @@ export default function VideoStudioPage() {
   const [textPanelView, setTextPanelView] = React.useState<"presets" | "inspector">("presets");
   const [blendMenuOpen, setBlendMenuOpen] = React.useState(false);
   const blendDropdownRef = React.useRef<HTMLDivElement | null>(null);
-  const [filterSearch, setFilterSearch] = React.useState("");
 
   React.useEffect(() => {
     if (!blendMenuOpen) return;
@@ -490,10 +252,10 @@ export default function VideoStudioPage() {
       window.removeEventListener("keydown", handleEsc);
     };
   }, [blendMenuOpen]);
-  const [effectSearch, setEffectSearch] = React.useState("");
   const [timelineZoom, setTimelineZoom] = React.useState(56); // px per second
 
   const [selectedClipId, setSelectedClipId] = React.useState<string | null>(null);
+  const [selectedClipIds, setSelectedClipIds] = React.useState<string[]>([]);
   const [selectedTextId, setSelectedTextId] = React.useState<string | null>(null);
   const [selectedAudioId, setSelectedAudioId] = React.useState<string | null>(null);
 
@@ -537,6 +299,7 @@ export default function VideoStudioPage() {
   const isScrubbingTimelineRef = React.useRef(false);
   const timelineContainerRef = React.useRef<HTMLDivElement | null>(null);
   const idCounterRef = React.useRef(0);
+  const stageClipBufferRef = React.useRef<HTMLCanvasElement | null>(null);
   const objectUrlsRef = React.useRef<string[]>([]);
 
   const totalDuration = React.useMemo(() => {
@@ -561,7 +324,10 @@ export default function VideoStudioPage() {
     setUndoStack((prev) => [
       ...prev.slice(-19),
       {
-        clips: clips.map((c) => ({ ...c })),
+        clips: clips.map((c) => ({
+          ...c,
+          effectSettings: c.effectSettings ? { ...c.effectSettings } : undefined,
+        })),
         texts: texts.map((t) => ({ ...t })),
         audios: audios.map((a) => ({ ...a })),
         aspectRatio,
@@ -608,9 +374,11 @@ export default function VideoStudioPage() {
       v.src = asset.url;
       v.playsInline = true;
       v.preload = "auto";
+      v.addEventListener("loadeddata", () => setLogoTick((x) => x + 1));
       videoElementsRef.current.set(asset.url, v);
     } else if (asset.kind === "image" && !imageElementsRef.current.has(asset.url)) {
       const img = new Image();
+      img.addEventListener("load", () => setLogoTick((x) => x + 1));
       img.src = asset.url;
       imageElementsRef.current.set(asset.url, img);
     } else if (asset.kind === "audio" && !audioElementsRef.current.has(asset.url)) {
@@ -663,7 +431,10 @@ export default function VideoStudioPage() {
       fadeIn: 0,
       fadeOut: 0,
       effect: "none",
+      effectSettings: { ...BASE_EFFECT_SETTINGS },
+      effectSeed: 17 + idCounterRef.current,
       filter: "none",
+      filterIntensity: 100,
       brightness: 100,
       contrast: 100,
       saturation: 100,
@@ -680,6 +451,7 @@ export default function VideoStudioPage() {
 
     setClips((prev) => recomputeSequentialStarts([...prev, newClip]));
     setSelectedClipId(newClip.id);
+    setSelectedClipIds([newClip.id]);
     setSelectedTextId(null);
     setSelectedAudioId(null);
   };
@@ -795,6 +567,15 @@ export default function VideoStudioPage() {
     }
   };
 
+  const resolveMediaElement = React.useCallback(
+    (url: string, kind: "video" | "image") => {
+      return kind === "video"
+        ? videoElementsRef.current.get(url) ?? null
+        : imageElementsRef.current.get(url) ?? null;
+    },
+    []
+  );
+
   // Render scene at arbitrary timeline timestamp `t` onto any canvas
   const drawTimelineFrameAt = React.useCallback(
     (
@@ -821,57 +602,6 @@ export default function VideoStudioPage() {
 
       if (activeClip) {
         const localT = Math.max(0, t - activeClip.timelineStart);
-        const progress = activeClip.duration > 0 ? Math.min(1, localT / activeClip.duration) : 0;
-
-        // Motion & transform multipliers
-        let fxScale = 1;
-        let fxPanX = 0;
-        const fxPanY = 0;
-        let fxRotDeg = 0;
-        let fxCss = "";
-
-        if (activeClip.effect === "zoom-in") {
-          fxScale = 1 + 0.28 * progress;
-        } else if (activeClip.effect === "slow-zoom") {
-          fxScale = 1 + 0.22 * progress;
-        } else if (activeClip.effect === "crash-zoom") {
-          const snap = Math.min(1, localT / 0.45);
-          const eased = 1 - Math.pow(1 - snap, 3);
-          fxScale = 1 + 0.48 * eased;
-        } else if (activeClip.effect === "zoom-out") {
-          fxScale = 1.28 - 0.28 * progress;
-        } else if (activeClip.effect === "pan-left") {
-          fxScale = 1.15;
-          fxPanX = 0.06 - 0.12 * progress;
-        } else if (activeClip.effect === "pan-right") {
-          fxScale = 1.15;
-          fxPanX = -0.06 + 0.12 * progress;
-        } else if (activeClip.effect === "pulse") {
-          fxScale = 1 + 0.08 * Math.abs(Math.sin(localT * Math.PI * 2));
-        } else if (activeClip.effect === "spin") {
-          fxRotDeg = progress * 360;
-        } else if (activeClip.effect === "rotate") {
-          fxRotDeg = -90;
-        } else if (activeClip.effect === "blur") {
-          fxCss = "blur(10px)";
-        } else if (activeClip.effect === "glass") {
-          fxCss = "blur(7px) brightness(108%)";
-        } else if (activeClip.effect === "bw-removal") {
-          fxCss = "contrast(142%) brightness(115%) saturate(112%)";
-        } else if (activeClip.effect === "vhs") {
-          fxCss = "sepia(20%) contrast(116%) saturate(118%)";
-        } else if (activeClip.effect === "vaporwave") {
-          fxCss = "hue-rotate(-32deg) saturate(148%) contrast(112%)";
-        } else if (activeClip.effect === "filmic") {
-          fxCss = "contrast(114%) sepia(14%) saturate(94%)";
-        } else if (activeClip.effect === "comic") {
-          fxCss = "contrast(195%) saturate(145%) brightness(106%)";
-        } else if (activeClip.effect === "color-shift") {
-          fxCss = `hue-rotate(${Math.round((localT * 110) % 360)}deg) saturate(125%)`;
-        } else if (activeClip.effect === "disco") {
-          const stepHue = (Math.floor(localT / 0.35) * 65) % 360;
-          fxCss = `hue-rotate(${stepHue}deg) saturate(150%) contrast(112%)`;
-        }
 
         // Fade In / Fade Out + Clip Transparency alpha
         let alpha = 1 - Math.max(0, Math.min(100, activeClip.transparency ?? 0)) / 100;
@@ -897,8 +627,26 @@ export default function VideoStudioPage() {
             sourceEl instanceof HTMLVideoElement ? sourceEl.videoHeight : sourceEl.naturalHeight;
 
           if (srcW > 0 && srcH > 0) {
-            const activeFilterPreset = FILTER_PRESETS.find((f) => f.id === activeClip.filter);
-            const filterCss = activeFilterPreset?.css || "";
+            const activeFilterPreset = VIDEO_FILTER_PRESET_MAP[activeClip.filter];
+            const intensity01 = Math.max(
+              0,
+              Math.min(1, (activeClip.filterIntensity ?? 100) / 100)
+            );
+            // 1. Shared WebGL Filter pass (source media stays unbaked & intact)
+            const gradedFrame =
+              activeFilterPreset && activeFilterPreset.id !== "none" && intensity01 > 0.001
+                ? renderWebGLFilteredCanvas(
+                    sourceEl,
+                    Math.min(targetW, srcW),
+                    Math.min(targetH, srcH),
+                    activeFilterPreset.id,
+                    activeFilterPreset.params,
+                    intensity01,
+                    localT
+                  )
+                : null;
+            const filteredSource: CanvasImageSource = gradedFrame || sourceEl;
+
             const tempVal = activeClip.temperature ?? 0;
             const tempCss =
               tempVal > 0
@@ -906,25 +654,64 @@ export default function VideoStudioPage() {
                 : tempVal < 0
                   ? `hue-rotate(${Math.round((Math.abs(tempVal) / 100) * 14)}deg)`
                   : "";
-            const combinedFilter =
-              `brightness(${activeClip.brightness}%) contrast(${activeClip.contrast}%) saturate(${activeClip.saturation}%) ${tempCss} ${filterCss} ${fxCss}`.trim();
+            const adjustFilterCss = `brightness(${activeClip.brightness}%) contrast(${activeClip.contrast}%) saturate(${activeClip.saturation}%) ${tempCss}`.trim();
+            const fitRatio = Math.min(targetW / srcW, targetH / srcH);
+            const drawW = srcW * fitRatio;
+            const drawH = srcH * fitRatio;
 
-            // Optional Blur Fill background copy
-            if (activeClip.effect === "blur-fill") {
-              ctx.save();
-              ctx.globalAlpha = alpha;
-              ctx.filter = `blur(18px) brightness(78%) ${filterCss}`.trim();
-              const coverRatio = Math.max(targetW / srcW, targetH / srcH);
-              const bw = srcW * coverRatio * 1.08;
-              const bh = srcH * coverRatio * 1.08;
-              ctx.drawImage(sourceEl, (targetW - bw) / 2, (targetH - bh) / 2, bw, bh);
-              ctx.restore();
+            // 2. Shared WebGL Effect Module pass (works together with filters + trim/split)
+            const activeEffectMod =
+              activeClip.effect !== "none" ? VIDEO_EFFECT_MAP[activeClip.effect] : undefined;
+
+            let finalClipSource: CanvasImageSource = filteredSource;
+            let preFramedStageEffect = false;
+
+            if (activeEffectMod) {
+              if (!stageClipBufferRef.current) {
+                stageClipBufferRef.current = document.createElement("canvas");
+              }
+              const buf = stageClipBufferRef.current;
+              if (buf.width !== targetW || buf.height !== targetH) {
+                buf.width = targetW;
+                buf.height = targetH;
+              }
+              const bctx = buf.getContext("2d");
+              if (bctx) {
+                bctx.clearRect(0, 0, targetW, targetH);
+                bctx.save();
+                bctx.filter = adjustFilterCss;
+                bctx.translate(
+                  targetW / 2 + activeClip.panX * targetW,
+                  targetH / 2 + activeClip.panY * targetH
+                );
+                if (activeClip.rotation !== 0) {
+                  bctx.rotate((activeClip.rotation * Math.PI) / 180);
+                }
+                const userScale = activeClip.scale / 100;
+                bctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
+                bctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
+                bctx.restore();
+
+                const fxOut = renderWebGLEffectCanvas(
+                  buf,
+                  targetW,
+                  targetH,
+                  activeEffectMod,
+                  activeClip.effectSettings,
+                  localT,
+                  activeClip.duration,
+                  activeClip.effectSeed ?? 17
+                );
+                if (fxOut) {
+                  finalClipSource = fxOut;
+                  preFramedStageEffect = true;
+                }
+              }
             }
 
-            const isDefaultDarkBackdrop =
-              (backdropColor === "#09090b" || backdropColor === "#000000") &&
-              activeClip.effect !== "blur-fill";
             const activeBlend = activeClip.blendMode || "source-over";
+            const isDefaultDarkBackdrop =
+              backdropColor === "#09090b" || backdropColor === "#000000";
 
             ctx.save();
             ctx.globalAlpha = alpha;
@@ -932,114 +719,37 @@ export default function VideoStudioPage() {
               activeBlend !== "source-over" && isDefaultDarkBackdrop
                 ? "source-over"
                 : activeBlend;
-            ctx.filter = combinedFilter;
 
-            const fitRatio = Math.min(targetW / srcW, targetH / srcH);
-            const drawW = srcW * fitRatio;
-            const drawH = srcH * fitRatio;
-
-            if (activeClip.effect === "vertical" || activeClip.effect === "radial") {
-              const cols = 4;
-              const rows = 4;
-              const cellW = targetW / cols;
-              const cellH = targetH / rows;
-              for (let r = 0; r < rows; r++) {
-                const xOffset =
-                  activeClip.effect === "radial" ? ((r % 2 === 0 ? -0.25 : 0.25) * cellW) : 0;
-                for (let c = -1; c <= cols; c++) {
-                  const cx = c * cellW + xOffset + cellW / 2;
-                  const cy = r * cellH + cellH / 2;
-                  const tileFit = Math.min((cellW * 0.88) / srcW, (cellH * 0.88) / srcH);
-                  const tw = srcW * tileFit;
-                  const th = srcH * tileFit;
-                  ctx.drawImage(sourceEl, cx - tw / 2, cy - th / 2, tw, th);
-                }
-              }
-            } else {
-              ctx.translate(
-                targetW / 2 + (activeClip.panX + fxPanX) * targetW,
-                targetH / 2 + (activeClip.panY + fxPanY) * targetH
-              );
-              const totalRotation = activeClip.rotation + fxRotDeg;
-              if (totalRotation !== 0) {
-                ctx.rotate((totalRotation * Math.PI) / 180);
-              }
-              const userScale = (activeClip.scale / 100) * fxScale;
-              ctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
-
-              if (activeClip.effect === "retro-graphics") {
-                const off = document.createElement("canvas");
-                const pw = Math.max(48, Math.round(drawW / 10));
-                const ph = Math.max(48, Math.round(drawH / 10));
-                off.width = pw;
-                off.height = ph;
-                const octx = off.getContext("2d");
-                if (octx) {
-                  octx.imageSmoothingEnabled = false;
-                  octx.drawImage(sourceEl, 0, 0, pw, ph);
-                  ctx.imageSmoothingEnabled = false;
-                  ctx.drawImage(off, -drawW / 2, -drawH / 2, drawW, drawH);
-                  ctx.imageSmoothingEnabled = true;
-                } else {
-                  ctx.drawImage(sourceEl, -drawW / 2, -drawH / 2, drawW, drawH);
-                }
-              } else {
-                ctx.drawImage(sourceEl, -drawW / 2, -drawH / 2, drawW, drawH);
-              }
-
-              // Self-blend pass when using blend modes over default dark canvas
+            if (preFramedStageEffect) {
+              ctx.drawImage(finalClipSource, 0, 0, targetW, targetH);
               if (activeBlend !== "source-over" && isDefaultDarkBackdrop) {
                 ctx.save();
                 ctx.globalCompositeOperation = activeBlend;
                 ctx.globalAlpha = alpha * 0.65;
-                ctx.drawImage(sourceEl, -drawW / 2, -drawH / 2, drawW, drawH);
+                ctx.drawImage(finalClipSource, 0, 0, targetW, targetH);
                 ctx.restore();
               }
+            } else {
+              ctx.filter = adjustFilterCss;
+              ctx.translate(
+                targetW / 2 + activeClip.panX * targetW,
+                targetH / 2 + activeClip.panY * targetH
+              );
+              if (activeClip.rotation !== 0) {
+                ctx.rotate((activeClip.rotation * Math.PI) / 180);
+              }
+              const userScale = activeClip.scale / 100;
+              ctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
+              ctx.drawImage(finalClipSource, -drawW / 2, -drawH / 2, drawW, drawH);
 
-              // Chromatic Aberration & Glitch RGB Split + Slice Jitter
-              if (activeClip.effect === "chromatic" || activeClip.effect === "glitch") {
-                const isGlitchPulse =
-                  activeClip.effect === "glitch" && Math.sin(localT * 28) > 0.25;
-                const splitPx = activeClip.effect === "chromatic" ? 9 : isGlitchPulse ? 14 : 4;
+              if (activeBlend !== "source-over" && isDefaultDarkBackdrop) {
                 ctx.save();
-                ctx.globalAlpha = 0.35 * alpha;
-                ctx.globalCompositeOperation = "screen";
-                ctx.drawImage(sourceEl, -drawW / 2 - splitPx, -drawH / 2, drawW, drawH);
-                ctx.drawImage(sourceEl, -drawW / 2 + splitPx, -drawH / 2 + 2, drawW, drawH);
-                if (isGlitchPulse) {
-                  const sliceY = ((Math.sin(localT * 43) + 1) * 0.4) * srcH;
-                  const sliceH = srcH * 0.14;
-                  const outY = -drawH / 2 + (sliceY / srcH) * drawH;
-                  const outH = (sliceH / srcH) * drawH;
-                  ctx.globalAlpha = 0.75 * alpha;
-                  ctx.drawImage(
-                    sourceEl,
-                    0,
-                    sliceY,
-                    srcW,
-                    sliceH,
-                    -drawW / 2 + 18,
-                    outY,
-                    drawW,
-                    outH
-                  );
-                }
+                ctx.globalCompositeOperation = activeBlend;
+                ctx.globalAlpha = alpha * 0.65;
+                ctx.drawImage(finalClipSource, -drawW / 2, -drawH / 2, drawW, drawH);
                 ctx.restore();
               }
 
-              if (activeClip.effect === "comic") {
-                ctx.filter = "none";
-                ctx.strokeStyle = "#09090b";
-                ctx.lineWidth = Math.max(4, drawW * 0.015);
-                ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
-              }
-
-              if (activeFilterPreset?.tint) {
-                ctx.filter = "none";
-                ctx.globalCompositeOperation = activeFilterPreset.blend ?? "soft-light";
-                ctx.fillStyle = activeFilterPreset.tint;
-                ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
-              }
               if ((activeClip.temperature ?? 0) !== 0) {
                 const tv = activeClip.temperature ?? 0;
                 ctx.filter = "none";
@@ -1052,67 +762,6 @@ export default function VideoStudioPage() {
               }
             }
             ctx.restore();
-
-            // Canvas-wide atmospheric FX overlays (VHS/Vaporwave/Disco/Flash/Glass/Filmic)
-            if (activeClip.effect === "vhs" || activeClip.effect === "vaporwave") {
-              ctx.save();
-              ctx.fillStyle =
-                activeClip.effect === "vaporwave"
-                  ? "rgba(168, 85, 247, 0.16)"
-                  : "rgba(255, 255, 255, 0.05)";
-              ctx.fillRect(0, 0, targetW, targetH);
-              ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
-              for (let y = 0; y < targetH; y += 6) {
-                ctx.fillRect(0, y, targetW, 2);
-              }
-              ctx.restore();
-            } else if (activeClip.effect === "disco") {
-              const discoPalette = [
-                "rgba(45, 212, 191, 0.24)",
-                "rgba(236, 72, 153, 0.24)",
-                "rgba(250, 204, 21, 0.22)",
-                "rgba(59, 130, 246, 0.24)",
-              ];
-              const idx = Math.floor(localT / 0.35) % discoPalette.length;
-              ctx.save();
-              ctx.fillStyle = discoPalette[idx];
-              ctx.globalCompositeOperation = "soft-light";
-              ctx.fillRect(0, 0, targetW, targetH);
-              ctx.restore();
-            } else if (activeClip.effect === "flash") {
-              const cycle = localT % 1.1;
-              if (cycle < 0.22) {
-                const flashA = (1 - cycle / 0.22) * 0.65;
-                ctx.save();
-                ctx.fillStyle = `rgba(255, 255, 255, ${flashA.toFixed(3)})`;
-                ctx.fillRect(0, 0, targetW, targetH);
-                ctx.restore();
-              }
-            } else if (activeClip.effect === "glass") {
-              ctx.save();
-              const grad = ctx.createLinearGradient(0, 0, targetW, targetH);
-              grad.addColorStop(0, "rgba(255,255,255,0.22)");
-              grad.addColorStop(0.5, "rgba(255,255,255,0.04)");
-              grad.addColorStop(1, "rgba(255,255,255,0.18)");
-              ctx.fillStyle = grad;
-              ctx.fillRect(0, 0, targetW, targetH);
-              ctx.restore();
-            } else if (activeClip.effect === "filmic") {
-              ctx.save();
-              const vig = ctx.createRadialGradient(
-                targetW / 2,
-                targetH / 2,
-                Math.min(targetW, targetH) * 0.32,
-                targetW / 2,
-                targetH / 2,
-                Math.max(targetW, targetH) * 0.72
-              );
-              vig.addColorStop(0, "rgba(0,0,0,0)");
-              vig.addColorStop(1, "rgba(0,0,0,0.45)");
-              ctx.fillStyle = vig;
-              ctx.fillRect(0, 0, targetW, targetH);
-              ctx.restore();
-            }
           }
         }
       }
@@ -1322,12 +971,14 @@ export default function VideoStudioPage() {
       const first: VideoTimelineClip = {
         ...clipToSplit,
         duration: firstDur,
+        effectSettings: clipToSplit.effectSettings ? { ...clipToSplit.effectSettings } : undefined,
       };
       const second: VideoTimelineClip = {
         ...clipToSplit,
         id: `clip-${idCounterRef.current}`,
         duration: secondDur,
         sourceOffset: secondSrcOffset,
+        effectSettings: clipToSplit.effectSettings ? { ...clipToSplit.effectSettings } : undefined,
       };
 
       setClips((prev) =>
@@ -1383,7 +1034,11 @@ export default function VideoStudioPage() {
       if (!src) return;
       pushSnapshot();
       idCounterRef.current += 1;
-      const copy: VideoTimelineClip = { ...src, id: `clip-${idCounterRef.current}` };
+      const copy: VideoTimelineClip = {
+        ...src,
+        id: `clip-${idCounterRef.current}`,
+        effectSettings: src.effectSettings ? { ...src.effectSettings } : undefined,
+      };
       setClips((prev) => recomputeSequentialStarts([...prev, copy]));
       setSelectedClipId(copy.id);
     } else if (selectedTextId) {
@@ -1429,6 +1084,34 @@ export default function VideoStudioPage() {
       return recomputeSequentialStarts(mapped);
     });
   };
+
+  // Persist project settings & non-destructive clip filters locally
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const projectData = {
+        aspectRatio,
+        backdropColor,
+        clips: clips.map((c) => ({
+          id: c.id,
+          name: c.name,
+          filter: c.filter,
+          filterIntensity: c.filterIntensity ?? 100,
+          effect: c.effect,
+          effectSettings: c.effectSettings,
+          effectSeed: c.effectSeed,
+          brightness: c.brightness,
+          contrast: c.contrast,
+          saturation: c.saturation,
+          temperature: c.temperature,
+          transparency: c.transparency,
+          blendMode: c.blendMode,
+        })),
+        updatedAt: Date.now(),
+      };
+      window.localStorage.setItem("edito_video_studio_project", JSON.stringify(projectData));
+    } catch {}
+  }, [clips, aspectRatio, backdropColor]);
 
   const updateText = (id: string, patch: Partial<TextTimelineOverlay>) => {
     setTexts((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -2124,435 +1807,142 @@ export default function VideoStudioPage() {
 
             {activeTab === "effects" && (() => {
               const targetClip = selectedClip ?? clips[0] ?? null;
-              const previewThumb =
-                targetClip?.thumbnails?.[0] ||
-                (targetClip?.kind === "image" ? targetClip.url : "");
-              const q = effectSearch.trim().toLowerCase();
-              const filteredEffects = EFFECT_PRESETS.filter(
-                (fx) =>
-                  !q ||
-                  fx.label.toLowerCase().includes(q) ||
-                  fx.desc.toLowerCase().includes(q)
-              );
+              const effectiveSelectedIds =
+                selectedClipIds.length > 0
+                  ? selectedClipIds.filter((id) => clips.some((c) => c.id === id))
+                  : targetClip
+                    ? [targetClip.id]
+                    : [];
+              const activeKey = targetClip
+                ? `${targetClip.id}:${targetClip.url}:${Math.floor(currentTime * 2)}:${logoTick}`
+                : "empty";
+              const activeMod = targetClip ? VIDEO_EFFECT_MAP[targetClip.effect] : undefined;
+              const currentSettings: ClipEffectSettings = {
+                ...BASE_EFFECT_SETTINGS,
+                ...(activeMod?.defaultSettings || {}),
+                ...(targetClip?.effectSettings || {}),
+              };
 
               return (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                        Effects
-                      </span>
-                      {targetClip && (
-                        <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#1c1c21] px-1.5 py-0.5 text-[10px] font-mono text-[#6b7280] dark:text-[#d4d4d8]">
-                          <Film className="h-2.5 w-2.5" />
-                          {Math.max(1, clips.findIndex((c) => c.id === targetClip.id) + 1)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Search effects */}
-                  <div className="relative">
-                    <Search className="h-3.5 w-3.5 text-[#71717a] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
-                      value={effectSearch}
-                      onChange={(e) => setEffectSearch(e.target.value)}
-                      placeholder="Search effects"
-                      className="h-8 pl-8 pr-7 text-xs bg-[#fbfbfb] dark:bg-[#18181c] border-[#e5e7eb] dark:border-[#27272a]"
-                    />
-                    {effectSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setEffectSearch("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717a] hover:text-white"
-                        aria-label="Clear effects search"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {!targetClip && (
-                    <p className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
-                      Upload a video or photo to apply these effects on your timeline.
-                    </p>
-                  )}
-
-                  {/* Clipchamp-style 2-column Effects Grid */}
-                  {filteredEffects.length === 0 ? (
-                    <p className="text-[11px] text-[#6b7280] py-4 text-center">
-                      No effects match &quot;{effectSearch}&quot;.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      {filteredEffects.map((fx) => {
-                        const isActive = (targetClip?.effect ?? "none") === fx.id;
-                        const thumbFilter =
-                          fx.id === "blur"
-                            ? "blur(5px)"
-                            : fx.id === "glass"
-                              ? "blur(4px) brightness(110%)"
-                              : fx.id === "bw-removal"
-                                ? "contrast(142%) brightness(115%)"
-                                : fx.id === "vhs"
-                                  ? "sepia(24%) contrast(118%)"
-                                  : fx.id === "vaporwave"
-                                    ? "hue-rotate(-32deg) saturate(148%)"
-                                    : fx.id === "comic"
-                                      ? "contrast(190%) saturate(145%)"
-                                      : fx.id === "disco"
-                                        ? "hue-rotate(155deg) saturate(145%)"
-                                        : fx.id === "color-shift"
-                                          ? "hue-rotate(90deg) saturate(135%)"
-                                          : fx.id === "filmic"
-                                            ? "contrast(115%) sepia(14%)"
-                                            : undefined;
-                        const thumbTransform =
-                          fx.id === "rotate"
-                            ? "rotate(-90deg) scale(1.25)"
-                            : fx.id === "crash-zoom" || fx.id === "zoom-in"
-                              ? "scale(1.45)"
-                              : fx.id === "slow-zoom"
-                                ? "scale(1.25)"
-                                : fx.id === "zoom-out"
-                                  ? "scale(1.12)"
-                                  : undefined;
-
-                        return (
-                          <button
-                            key={fx.id}
-                            type="button"
-                            disabled={!targetClip}
-                            title={fx.desc}
-                            onClick={() => {
-                              if (!targetClip) return;
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { effect: fx.id });
-                            }}
-                            className={`group rounded-[6px] overflow-hidden text-left border transition-all disabled:opacity-60 ${
-                              isActive
-                                ? "border-[#9333ea] ring-1 ring-[#a855f7] bg-[#9333ea]"
-                                : "border-[#e5e7eb] dark:border-[#27272a] bg-[#09090b] hover:border-[#71717a]"
-                            }`}
-                          >
-                            <div className="relative aspect-[16/10] w-full bg-black flex items-center justify-center overflow-hidden">
-                              {fx.id === "none" ? (
-                                <svg
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="1.8"
-                                  className="h-5 w-5 text-white/90"
-                                >
-                                  <circle cx="12" cy="12" r="8.5" />
-                                  <line x1="6" y1="6" x2="18" y2="18" />
-                                </svg>
-                              ) : (fx.id === "vertical" || fx.id === "radial") && previewThumb ? (
-                                <div className="grid grid-cols-4 gap-0.5 w-full h-full p-0.5 bg-black">
-                                  {Array.from({ length: 12 }).map((_, idx) => (
-                                    <img
-                                      key={idx}
-                                      src={previewThumb}
-                                      alt=""
-                                      className={`h-full w-full object-cover ${
-                                        fx.id === "radial" && Math.floor(idx / 4) % 2 === 1
-                                          ? "translate-x-1"
-                                          : ""
-                                      }`}
-                                    />
-                                  ))}
-                                </div>
-                              ) : previewThumb ? (
-                                <>
-                                  {fx.id === "blur-fill" && (
-                                    <img
-                                      src={previewThumb}
-                                      alt=""
-                                      className="absolute inset-0 h-full w-full object-cover blur-[6px] brightness-75 scale-110"
-                                    />
-                                  )}
-                                  <img
-                                    src={previewThumb}
-                                    alt={fx.label}
-                                    className="relative h-full w-full object-contain"
-                                    style={{
-                                      filter: thumbFilter,
-                                      transform: thumbTransform,
-                                    }}
-                                  />
-                                </>
-                              ) : (
-                                <div
-                                  className="h-full w-full bg-gradient-to-br from-[#6366f1] via-[#ec4899] to-[#f59e0b]"
-                                  style={{
-                                    filter: thumbFilter,
-                                    transform: thumbTransform,
-                                  }}
-                                />
-                              )}
-
-                              {fx.id === "chromatic" && (
-                                <div className="absolute inset-0 pointer-events-none border-x-2 border-[#f97316]/60 shadow-[inset_3px_0_6px_rgba(249,115,22,0.5),inset_-3px_0_6px_rgba(56,189,248,0.5)]" />
-                              )}
-                              {fx.id === "disco" && (
-                                <div className="absolute inset-0 pointer-events-none bg-[#2dd4bf]/25 mix-blend-soft-light" />
-                              )}
-                              {fx.id === "vaporwave" && (
-                                <div className="absolute inset-0 pointer-events-none bg-[#a855f7]/25 mix-blend-soft-light" />
-                              )}
-                              {fx.id === "glass" && (
-                                <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-white/25 via-transparent to-white/15" />
-                              )}
-                              {(fx.id === "vhs" || fx.id === "glitch") && (
-                                <div
-                                  className="absolute inset-0 pointer-events-none opacity-35"
-                                  style={{
-                                    backgroundImage:
-                                      "repeating-linear-gradient(0deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.45) 1px, transparent 1px, transparent 3px)",
-                                  }}
-                                />
-                              )}
-                            </div>
-                            <div
-                              className={`px-1.5 py-1 text-[11px] font-medium truncate ${
-                                isActive
-                                  ? "bg-[#9333ea] text-white"
-                                  : "bg-[#141418] text-[#e4e4e7] group-hover:text-white"
-                              }`}
-                            >
-                              {fx.label}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {targetClip && (
-                    <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px] text-[#6b7280]">
-                          <span>Clip Zoom Scale</span>
-                          <span className="font-mono text-[#a855f7]">{targetClip.scale}%</span>
-                        </div>
-                        <Slider
-                          value={[targetClip.scale]}
-                          min={50}
-                          max={250}
-                          step={5}
-                          onValueChange={([v]) => updateClip(targetClip.id, { scale: v })}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[10px] text-[#6b7280]">
-                            <span>Fade In</span>
-                            <span className="font-mono">{targetClip.fadeIn}s</span>
-                          </div>
-                          <Slider
-                            value={[targetClip.fadeIn * 10]}
-                            min={0}
-                            max={20}
-                            step={1}
-                            onValueChange={([v]) => updateClip(targetClip.id, { fadeIn: v / 10 })}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[10px] text-[#6b7280]">
-                            <span>Fade Out</span>
-                            <span className="font-mono">{targetClip.fadeOut}s</span>
-                          </div>
-                          <Slider
-                            value={[targetClip.fadeOut * 10]}
-                            min={0}
-                            max={20}
-                            step={1}
-                            onValueChange={([v]) => updateClip(targetClip.id, { fadeOut: v / 10 })}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 flex-1 text-[11px]"
-                          onClick={() =>
-                            updateClip(targetClip.id, {
-                              rotation: (targetClip.rotation + 90) % 360,
-                            })
-                          }
-                        >
-                          <RotateCcw className="h-3 w-3 mr-1" /> Rotate 90°
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={targetClip.flipX ? "default" : "outline"}
-                          className="h-7 flex-1 text-[11px]"
-                          onClick={() =>
-                            updateClip(targetClip.id, { flipX: !targetClip.flipX })
-                          }
-                        >
-                          <FlipHorizontal2 className="h-3 w-3 mr-1" /> Flip H
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <EffectsPanel
+                  activeEffectId={targetClip?.effect ?? "none"}
+                  effectSettings={currentSettings}
+                  selectedClipCount={effectiveSelectedIds.length}
+                  clipUrl={targetClip?.url ?? null}
+                  clipKind={targetClip?.kind ?? null}
+                  resolveMediaElement={resolveMediaElement}
+                  sourceKey={activeKey}
+                  onSelectEffect={(effectId) => {
+                    if (effectiveSelectedIds.length === 0) return;
+                    pushSnapshot();
+                    const mod = VIDEO_EFFECT_MAP[effectId];
+                    const nextSettings = {
+                      ...BASE_EFFECT_SETTINGS,
+                      ...(mod?.defaultSettings || {}),
+                    };
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        effectiveSelectedIds.includes(c.id)
+                          ? { ...c, effect: effectId, effectSettings: { ...nextSettings } }
+                          : c
+                      )
+                    );
+                  }}
+                  onUpdateSettings={(patch) => {
+                    if (effectiveSelectedIds.length === 0) return;
+                    setClips((prev) =>
+                      prev.map((c) => {
+                        if (!effectiveSelectedIds.includes(c.id)) return c;
+                        const mod = VIDEO_EFFECT_MAP[c.effect];
+                        return {
+                          ...c,
+                          effectSettings: {
+                            ...BASE_EFFECT_SETTINGS,
+                            ...(mod?.defaultSettings || {}),
+                            ...(c.effectSettings || {}),
+                            ...patch,
+                          },
+                        };
+                      })
+                    );
+                  }}
+                  onResetSettings={() => {
+                    if (effectiveSelectedIds.length === 0 || !targetClip) return;
+                    pushSnapshot();
+                    const mod = VIDEO_EFFECT_MAP[targetClip.effect];
+                    const resetVals = {
+                      ...BASE_EFFECT_SETTINGS,
+                      ...(mod?.defaultSettings || {}),
+                    };
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        effectiveSelectedIds.includes(c.id)
+                          ? { ...c, effectSettings: { ...resetVals } }
+                          : c
+                      )
+                    );
+                  }}
+                  onCollapse={() => setDrawerOpen(false)}
+                />
               );
             })()}
 
             {activeTab === "filters" && (() => {
               const targetClip = selectedClip ?? clips[0] ?? null;
-              const previewThumb =
-                targetClip?.thumbnails?.[0] ||
-                (targetClip?.kind === "image" ? targetClip.url : "");
-              const q = filterSearch.trim().toLowerCase();
-              const filteredPresets = FILTER_PRESETS.filter(
-                (flt) => !q || flt.label.toLowerCase().includes(q)
-              );
+              const effectiveSelectedIds =
+                selectedClipIds.length > 0
+                  ? selectedClipIds.filter((id) => clips.some((c) => c.id === id))
+                  : targetClip
+                    ? [targetClip.id]
+                    : [];
+              const activeKey = targetClip
+                ? `${targetClip.id}:${targetClip.url}:${Math.floor(currentTime * 2)}:${logoTick}`
+                : "empty";
 
               return (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                        Filters
-                      </span>
-                      {targetClip && (
-                        <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#1c1c21] px-1.5 py-0.5 text-[10px] font-mono text-[#6b7280] dark:text-[#d4d4d8]">
-                          <Film className="h-2.5 w-2.5" />
-                          {Math.max(1, clips.findIndex((c) => c.id === targetClip.id) + 1)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("colors")}
-                      className="text-[10px] font-medium text-[#a855f7] hover:underline"
-                    >
-                      Adjust colors &rarr;
-                    </button>
-                  </div>
-
-                  {/* Clipchamp-style Search filters */}
-                  <div className="relative">
-                    <Search className="h-3.5 w-3.5 text-[#71717a] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
-                      value={filterSearch}
-                      onChange={(e) => setFilterSearch(e.target.value)}
-                      placeholder="Search filters"
-                      className="h-8 pl-8 pr-7 text-xs bg-[#fbfbfb] dark:bg-[#18181c] border-[#e5e7eb] dark:border-[#27272a]"
-                    />
-                    {filterSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setFilterSearch("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717a] hover:text-white"
-                        aria-label="Clear filter search"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {!targetClip && (
-                    <p className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
-                      Upload a video or photo to apply these filters live on your timeline.
-                    </p>
-                  )}
-
-                  {/* 2-Column Live Preview Grid */}
-                  {filteredPresets.length === 0 ? (
-                    <p className="text-[11px] text-[#6b7280] py-6 text-center">
-                      No filters match &quot;{filterSearch}&quot;.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      {filteredPresets.map((flt) => {
-                        const isActive = (targetClip?.filter ?? "none") === flt.id;
-                        return (
-                          <button
-                            key={flt.id}
-                            type="button"
-                            disabled={!targetClip}
-                            onClick={() => {
-                              if (!targetClip) return;
-                              if (!selectedClipId) setSelectedClipId(targetClip.id);
-                              updateClip(targetClip.id, { filter: flt.id });
-                            }}
-                            className={`group rounded-[6px] overflow-hidden text-left border transition-all disabled:opacity-60 ${
-                              isActive
-                                ? "border-[#9333ea] ring-1 ring-[#a855f7] bg-[#9333ea]"
-                                : "border-[#e5e7eb] dark:border-[#27272a] bg-[#09090b] hover:border-[#71717a]"
-                            }`}
-                          >
-                            <div className="relative aspect-[16/10] w-full bg-black flex items-center justify-center overflow-hidden">
-                              {flt.id === "none" ? (
-                                <svg
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="1.8"
-                                  className="h-5 w-5 text-white/90"
-                                >
-                                  <circle cx="12" cy="12" r="8.5" />
-                                  <line x1="6" y1="6" x2="18" y2="18" />
-                                </svg>
-                              ) : previewThumb ? (
-                                <>
-                                  <img
-                                    src={previewThumb}
-                                    alt={flt.label}
-                                    className="h-full w-full object-contain"
-                                    style={{ filter: flt.css || undefined }}
-                                  />
-                                  {flt.tint && (
-                                    <div
-                                      className="absolute inset-0 pointer-events-none"
-                                      style={{
-                                        backgroundColor: flt.tint,
-                                        mixBlendMode: flt.blend ?? "soft-light",
-                                      }}
-                                    />
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  <div
-                                    className="h-full w-full bg-gradient-to-br from-[#fb7185] via-[#facc15] to-[#38bdf8]"
-                                    style={{ filter: flt.css || undefined }}
-                                  />
-                                  {flt.tint && (
-                                    <div
-                                      className="absolute inset-0 pointer-events-none"
-                                      style={{
-                                        backgroundColor: flt.tint,
-                                        mixBlendMode: flt.blend ?? "soft-light",
-                                      }}
-                                    />
-                                  )}
-                                </>
-                              )}
-                            </div>
-                            <div
-                              className={`px-1.5 py-1 text-[11px] font-medium truncate ${
-                                isActive
-                                  ? "bg-[#9333ea] text-white"
-                                  : "bg-[#141418] text-[#e4e4e7] group-hover:text-white"
-                              }`}
-                            >
-                              {flt.label}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                <FiltersPanel
+                  activeFilterId={targetClip?.filter ?? "none"}
+                  filterIntensity={targetClip?.filterIntensity ?? 100}
+                  selectedClipCount={effectiveSelectedIds.length}
+                  totalClipCount={clips.length}
+                  clipUrl={targetClip?.url ?? null}
+                  clipKind={targetClip?.kind ?? null}
+                  resolveMediaElement={resolveMediaElement}
+                  sourceKey={activeKey}
+                  onSelectFilter={(filterId) => {
+                    if (effectiveSelectedIds.length === 0) return;
+                    pushSnapshot();
+                    const patch: Partial<VideoTimelineClip> = { filter: filterId };
+                    if (filterId !== "none" && (targetClip?.filterIntensity ?? 100) === 0) {
+                      patch.filterIntensity = 100;
+                    }
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        effectiveSelectedIds.includes(c.id) ? { ...c, ...patch } : c
+                      )
+                    );
+                  }}
+                  onChangeIntensity={(val) => {
+                    if (effectiveSelectedIds.length === 0) return;
+                    setClips((prev) =>
+                      prev.map((c) =>
+                        effectiveSelectedIds.includes(c.id)
+                          ? { ...c, filterIntensity: val }
+                          : c
+                      )
+                    );
+                  }}
+                  onApplyToAll={() => {
+                    if (clips.length === 0 || !targetClip) return;
+                    pushSnapshot();
+                    const flt = targetClip.filter;
+                    const inten = targetClip.filterIntensity ?? 100;
+                    setClips((prev) =>
+                      prev.map((c) => ({ ...c, filter: flt, filterIntensity: inten }))
+                    );
+                  }}
+                  onCollapse={() => setDrawerOpen(false)}
+                />
               );
             })()}
 
@@ -3367,11 +2757,23 @@ export default function VideoStudioPage() {
                   clips.map((c) => {
                     const leftPx = c.timelineStart * timelineZoom;
                     const widthPx = Math.max(48, c.duration * timelineZoom);
-                    const isSel = selectedClipId === c.id;
+                    const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
                     return (
                       <div
                         key={c.id}
-                        onClick={() => {
+                        onClick={(ev) => {
+                          if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+                            setSelectedClipIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : [...prev, c.id]
+                            );
+                          } else {
+                            setSelectedClipIds([c.id]);
+                            if (currentTime < c.timelineStart || currentTime > c.timelineStart + c.duration) {
+                              setCurrentTime(Math.round((c.timelineStart + 0.05) * 20) / 20);
+                            }
+                          }
                           setSelectedClipId(c.id);
                           setSelectedTextId(null);
                           setSelectedAudioId(null);
