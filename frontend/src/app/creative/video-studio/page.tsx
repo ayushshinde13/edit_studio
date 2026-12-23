@@ -28,8 +28,6 @@ import {
   ZoomOut,
   ArrowLeft,
   ArrowRight,
-  Bold,
-  Italic,
   CheckCircle2,
   Loader2,
   SkipBack,
@@ -40,6 +38,7 @@ import {
   Check,
   ChevronDown,
   PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
 import fixWebmDuration from "fix-webm-duration";
 import { Button } from "@/design-system/primitives/button";
@@ -51,6 +50,14 @@ import { formatTime } from "@/lib/utils";
 import { resolveVideoDuration, triggerVideoDownload } from "@/lib/video/videoMedia";
 import { convertBlobToMp4WithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
+import { TextPresetPanel } from "@/components/video-studio/TextPresetPanel";
+import { TextOverlayInspector } from "@/components/video-studio/TextOverlayInspector";
+import {
+  TextOverlayBounds,
+  TextOverlayItem,
+  createOverlayFromPreset,
+  renderTextOverlayFrame,
+} from "@/lib/video/textPresets";
 
 type AspectRatioId = "9:16" | "16:9" | "1:1" | "4:5";
 type EffectPresetId =
@@ -106,7 +113,6 @@ type FilterPresetId =
   | "pastel-dreams"
   | "increased"
   | "bw";
-type TextAnimationId = "none" | "fade" | "pop" | "slide-up";
 type SidebarTabId = "media" | "text" | "filters" | "effects" | "colors" | "audio" | "speed" | "aspect";
 
 interface MediaAsset {
@@ -151,24 +157,7 @@ interface VideoTimelineClip {
   thumbnails: string[];
 }
 
-interface TextTimelineOverlay {
-  id: string;
-  content: string;
-  startTime: number;
-  endTime: number;
-  x: number; // 0..1 normalized on canvas
-  y: number; // 0..1 normalized on canvas
-  color: string;
-  bgColor: string | null;
-  strokeColor: string | null;
-  size: number;
-  fontFamily: string;
-  bold: boolean;
-  italic: boolean;
-  rotation: number;
-  opacity: number; // 10..100
-  animation: TextAnimationId;
-}
+type TextTimelineOverlay = TextOverlayItem;
 
 interface AudioTimelineClip {
   id: string;
@@ -399,34 +388,6 @@ const FILTER_PRESETS: FilterPresetDef[] = [
   },
 ];
 
-const FONT_OPTIONS = [
-  { id: "sans", label: "Modern Sans", css: "Inter, system-ui, -apple-system, sans-serif" },
-  { id: "poster", label: "Bold Impact", css: 'Impact, "Arial Black", sans-serif' },
-  { id: "serif", label: "Editorial Serif", css: 'Georgia, "Times New Roman", serif' },
-  { id: "mono", label: "Code Mono", css: '"Courier New", monospace' },
-  { id: "clean", label: "Rounded Clean", css: '"Trebuchet MS", "Segoe UI", sans-serif' },
-  { id: "script", label: "Brush Script", css: '"Brush Script MT", cursive, sans-serif' },
-];
-
-const TEXT_COLORS = [
-  "#ffffff",
-  "#111827",
-  "#fb6b6a",
-  "#a855f7",
-  "#facc15",
-  "#38bdf8",
-  "#10b981",
-  "#f472b6",
-];
-
-const TEXT_BG_OPTIONS: Array<{ label: string; value: string | null }> = [
-  { label: "None", value: null },
-  { label: "Dark Pill", value: "rgba(17, 24, 39, 0.8)" },
-  { label: "Purple", value: "rgba(147, 51, 234, 0.88)" },
-  { label: "Coral", value: "rgba(251, 107, 106, 0.9)" },
-  { label: "White", value: "rgba(255, 255, 255, 0.92)" },
-];
-
 function recomputeSequentialStarts(clips: VideoTimelineClip[]): VideoTimelineClip[] {
   let cursor = 0;
   return clips.map((c) => {
@@ -506,6 +467,8 @@ export default function VideoStudioPage() {
   const [aspectRatio, setAspectRatio] = React.useState<AspectRatioId>("9:16");
   const [backdropColor, setBackdropColor] = React.useState("#09090b");
   const [activeTab, setActiveTab] = React.useState<SidebarTabId>("media");
+  const [drawerOpen, setDrawerOpen] = React.useState(true);
+  const [textPanelView, setTextPanelView] = React.useState<"presets" | "inspector">("presets");
   const [blendMenuOpen, setBlendMenuOpen] = React.useState(false);
   const blendDropdownRef = React.useRef<HTMLDivElement | null>(null);
   const [filterSearch, setFilterSearch] = React.useState("");
@@ -543,11 +506,6 @@ export default function VideoStudioPage() {
   const [undoStack, setUndoStack] = React.useState<TimelineSnapshot[]>([]);
   const [redoStack, setRedoStack] = React.useState<TimelineSnapshot[]>([]);
 
-  // Text composer defaults
-  const [newTextInput, setNewTextInput] = React.useState("");
-  const [newTextFont, setNewTextFont] = React.useState(FONT_OPTIONS[0].css);
-  const [newTextColor, setNewTextColor] = React.useState("#ffffff");
-
   // Export state
   const [isExporting, setIsExporting] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
@@ -565,10 +523,17 @@ export default function VideoStudioPage() {
   const videoElementsRef = React.useRef<Map<string, HTMLVideoElement>>(new Map());
   const imageElementsRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
   const audioElementsRef = React.useRef<Map<string, HTMLAudioElement>>(new Map());
-  const textBoxBoundsRef = React.useRef<
-    Map<string, { px: number; py: number; w: number; h: number }>
-  >(new Map());
-  const draggingTextIdRef = React.useRef<string | null>(null);
+  const logoImagesRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
+  const textBoxBoundsRef = React.useRef<Map<string, TextOverlayBounds>>(new Map());
+  const textDragStateRef = React.useRef<{
+    id: string;
+    mode: "drag" | "resize" | "rotate";
+    startSize: number;
+    startDist: number;
+    startAngle: number;
+    startRot: number;
+  } | null>(null);
+  const [logoTick, setLogoTick] = React.useState(0);
   const isScrubbingTimelineRef = React.useRef(false);
   const timelineContainerRef = React.useRef<HTMLDivElement | null>(null);
   const idCounterRef = React.useRef(0);
@@ -861,7 +826,7 @@ export default function VideoStudioPage() {
         // Motion & transform multipliers
         let fxScale = 1;
         let fxPanX = 0;
-        let fxPanY = 0;
+        const fxPanY = 0;
         let fxRotDeg = 0;
         let fxCss = "";
 
@@ -1152,95 +1117,19 @@ export default function VideoStudioPage() {
         }
       }
 
-      // 2. Render active text overlays at time `t`
+      // 2. Render active text overlays at time `t` via shared renderer
       if (!forExport) textBoxBoundsRef.current.clear();
-      const scaleFactor = targetW / 720;
 
       for (const txt of texts) {
         if (t < txt.startTime || t > txt.endTime) continue;
-
         const localT = t - txt.startTime;
-        const animDur = 0.45;
-        let animAlpha = 1;
-        let animScale = 1;
-        let animOffsetY = 0;
-
-        if (txt.animation === "fade" && localT < animDur) {
-          animAlpha = localT / animDur;
-        } else if (txt.animation === "pop" && localT < animDur) {
-          const p = localT / animDur;
-          animScale = 0.55 + 0.45 * Math.sin(p * (Math.PI / 2));
-          animAlpha = p;
-        } else if (txt.animation === "slide-up" && localT < animDur) {
-          const p = 1 - localT / animDur;
-          animOffsetY = p * 36 * scaleFactor;
-          animAlpha = 1 - p;
-        }
-
-        const px = txt.x * targetW;
-        const py = txt.y * targetH + animOffsetY;
-        const drawSize = Math.max(12, Math.round(txt.size * scaleFactor));
-
-        ctx.save();
-        ctx.translate(px, py);
-        if (txt.rotation !== 0) ctx.rotate((txt.rotation * Math.PI) / 180);
-        ctx.scale(animScale, animScale);
-        ctx.globalAlpha = Math.max(0.05, Math.min(1, (txt.opacity / 100) * animAlpha));
-
-        const lines = txt.content.split(/\r?\n/);
-        const lineHeight = Math.round(drawSize * 1.25);
-        ctx.font = `${txt.italic ? "italic " : ""}${txt.bold ? "700" : "400"} ${drawSize}px ${txt.fontFamily}`;
-
-        const maxLineW = lines.reduce(
-          (m, l) => Math.max(m, ctx.measureText(l || " ").width),
-          drawSize
-        );
-        const totalH = lineHeight * lines.length;
-        const padX = Math.max(14, Math.round(drawSize * 0.45));
-        const padY = Math.max(8, Math.round(drawSize * 0.28));
-
-        if (txt.bgColor) {
-          const bgW = maxLineW + padX * 2;
-          const bgH = totalH + padY * 1.3;
-          ctx.fillStyle = txt.bgColor;
-          ctx.beginPath();
-          ctx.roundRect(-bgW / 2, -bgH / 2, bgW, bgH, Math.min(18, drawSize * 0.3));
-          ctx.fill();
-        }
-
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const startY = -((lines.length - 1) * lineHeight) / 2;
-
-        lines.forEach((line, idx) => {
-          const ly = startY + idx * lineHeight;
-          if (txt.strokeColor) {
-            ctx.strokeStyle = txt.strokeColor;
-            ctx.lineWidth = Math.max(2, Math.round(drawSize * 0.1));
-            ctx.lineJoin = "round";
-            ctx.strokeText(line, 0, ly);
-          } else if (!txt.bgColor) {
-            ctx.shadowColor = "rgba(0,0,0,0.55)";
-            ctx.shadowBlur = Math.max(2, Math.round(drawSize * 0.14));
-          }
-          ctx.fillStyle = txt.color;
-          ctx.fillText(line, 0, ly);
+        const bounds = renderTextOverlayFrame(ctx, txt, localT, targetW, targetH, {
+          isSelected: !forExport && txt.id === selectedTextId,
+          logoImages: logoImagesRef.current,
         });
-
-        const boxW = maxLineW + (txt.bgColor ? padX * 2 + 8 : 24);
-        const boxH = totalH + (txt.bgColor ? padY * 1.3 + 8 : 16);
-
         if (!forExport) {
-          textBoxBoundsRef.current.set(txt.id, { px, py, w: boxW, h: boxH });
-          if (txt.id === selectedTextId) {
-            ctx.shadowColor = "transparent";
-            ctx.strokeStyle = "#a855f7";
-            ctx.lineWidth = 2;
-            ctx.setLineDash([5, 3]);
-            ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
-          }
+          textBoxBoundsRef.current.set(txt.id, bounds);
         }
-        ctx.restore();
       }
     },
     [currentAspectSpec, backdropColor, clips, texts, selectedTextId]
@@ -1313,13 +1202,25 @@ export default function VideoStudioPage() {
     [clips, audios, previewMuted]
   );
 
+  // Preload optional Intro/Outro uploaded logos for preview & export
+  React.useEffect(() => {
+    for (const t of texts) {
+      if (t.logoUrl && !logoImagesRef.current.has(t.logoUrl)) {
+        const img = new Image();
+        img.onload = () => setLogoTick((v) => v + 1);
+        img.src = t.logoUrl;
+        logoImagesRef.current.set(t.logoUrl, img);
+      }
+    }
+  }, [texts]);
+
   // Redraw preview canvas whenever idle state or scrub position updates
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     syncMediaForTime(currentTime, isPlaying);
     drawTimelineFrameAt(canvas, currentTime, 0.5, false);
-  }, [currentTime, isPlaying, syncMediaForTime, drawTimelineFrameAt]);
+  }, [currentTime, isPlaying, syncMediaForTime, drawTimelineFrameAt, logoTick]);
 
   // Real-time playback animation loop
   React.useEffect(() => {
@@ -1440,37 +1341,22 @@ export default function VideoStudioPage() {
     }
   };
 
-  const handleAddTextOverlay = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const label = newTextInput.trim() || "New Title Text";
+  const handleAddTextPreset = (presetId: string, startAt?: number) => {
     pushSnapshot();
     idCounterRef.current += 1;
-    const start = Math.round(currentTime * 10) / 10;
-    const end = Math.max(start + 3, Math.min(Math.max(totalDuration, start + 3.5), start + 4));
-    const item: TextTimelineOverlay = {
-      id: `txt-${idCounterRef.current}`,
-      content: label,
-      startTime: start,
-      endTime: end,
-      x: 0.5,
-      y: 0.5,
-      color: newTextColor,
-      bgColor: null,
-      strokeColor: "#000000",
-      size: 46,
-      fontFamily: newTextFont,
-      bold: true,
-      italic: false,
-      rotation: 0,
-      opacity: 100,
-      animation: "pop",
-    };
+    const insertAt = Math.max(0, startAt !== undefined ? startAt : currentTime);
+    const item = createOverlayFromPreset(presetId, insertAt, `txt-${idCounterRef.current}`);
     setTexts((prev) => [...prev, item]);
     setSelectedTextId(item.id);
     setSelectedClipId(null);
     setSelectedAudioId(null);
     setActiveTab("text");
-    setNewTextInput("");
+    setDrawerOpen(true);
+    setCurrentTime(Math.max(0, insertAt + 0.05));
+  };
+
+  const handleAddTextOverlay = () => {
+    handleAddTextPreset("plain-text");
   };
 
   const handleDeleteSelected = () => {
@@ -1552,7 +1438,7 @@ export default function VideoStudioPage() {
     setAudios((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   };
 
-  // Interactive text dragging on video preview canvas
+  // Interactive text dragging, corner resizing, and top-handle rotation on preview canvas
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1560,40 +1446,107 @@ export default function VideoStudioPage() {
     const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
     const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
 
+    // Prioritize selected text handles (rotate / resize) before body hit test
+    if (selectedTextId) {
+      const sel = texts.find((t) => t.id === selectedTextId);
+      const selBox = textBoxBoundsRef.current.get(selectedTextId);
+      if (sel && selBox) {
+        if (Math.hypot(cx - selBox.rotateHandleX, cy - selBox.rotateHandleY) <= 14) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          textDragStateRef.current = {
+            id: sel.id,
+            mode: "rotate",
+            startSize: sel.size,
+            startDist: 1,
+            startAngle: Math.atan2(cy - selBox.cy, cx - selBox.cx),
+            startRot: sel.rotation,
+          };
+          return;
+        }
+        if (Math.hypot(cx - selBox.resizeHandleX, cy - selBox.resizeHandleY) <= 14) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          textDragStateRef.current = {
+            id: sel.id,
+            mode: "resize",
+            startSize: sel.size,
+            startDist: Math.max(12, Math.hypot(cx - selBox.cx, cy - selBox.cy)),
+            startAngle: 0,
+            startRot: sel.rotation,
+          };
+          return;
+        }
+      }
+    }
+
     const visibleTexts = texts.filter(
       (t) => currentTime >= t.startTime && currentTime <= t.endTime
     );
     for (let i = visibleTexts.length - 1; i >= 0; i--) {
       const t = visibleTexts[i];
       const box = textBoxBoundsRef.current.get(t.id);
-      if (
-        box &&
-        cx >= box.px - box.w / 2 - 8 &&
-        cx <= box.px + box.w / 2 + 8 &&
-        cy >= box.py - box.h / 2 - 8 &&
-        cy <= box.py + box.h / 2 + 8
-      ) {
+      if (!box) continue;
+      const rad = (-box.rotation * Math.PI) / 180;
+      const dx = cx - box.cx;
+      const dy = cy - box.cy;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+      if (Math.abs(lx) <= box.w / 2 + 10 && Math.abs(ly) <= box.h / 2 + 10) {
         e.currentTarget.setPointerCapture(e.pointerId);
-        draggingTextIdRef.current = t.id;
+        textDragStateRef.current = {
+          id: t.id,
+          mode: "drag",
+          startSize: t.size,
+          startDist: 1,
+          startAngle: 0,
+          startRot: t.rotation,
+        };
         setSelectedTextId(t.id);
         setSelectedClipId(null);
         setSelectedAudioId(null);
         setActiveTab("text");
+        setDrawerOpen(true);
+        setTextPanelView("inspector");
         return;
       }
     }
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!draggingTextIdRef.current || !canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const nx = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0.05, Math.min(0.95, (e.clientY - rect.top) / rect.height));
-    updateText(draggingTextIdRef.current, { x: nx, y: ny });
+    const drag = textDragStateRef.current;
+    const canvas = canvasRef.current;
+    if (!drag || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+
+    if (drag.mode === "drag") {
+      const nx = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+      updateText(drag.id, { x: nx, y: ny });
+      return;
+    }
+
+    const box = textBoxBoundsRef.current.get(drag.id);
+    if (!box) return;
+    const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+    if (drag.mode === "resize") {
+      const dist = Math.max(12, Math.hypot(cx - box.cx, cy - box.cy));
+      const nextSize = Math.round(
+        Math.max(14, Math.min(150, drag.startSize * (dist / drag.startDist)))
+      );
+      updateText(drag.id, { size: nextSize });
+    } else if (drag.mode === "rotate") {
+      const angle = Math.atan2(cy - box.cy, cx - box.cx);
+      let deg = Math.round(drag.startRot + ((angle - drag.startAngle) * 180) / Math.PI);
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+      updateText(drag.id, { rotation: deg });
+    }
   };
 
   const handleCanvasPointerUp = () => {
-    draggingTextIdRef.current = null;
+    textDragStateRef.current = null;
   };
 
   // Timeline scrub click/drag
@@ -1608,7 +1561,7 @@ export default function VideoStudioPage() {
 
   // Full Timeline Export (Render all clips + Zoom/Filters + Text Overlays + Audio -> WebM/MP4)
   const handleExportTimeline = async () => {
-    if (clips.length === 0 || totalDuration <= 0) return;
+    if (totalDuration <= 0) return;
     setIsPlaying(false);
     pauseAllMediaElements();
     setIsExporting(true);
@@ -1638,14 +1591,13 @@ export default function VideoStudioPage() {
         if (masterAudioTrack) stream.addTrack(masterAudioTrack);
       }
 
-      const mimeCandidates = [
-        "video/webm;codecs=vp9,opus",
-        "video/webm;codecs=vp8,opus",
-        "video/webm",
-      ];
+      const mimeCandidates = hasAudioSources
+        ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
       const chosenMime =
         mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
 
+      drawTimelineFrameAt(exportCanvas, 0, 1, true);
       const recorder = new MediaRecorder(stream, {
         mimeType: chosenMime,
         videoBitsPerSecond: 4_500_000,
@@ -1893,7 +1845,7 @@ export default function VideoStudioPage() {
           <Button
             type="button"
             size="sm"
-            disabled={clips.length === 0 || isExporting}
+            disabled={totalDuration <= 0 || isExporting}
             onClick={handleExportTimeline}
             className="h-8 px-3.5 text-xs font-semibold bg-[#a855f7] hover:bg-[#9333ea] text-white"
           >
@@ -1914,8 +1866,12 @@ export default function VideoStudioPage() {
 
       {/* Main Workspace: Preview Canvas + Clipchamp-style Right Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        {/* Center Video Preview Stage (8 cols) */}
-        <Card className="lg:col-span-8 border-[#e5e7eb] dark:border-[#27272a] bg-[#0b0b0f] p-3 flex flex-col justify-between min-h-[380px]">
+        {/* Center Video Preview Stage */}
+        <Card
+          className={`${
+            drawerOpen ? "lg:col-span-8" : "lg:col-span-11"
+          } border-[#e5e7eb] dark:border-[#27272a] bg-[#0b0b0f] p-3 flex flex-col justify-between min-h-[380px]`}
+        >
           {/* Stage Top Micro-Toolbar */}
           <div className="flex items-center justify-between gap-2 pb-2 text-[11px] text-[#a1a1aa]">
             <div className="flex items-center gap-1.5">
@@ -1936,16 +1892,30 @@ export default function VideoStudioPage() {
             </div>
             <span className="font-mono text-[10px]">
               {selectedText
-                ? "Drag text on video to move"
+                ? "Drag text to move • Corner to resize • Top dot to rotate"
                 : selectedClip
                   ? `${selectedClip.name} (${selectedClip.effect})`
-                  : "Upload video or image to start"}
+                  : "Upload media or pick a Text preset to start"}
             </span>
           </div>
 
           {/* Canvas Viewport */}
-          <div className="flex-1 flex items-center justify-center py-2 overflow-hidden">
-            {clips.length === 0 ? (
+          <div
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("application/x-edito-text-preset")) {
+                e.preventDefault();
+              }
+            }}
+            onDrop={(e) => {
+              const presetId = e.dataTransfer.getData("application/x-edito-text-preset");
+              if (presetId) {
+                e.preventDefault();
+                handleAddTextPreset(presetId, currentTime);
+              }
+            }}
+            className="flex-1 flex items-center justify-center py-2 overflow-hidden"
+          >
+            {clips.length === 0 && texts.length === 0 ? (
               <div
                 onClick={() => mediaInputRef.current?.click()}
                 onDragOver={(e) => e.preventDefault()}
@@ -2051,10 +2021,15 @@ export default function VideoStudioPage() {
           </div>
         </Card>
 
-        {/* Right Clipchamp-Style Inspector + Vertical Tool Rail (4 cols) */}
-        <Card className="lg:col-span-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex overflow-hidden min-h-[380px]">
+        {/* Right Clipchamp-Style Inspector + Vertical Tool Rail */}
+        <Card
+          className={`${
+            drawerOpen ? "lg:col-span-4" : "lg:col-span-1"
+          } border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex overflow-hidden min-h-[380px]`}
+        >
           {/* Tool Drawer Content */}
-          <div className="flex-1 p-3.5 overflow-y-auto max-h-[54vh] space-y-3">
+          {drawerOpen && (
+          <div className="flex-1 p-3.5 overflow-y-auto max-h-[54vh] space-y-3 bg-white dark:bg-[#121216]">
             {activeTab === "media" && (
               <div className="space-y-3">
                 <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
@@ -2129,206 +2104,23 @@ export default function VideoStudioPage() {
               </div>
             )}
 
-            {activeTab === "text" && (
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                  Text Overlays &amp; Titles
-                </div>
-                <form onSubmit={handleAddTextOverlay} className="space-y-2">
-                  <div className="flex gap-1.5">
-                    <Input
-                      value={newTextInput}
-                      onChange={(e) => setNewTextInput(e.target.value)}
-                      placeholder="Type title or caption text..."
-                      className="h-8 text-xs"
-                    />
-                    <Button type="submit" size="sm" className="h-8 px-2.5 text-xs shrink-0">
-                      <Plus className="h-3.5 w-3.5 mr-1" /> Add
-                    </Button>
-                  </div>
-                </form>
-
-                {selectedText ? (
-                  <div className="space-y-2.5 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                    <div className="text-[10px] font-mono uppercase text-[#a855f7] font-semibold">
-                      Editing Selected Text
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={selectedText.content}
-                      onChange={(e) => updateText(selectedText.id, { content: e.target.value })}
-                      className="w-full rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] p-2 text-xs"
-                    />
-
-                    {/* Font Family */}
-                    <div className="grid grid-cols-3 gap-1">
-                      {FONT_OPTIONS.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => {
-                            setNewTextFont(f.css);
-                            updateText(selectedText.id, { fontFamily: f.css });
-                          }}
-                          className={`py-1 px-1.5 rounded-[4px] border text-[10px] truncate ${
-                            selectedText.fontFamily === f.css
-                              ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
-                              : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
-                          }`}
-                          style={{ fontFamily: f.css }}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Bold / Italic / Animation */}
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={selectedText.bold ? "default" : "outline"}
-                        className="h-6 px-2 text-[10px]"
-                        onClick={() => updateText(selectedText.id, { bold: !selectedText.bold })}
-                      >
-                        <Bold className="h-3 w-3 mr-1" /> Bold
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={selectedText.italic ? "default" : "outline"}
-                        className="h-6 px-2 text-[10px]"
-                        onClick={() => updateText(selectedText.id, { italic: !selectedText.italic })}
-                      >
-                        <Italic className="h-3 w-3 mr-1" /> Italic
-                      </Button>
-                      {(["none", "fade", "pop", "slide-up"] as const).map((anim) => (
-                        <button
-                          key={anim}
-                          type="button"
-                          onClick={() => updateText(selectedText.id, { animation: anim })}
-                          className={`px-1.5 h-6 rounded-[4px] border text-[10px] capitalize ${
-                            selectedText.animation === anim
-                              ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7]"
-                              : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280]"
-                          }`}
-                        >
-                          {anim}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Text Size */}
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-[#6b7280]">
-                        <span>Size</span>
-                        <span className="font-mono text-[#a855f7]">{selectedText.size}px</span>
-                      </div>
-                      <Slider
-                        value={[selectedText.size]}
-                        min={16}
-                        max={120}
-                        step={1}
-                        onValueChange={([v]) => updateText(selectedText.id, { size: v })}
-                      />
-                    </div>
-
-                    {/* Text Colors */}
-                    <div className="space-y-1">
-                      <div className="text-[11px] text-[#6b7280]">Text Color</div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {TEXT_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => {
-                              setNewTextColor(c);
-                              updateText(selectedText.id, { color: c });
-                            }}
-                            className={`h-5 w-5 rounded-full border ${
-                              selectedText.color === c ? "ring-2 ring-[#a855f7] scale-110" : "border-[#3f3f46]"
-                            }`}
-                            style={{ backgroundColor: c }}
-                          />
-                        ))}
-                        <label className="px-1.5 h-5 rounded border border-[#27272a] text-[10px] inline-flex items-center cursor-pointer">
-                          <input
-                            type="color"
-                            value={selectedText.color}
-                            onChange={(e) => {
-                              setNewTextColor(e.target.value);
-                              updateText(selectedText.id, { color: e.target.value });
-                            }}
-                            className="sr-only"
-                          />
-                          Pick
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Background Pill */}
-                    <div className="space-y-1">
-                      <div className="text-[11px] text-[#6b7280]">Backdrop</div>
-                      <div className="flex flex-wrap gap-1">
-                        {TEXT_BG_OPTIONS.map((bg) => (
-                          <button
-                            key={bg.label}
-                            type="button"
-                            onClick={() => updateText(selectedText.id, { bgColor: bg.value })}
-                            className={`px-2 py-0.5 rounded-[4px] border text-[10px] ${
-                              selectedText.bgColor === bg.value
-                                ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7]"
-                                : "border-[#27272a] text-[#6b7280]"
-                            }`}
-                          >
-                            {bg.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Timing */}
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <div>
-                        <span className="text-[10px] text-[#6b7280] block">Start (s)</span>
-                        <Input
-                          type="number"
-                          step={0.1}
-                          min={0}
-                          value={selectedText.startTime.toFixed(1)}
-                          onChange={(e) => {
-                            const v = Math.max(0, Number(e.target.value) || 0);
-                            updateText(selectedText.id, {
-                              startTime: v,
-                              endTime: Math.max(v + 0.5, selectedText.endTime),
-                            });
-                          }}
-                          className="h-7 text-xs font-mono"
-                        />
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-[#6b7280] block">End (s)</span>
-                        <Input
-                          type="number"
-                          step={0.1}
-                          min={0.5}
-                          value={selectedText.endTime.toFixed(1)}
-                          onChange={(e) => {
-                            const v = Math.max(selectedText.startTime + 0.5, Number(e.target.value) || 1);
-                            updateText(selectedText.id, { endTime: v });
-                          }}
-                          className="h-7 text-xs font-mono"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-                    Click &quot;Add&quot; above or tap any text bar on the timeline to edit fonts, colors, animations &amp; timing.
-                  </p>
-                )}
-              </div>
-            )}
+            {activeTab === "text" &&
+              (textPanelView === "inspector" && selectedText ? (
+                <TextOverlayInspector
+                  overlay={selectedText}
+                  onUpdate={(patch) => updateText(selectedText.id, patch)}
+                  onBackToPresets={() => setTextPanelView("presets")}
+                  onCollapse={() => setDrawerOpen(false)}
+                  onDelete={handleDeleteSelected}
+                />
+              ) : (
+                <TextPresetPanel
+                  onAddPreset={(presetId) => handleAddTextPreset(presetId)}
+                  onCollapse={() => setDrawerOpen(false)}
+                  hasSelectedOverlay={Boolean(selectedText)}
+                  onOpenInspector={() => setTextPanelView("inspector")}
+                />
+              ))}
 
             {activeTab === "effects" && (() => {
               const targetClip = selectedClip ?? clips[0] ?? null;
@@ -3205,9 +2997,21 @@ export default function VideoStudioPage() {
               </div>
             )}
           </div>
+          )}
 
           {/* Far-Right Clipchamp Icon Rail */}
           <div className="w-14 shrink-0 border-l border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#0e0e12] py-2 flex flex-col items-center gap-1">
+            {!drawerOpen && (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                title="Expand panel"
+                aria-label="Expand panel"
+                className="w-10 h-8 mb-1 rounded-[6px] border border-[#27272a] bg-[#18181c] text-[#a1a1aa] hover:text-white flex items-center justify-center"
+              >
+                <PanelRightOpen className="h-3.5 w-3.5" />
+              </button>
+            )}
             {(
               [
                 { id: "media", label: "Media", Icon: Video },
@@ -3223,7 +3027,11 @@ export default function VideoStudioPage() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
+                onClick={() => {
+                  setActiveTab(id);
+                  setDrawerOpen(true);
+                  if (id === "text" && !selectedTextId) setTextPanelView("presets");
+                }}
                 className={`w-12 py-1.5 rounded-[6px] flex flex-col items-center gap-0.5 text-[9px] font-medium transition-colors ${
                   activeTab === id
                     ? "bg-[#a855f7]/15 text-[#a855f7]"
@@ -3458,11 +3266,36 @@ export default function VideoStudioPage() {
               <div className="w-2.5 h-2.5 -ml-[4px] rounded-full bg-white shadow" />
             </div>
 
-            {/* Track 1: T + Add Text Track */}
-            <div className="flex items-center min-h-[42px] border-b border-[#27272a]/70 bg-[#101016]">
+            {/* Track 1: T + Add Text Track (supports drag-and-drop presets!) */}
+            <div
+              className="flex items-center min-h-[42px] border-b border-[#27272a]/70 bg-[#101016]"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("application/x-edito-text-preset")) {
+                  e.preventDefault();
+                }
+              }}
+              onDrop={(e) => {
+                const presetId = e.dataTransfer.getData("application/x-edito-text-preset");
+                if (!presetId) return;
+                e.preventDefault();
+                const el = timelineContainerRef.current;
+                if (!el) {
+                  handleAddTextPreset(presetId, currentTime);
+                  return;
+                }
+                const rect = el.getBoundingClientRect();
+                const xPx = Math.max(0, e.clientX - rect.left + el.scrollLeft - 96);
+                const dropSec = Math.max(0, Math.round((xPx / timelineZoom) * 10) / 10);
+                handleAddTextPreset(presetId, dropSec);
+              }}
+            >
               <button
                 type="button"
-                onClick={() => handleAddTextOverlay()}
+                onClick={() => {
+                  setActiveTab("text");
+                  setDrawerOpen(true);
+                  setTextPanelView("presets");
+                }}
                 className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a]"
               >
                 <Type className="h-3 w-3 text-[#a855f7]" />
@@ -3472,10 +3305,14 @@ export default function VideoStudioPage() {
                 {texts.length === 0 ? (
                   <button
                     type="button"
-                    onClick={() => handleAddTextOverlay()}
+                    onClick={() => {
+                      setActiveTab("text");
+                      setDrawerOpen(true);
+                      setTextPanelView("presets");
+                    }}
                     className="m-1 px-3 h-7 rounded-[4px] border border-dashed border-[#27272a] text-[10px] text-[#71717a] hover:border-[#a855f7] hover:text-[#a855f7]"
                   >
-                    T + Add text overlay
+                    T + Click or drop a text preset here
                   </button>
                 ) : (
                   texts.map((t) => {
@@ -3489,6 +3326,8 @@ export default function VideoStudioPage() {
                           setSelectedClipId(null);
                           setSelectedAudioId(null);
                           setActiveTab("text");
+                          setDrawerOpen(true);
+                          setTextPanelView("inspector");
                         }}
                         style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
                         className={`absolute top-1 h-7 rounded-[4px] px-2 flex items-center text-[10px] font-medium truncate cursor-pointer border ${
