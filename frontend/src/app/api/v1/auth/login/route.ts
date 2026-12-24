@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 export async function POST(req: Request) {
   try {
@@ -11,13 +12,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // Call backend API if running
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+    // Call backend API (Render in production, localhost in local dev)
+    const backendUrl = getBackendApiUrl();
     try {
       const backendRes = await fetch(`${backendUrl}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
+        signal: AbortSignal.timeout(25000),
       });
 
       if (backendRes.ok) {
@@ -44,7 +46,7 @@ export async function POST(req: Request) {
         {
           error: {
             code: "BACKEND_OFFLINE",
-            message: "Backend server on port 5000 is not running. Start it with `npm run server:dev`.",
+            message: "Authentication backend is unreachable or starting up. Please retry in a few seconds.",
           },
         },
         { status: 503 }

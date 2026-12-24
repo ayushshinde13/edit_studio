@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSummaryKPIs } from "@/lib/supabase/server";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const range = searchParams.get("range") || "7d";
   const token = req.cookies.get("edito_admin_auth")?.value;
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+  const backendUrl = getBackendApiUrl();
 
   try {
     const res = await fetch(`${backendUrl}/admin/summary?range=${encodeURIComponent(range)}`, {

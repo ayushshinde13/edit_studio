@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getErrorLogs } from "@/lib/supabase/server";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get("edito_admin_auth")?.value;
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+  const backendUrl = getBackendApiUrl();
 
   try {
     const res = await fetch(`${backendUrl}/admin/errors`, {

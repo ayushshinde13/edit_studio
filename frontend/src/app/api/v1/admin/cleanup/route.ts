@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleanupOldEvents } from "@/lib/supabase/server";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const token = req.cookies.get("edito_admin_auth")?.value;
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+    const backendUrl = getBackendApiUrl();
 
     const retentionDays = body.retentionDays ?? body.days;
     const localResult = await cleanupOldEvents(retentionDays);

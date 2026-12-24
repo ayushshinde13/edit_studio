@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSettings, updateAdminSettings } from "@/lib/supabase/server";
 import { hashIP } from "@/lib/privacy/anonymize";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get("edito_admin_auth")?.value;
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+  const backendUrl = getBackendApiUrl();
 
   try {
     const res = await fetch(`${backendUrl}/admin/settings`, {
@@ -27,7 +28,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const token = req.cookies.get("edito_admin_auth")?.value;
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+    const backendUrl = getBackendApiUrl();
 
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||

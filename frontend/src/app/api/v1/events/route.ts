@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maskIP, hashIP } from "@/lib/privacy/anonymize";
 import { getAdminSettings, recordEvents, type StoredEvent } from "@/lib/supabase/server";
+import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
 interface GeoCacheEntry {
   country: string;
@@ -196,7 +197,7 @@ export async function POST(req: NextRequest) {
 
     await recordEvents(mappedEvents);
 
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+    const backendUrl = getBackendApiUrl();
     try {
       await fetch(`${backendUrl}/events`, {
         method: "POST",
