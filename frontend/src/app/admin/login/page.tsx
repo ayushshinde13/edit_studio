@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { ShieldCheck, Lock, Mail, ArrowRight, AlertCircle } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 import { Input } from "@/design-system/primitives/input";
@@ -9,9 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/design-system/primitives/card";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get("from") || "/admin";
+  const rawFrom = searchParams.get("from") || "/admin";
+  const from = rawFrom.startsWith("/") && !rawFrom.startsWith("//") ? rawFrom : "/admin";
 
   // Completely blank by default - no pre-fed credentials
   const [email, setEmail] = React.useState("");
@@ -42,7 +42,7 @@ function LoginForm() {
 
       if (res.ok && data.user?.isAdmin) {
         document.cookie = `edito_admin_auth=${data.token}; path=/; max-age=86400; SameSite=Strict`;
-        router.push(from);
+        window.location.assign(from);
       } else {
         setError(data.error?.message || "Invalid administrative email or password.");
       }
