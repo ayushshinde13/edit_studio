@@ -10,6 +10,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { applyShaderEffect, type ShaderEffectId } from "@/lib/image/imageProcessing";
+import { analytics } from "@/lib/analytics/tracker";
 
 const SHADERS: ReadonlyArray<{ id: ShaderEffectId; name: string; desc: string }> = [
   { id: "retro", name: "Vintage 1980", desc: "Warm highlights and rich nostalgic fade" },
@@ -80,6 +81,13 @@ export default function ApplyEffectsPage() {
     a.href = canvas.toDataURL("image/jpeg", 0.95);
     a.download = `edito_effect_${activeShader}_${Date.now()}.jpg`;
     a.click();
+    analytics.track({
+      action: "tool_export",
+      category: "image",
+      tool: "apply_effects",
+      backend_used: "wasm",
+      metadata: { shader: activeShader },
+    });
   };
 
   return (
@@ -182,7 +190,16 @@ export default function ApplyEffectsPage() {
                 {SHADERS.map((s) => (
                   <button
                     key={s.id}
-                    onClick={() => setActiveShader(s.id)}
+                    onClick={() => {
+                      setActiveShader(s.id);
+                      analytics.track({
+                        action: "tool_process",
+                        category: "image",
+                        tool: "apply_effects",
+                        backend_used: "wasm",
+                        metadata: { shader: s.id },
+                      });
+                    }}
                     className={`w-full text-left p-2.5 rounded-[6px] border transition-colors ${
                       activeShader === s.id
                         ? "bg-[#fb6b6a]/10 border-[#fb6b6a]"

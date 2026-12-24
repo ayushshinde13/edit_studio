@@ -22,6 +22,7 @@ import {
   removeBackgroundWithAi,
   refineNeuralCutoutTolerance,
 } from "@/lib/image/aiBackgroundRemover";
+import { analytics } from "@/lib/analytics/tracker";
 
 interface ImageItem {
   id: string;
@@ -204,8 +205,23 @@ export default function BackgroundRemoverPage() {
 
       setBrushMode("none");
       drawToCanvas(activeImage.src, refined, bgColor, false);
+      analytics.track({
+        action: "tool_process",
+        category: "image",
+        tool: "remove_background",
+        backend_used: "wasm",
+        metadata: { engine },
+      });
     } catch (err) {
       console.error("Background removal error:", err);
+      analytics.track({
+        action: "tool_error",
+        category: "image",
+        tool: "remove_background",
+        ok: false,
+        error_type: "BackgroundRemovalFailed",
+        backend_used: "wasm",
+      });
     } finally {
       clearInterval(progressTimer);
       setIsProcessing(false);
@@ -307,6 +323,12 @@ export default function BackgroundRemoverPage() {
     a.href = canvas.toDataURL("image/png");
     a.download = `edito_${activeImage?.name?.replace(/\.[^/.]+$/, "") || "cutout"}_nobg.png`;
     a.click();
+    analytics.track({
+      action: "tool_export",
+      category: "image",
+      tool: "remove_background",
+      backend_used: "wasm",
+    });
   };
 
   const hasImages = images.length > 0;

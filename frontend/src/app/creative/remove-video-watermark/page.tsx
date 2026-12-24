@@ -26,6 +26,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { formatTime } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/tracker";
 import {
   WatermarkBox,
   applyWatermarkRemovalToFrame,
@@ -592,6 +593,19 @@ export default function RemoveVideoWatermarkPage() {
       exportedUrlRef.current = url;
       setExportedClip({ url, fileName: outputName });
       triggerVideoDownload(url, outputName);
+      analytics.track({
+        action: "tool_process",
+        category: "video",
+        tool: "remove_video_watermark",
+        backend_used: "wasm",
+      });
+      analytics.track({
+        action: "tool_export",
+        category: "video",
+        tool: "remove_video_watermark",
+        backend_used: "wasm",
+        metadata: { extension: result.extension },
+      });
 
       setIsExporting(false);
       setExportProgress(0);
@@ -599,6 +613,14 @@ export default function RemoveVideoWatermarkPage() {
       setCurrentTime(exportStartTime);
     } catch (err) {
       console.error("Export failed:", err);
+      analytics.track({
+        action: "tool_error",
+        category: "video",
+        tool: "remove_video_watermark",
+        ok: false,
+        error_type: "VideoWatermarkExportFailed",
+        backend_used: "wasm",
+      });
       setIsExporting(false);
       setExportProgress(0);
       setExportError(

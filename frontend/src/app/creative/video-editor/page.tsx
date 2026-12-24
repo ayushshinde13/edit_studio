@@ -16,6 +16,7 @@ import { Input } from "@/design-system/primitives/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatBytes, formatTime } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/tracker";
 import {
   VIDEO_FILE_ACCEPT,
   MIN_VIDEO_CLIP_GAP as MIN_CLIP_GAP,
@@ -465,6 +466,19 @@ export default function VideoEditorPage() {
         sizeBytes: result.blob.size,
       });
       triggerVideoDownload(downloadUrl, outputFileName);
+      analytics.track({
+        action: "tool_process",
+        category: "video",
+        tool: "video_editor",
+        backend_used: "wasm",
+      });
+      analytics.track({
+        action: "tool_export",
+        category: "video",
+        tool: "video_editor",
+        backend_used: "wasm",
+        metadata: { extension: result.extension },
+      });
 
       setIsExporting(false);
       setExportProgress(0);
@@ -472,6 +486,14 @@ export default function VideoEditorPage() {
       setCurrentTime(safeTrimStart);
     } catch (err) {
       console.error("Video trim export error:", err);
+      analytics.track({
+        action: "tool_error",
+        category: "video",
+        tool: "video_editor",
+        ok: false,
+        error_type: "VideoTrimExportFailed",
+        backend_used: "wasm",
+      });
       setIsExporting(false);
       setExportProgress(0);
       setExportError(

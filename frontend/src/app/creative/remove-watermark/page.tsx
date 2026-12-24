@@ -22,6 +22,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
+import { analytics } from "@/lib/analytics/tracker";
 
 type ToolMode = "brush" | "clone" | "circle_stamp" | "box";
 
@@ -398,6 +399,12 @@ export default function RemoveWatermarkPage() {
 
     setIsProcessing(false);
     setHasInpainted(true);
+    analytics.track({
+      action: "tool_process",
+      category: "image",
+      tool: "remove_watermark",
+      backend_used: "wasm",
+    });
   };
 
   const handleExport = () => {
@@ -407,6 +414,12 @@ export default function RemoveWatermarkPage() {
     a.href = canvas.toDataURL("image/png");
     a.download = `edito_clean_${Date.now()}.png`;
     a.click();
+    analytics.track({
+      action: "tool_export",
+      category: "image",
+      tool: "remove_watermark",
+      backend_used: "wasm",
+    });
   };
 
   // Calculate actual pixel size of brush circle displayed on user's screen

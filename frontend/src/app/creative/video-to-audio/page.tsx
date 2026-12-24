@@ -14,6 +14,7 @@ import { exportAudioBlob, decodeAudioFromFile } from "@/lib/audio/audioContext";
 import { formatBytes } from "@/lib/utils";
 import { VIDEO_FILE_ACCEPT } from "@/lib/video/videoMedia";
 import { extractAudioWithFFmpeg } from "@/lib/video/ffmpegTranscode";
+import { analytics } from "@/lib/analytics/tracker";
 
 export default function VideoToAudioPage() {
   const [file, setFile] = React.useState<File | null>(null);
@@ -65,8 +66,30 @@ export default function VideoToAudioPage() {
       a.href = url;
       a.download = `${file.name.replace(/\.[^/.]+$/, "")}_extracted.${format}`;
       a.click();
+      analytics.track({
+        action: "tool_process",
+        category: "video",
+        tool: "video_to_audio",
+        backend_used: "wasm",
+        metadata: { format },
+      });
+      analytics.track({
+        action: "tool_export",
+        category: "video",
+        tool: "video_to_audio",
+        backend_used: "wasm",
+        metadata: { format },
+      });
     } catch (err: unknown) {
       console.error("Audio extraction error:", err);
+      analytics.track({
+        action: "tool_error",
+        category: "video",
+        tool: "video_to_audio",
+        ok: false,
+        error_type: "AudioExtractionFailed",
+        backend_used: "wasm",
+      });
       setExtractError(
         err instanceof Error
           ? err.message

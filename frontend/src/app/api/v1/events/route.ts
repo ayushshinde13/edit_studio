@@ -188,7 +188,7 @@ export async function POST(req: NextRequest) {
       os,
       browser,
       webgpu_supported: Boolean(e.metadata?.webgpu_supported),
-      backend_used: e.backend_used || "webgpu",
+      backend_used: e.backend_used || (e.metadata?.webgpu_supported ? "webgpu" : "wasm"),
       metadata: {
         ...(e.metadata || {}),
         ...(geo.region ? { region: geo.region } : {}),

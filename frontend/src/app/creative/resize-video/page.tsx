@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/design-system/primitives/input";
 import { Switch } from "@/components/ui/switch";
 import { formatBytes, formatTime } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/tracker";
 import {
   VIDEO_FILE_ACCEPT,
   safePlayVideo as safePlayMedia,
@@ -420,6 +421,19 @@ export default function ResizeVideoPage() {
       exportedUrlRef.current = url;
       setExportedClip({ url, fileName: outName });
       triggerVideoDownload(url, outName);
+      analytics.track({
+        action: "tool_process",
+        category: "video",
+        tool: "resize_video",
+        backend_used: "wasm",
+      });
+      analytics.track({
+        action: "tool_export",
+        category: "video",
+        tool: "resize_video",
+        backend_used: "wasm",
+        metadata: { width: computedSize.w, height: computedSize.h, extension: result.extension },
+      });
 
       setIsExporting(false);
       setExportProgress(0);
@@ -427,6 +441,14 @@ export default function ResizeVideoPage() {
       setCurrentTime(0);
     } catch (err) {
       console.error("Video resize export failed:", err);
+      analytics.track({
+        action: "tool_error",
+        category: "video",
+        tool: "resize_video",
+        ok: false,
+        error_type: "VideoResizeFailed",
+        backend_used: "wasm",
+      });
       setIsExporting(false);
       setExportProgress(0);
       setExportError(
