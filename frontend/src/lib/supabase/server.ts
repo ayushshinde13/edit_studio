@@ -411,7 +411,16 @@ export async function updateAdminSettings(settings: {
   return getAdminSettings();
 }
 
-export async function cleanupOldEvents(retentionDays?: number) {
+export async function cleanupOldEvents(retentionDays?: number, clearAll = false) {
+  if (clearAll) {
+    const initialCount = memoryEvents.length;
+    memoryEvents.length = 0;
+    return {
+      purgedCount: initialCount,
+      remainingCount: 0,
+      retentionDays: retentionDays || adminConfig.retention_days,
+    };
+  }
   const days = retentionDays || adminConfig.retention_days;
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   const initialCount = memoryEvents.length;

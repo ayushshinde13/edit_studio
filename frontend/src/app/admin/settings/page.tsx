@@ -84,22 +84,22 @@ export default function AdminSettingsPage() {
       ? Math.min(100, (estimatedDbSizeMB / maxFreeQuotaMB) * 100).toFixed(2)
       : "0.00";
 
-  const handleRunCleanup = async () => {
-    if (
-      confirm(
-        `Run data retention clean-up now? Purges raw logs older than ${retentionDays} days.`
-      )
-    ) {
+  const handleRunCleanup = async (clearAll = false) => {
+    const promptMsg = clearAll
+      ? "Clear ALL analytics logs permanently? Dashboard counts and logs will reset to 0."
+      : `Run data retention clean-up now? Purges raw logs older than ${retentionDays} days.`;
+    if (confirm(promptMsg)) {
       setIsCleaning(true);
       try {
         const res = await fetch("/api/v1/admin/cleanup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ retentionDays }),
+          body: JSON.stringify({ retentionDays, clearAll }),
         });
         const data = await res.json();
         showTempMessage(
-          `Purged ${data.purgedCount ?? data.deletedCount ?? 0} old event rows successfully.`
+          data.message ||
+            `Purged ${data.purgedCount ?? data.deletedCount ?? 0} event rows successfully.`
         );
         await loadSettings();
       } catch (e: any) {
@@ -220,12 +220,22 @@ export default function AdminSettingsPage() {
 
           <Button
             variant="destructive"
-            onClick={handleRunCleanup}
+            onClick={() => handleRunCleanup(false)}
             disabled={isCleaning}
             className="w-full h-8 text-xs font-semibold"
           >
             <Trash2 className="h-3 w-3 mr-1" />
             {isCleaning ? "Purging..." : `Purge Logs Older than ${retentionDays} Days`}
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => handleRunCleanup(true)}
+            disabled={isCleaning}
+            className="w-full h-8 text-xs font-semibold border-red-900/60 text-red-400 hover:bg-red-950/40 hover:text-red-300"
+          >
+            <Trash2 className="h-3 w-3 mr-1" />
+            {isCleaning ? "Clearing..." : "Clear All Analytics Logs (Reset to 0)"}
           </Button>
         </Card>
 

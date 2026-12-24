@@ -139,14 +139,17 @@ export function updateSettings(req, res) {
 }
 
 export async function runCleanup(req, res) {
-  const { days, retentionDays } = req.body || {};
+  const { days, retentionDays, clearAll } = req.body || {};
   const threshold = days ?? retentionDays;
-  const result = await store.purgeOldEvents(threshold);
+  const isClearAll = Boolean(clearAll);
+  const result = await store.purgeOldEvents(threshold, isClearAll);
   res.json({
     ok: true,
     success: true,
     purgedCount: result.deletedCount,
-    message: `Purged ${result.deletedCount} log events older than ${threshold || store.adminSettings.retentionDays} days.`,
+    message: isClearAll
+      ? `Cleared all ${result.deletedCount} analytics log events.`
+      : `Purged ${result.deletedCount} log events older than ${threshold || store.adminSettings.retentionDays} days.`,
     ...result,
   });
 }

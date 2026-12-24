@@ -151,6 +151,14 @@ export async function POST(req: NextRequest) {
     const geo = await resolveGeoInfo(ip, headerCountry, headerCity, headerRegion, firstTimezone);
 
     const ua = req.headers.get("user-agent") || "";
+    if (
+      /HeadlessChrome|Vercel|bot|crawler|spider|Lighthouse|Playwright|Puppeteer|curl\/|wget|WhatsApp|facebookexternalhit|Twitterbot|Slackbot/i.test(
+        ua
+      )
+    ) {
+      return NextResponse.json({ ok: true, count: 0, excluded: "bot" });
+    }
+
     const ip_masked = maskIP(ip);
     const ip_hash = hashIP(ip);
 

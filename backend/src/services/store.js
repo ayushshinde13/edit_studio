@@ -428,7 +428,24 @@ class MemoryStore {
     return Object.values(grouped);
   }
 
-  async purgeOldEvents(days) {
+  async purgeOldEvents(days, clearAll = false) {
+    if (clearAll) {
+      const deletedMemory = this.events.length;
+      this.events = [];
+      let deletedCount = deletedMemory;
+      if (isDbConnected()) {
+        try {
+          const res = await Event.deleteMany({});
+          if (typeof res?.deletedCount === "number") {
+            deletedCount = Math.max(deletedCount, res.deletedCount);
+          }
+        } catch (err) {
+          console.warn("[MongoDB] Clear all deleteMany failed:", err.message);
+        }
+      }
+      return { deletedCount, remainingCount: 0 };
+    }
+
     const thresholdDays = days || this.adminSettings.retentionDays;
     const cutoffDate = new Date(Date.now() - thresholdDays * 24 * 60 * 60 * 1000);
     const cutoffMs = cutoffDate.getTime();

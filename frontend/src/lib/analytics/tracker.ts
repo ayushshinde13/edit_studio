@@ -23,9 +23,15 @@ class AnalyticsTracker {
     if (typeof window !== "undefined") {
       // Memory-only session ID (no tracking cookies)
       this.sessionHash = "s_" + Math.random().toString(36).substring(2, 12);
-      // Respect Do Not Track or in-app opt-out
+      // Respect Do Not Track or in-app opt-out, and ignore automated headless/bot crawlers
       const localOptOut = localStorage.getItem("edito_opt_out") === "true";
-      this.isOptedOut = localOptOut;
+      const ua = navigator.userAgent || "";
+      const isAutomated =
+        Boolean(navigator.webdriver) ||
+        /HeadlessChrome|Vercel|bot|crawler|spider|Lighthouse|Playwright|Puppeteer|WhatsApp|facebookexternalhit|Twitterbot|Slackbot/i.test(
+          ua
+        );
+      this.isOptedOut = localOptOut || isAutomated;
 
       window.addEventListener("beforeunload", () => this.flush());
       document.addEventListener("visibilitychange", () => {

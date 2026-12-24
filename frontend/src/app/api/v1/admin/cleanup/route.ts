@@ -9,7 +9,8 @@ export async function POST(req: NextRequest) {
     const backendUrl = getBackendApiUrl();
 
     const retentionDays = body.retentionDays ?? body.days;
-    const localResult = await cleanupOldEvents(retentionDays);
+    const clearAll = Boolean(body.clearAll);
+    const localResult = await cleanupOldEvents(retentionDays, clearAll);
 
     try {
       const res = await fetch(`${backendUrl}/admin/cleanup`, {
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ days: retentionDays, retentionDays }),
+        body: JSON.stringify({ days: retentionDays, retentionDays, clearAll }),
       });
       if (res.ok) {
         const backendData = await res.json();
