@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/design-system/primitives/badge";
 
 export default function AdminSettingsPage() {
-  const [retentionDays, setRetentionDays] = React.useState(90);
+  const [retentionDays, setRetentionDays] = React.useState(7);
   const [excludeAdminSession, setExcludeAdminSession] = React.useState(false);
   const [excludedIps, setExcludedIps] = React.useState<string[]>([]);
   const [newIpToExclude, setNewIpToExclude] = React.useState("");
@@ -35,7 +35,7 @@ export default function AdminSettingsPage() {
       const data = await res.json();
       const s = data.settings || {};
       const st = data.storage || {};
-      setRetentionDays(s.retentionDays ?? s.retention_days ?? 90);
+      setRetentionDays(s.retentionDays ?? s.retention_days ?? 7);
       setExcludeAdminSession(s.excludeAdminSession ?? s.exclude_admin_session ?? true);
       setExcludedIps(s.excludedIpHashes ?? s.excluded_ip_hashes ?? []);
       setTotalRows(st.totalRows ?? 0);
@@ -193,9 +193,11 @@ export default function AdminSettingsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-[#a1a1aa]">Purge Threshold</Label>
+            <Label className="text-xs text-[#a1a1aa]">
+              Purge Threshold (Max 7 Days Raw Logs · Weekly Avg Archived)
+            </Label>
             <div className="grid grid-cols-3 gap-1.5">
-              {[30, 60, 90].map((days) => (
+              {[1, 3, 7].map((days) => (
                 <button
                   key={days}
                   type="button"
@@ -203,7 +205,7 @@ export default function AdminSettingsPage() {
                     setRetentionDays(days);
                     persistPatch(
                       { retentionDays: days },
-                      `Retention horizon saved to ${days} days.`
+                      `Retention horizon saved to ${days} ${days === 1 ? "day" : "days"}.`
                     );
                   }}
                   className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${
@@ -212,7 +214,7 @@ export default function AdminSettingsPage() {
                       : "border-[#27272a] bg-[#18181c] text-[#a1a1aa]"
                   }`}
                 >
-                  {days} Days
+                  {days} {days === 1 ? "Day" : "Days"}
                 </button>
               ))}
             </div>

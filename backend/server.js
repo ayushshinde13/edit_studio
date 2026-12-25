@@ -90,9 +90,12 @@ if (process.env.NODE_ENV !== "test") {
     console.log(`  API Base URL: http://localhost:${config.port}/api/v1/`);
     console.log(`======================================================\n`);
 
-    connectDB().then((connected) => {
+    connectDB().then(async (connected) => {
       if (connected) {
-        store.hydrateEventsFromDb();
+        await store.hydrateWeeklySummariesFromDb();
+        await store.hydrateEventsFromDb();
+        await store.syncWeeklySummariesFromEvents();
+        await store.purgeOldEvents(store.adminSettings.retentionDays);
       }
     });
     initRetentionWorker();

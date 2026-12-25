@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
         exportRate: `${data.exportRatePercent ?? 0.0}%`,
         activeLast24h: data.activeLast24Hours ?? 0,
         trendVsPrev: data.totalVisitors > 0 ? "+100%" : "0%",
+        previousWeek: data.previousWeek ?? null,
         storage: data.storage,
       });
     }

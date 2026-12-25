@@ -65,7 +65,7 @@ export function exportLogs(req, res) {
 
 export function getErrors(req, res) {
   const groupedErrors = store.getErrorLogs();
-  const charts = store.getChartData("30d");
+  const charts = store.getChartData("7d");
   const totalErrors = groupedErrors.reduce((acc, g) => acc + (g.count || 0), 0);
 
   res.json({
@@ -99,7 +99,7 @@ export function updateSettings(req, res) {
 
   const nextRetention = retentionDays ?? retention_days;
   if (nextRetention !== undefined) {
-    store.adminSettings.retentionDays = Math.max(7, Math.min(365, parseInt(nextRetention, 10) || 90));
+    store.adminSettings.retentionDays = Math.max(1, Math.min(7, parseInt(nextRetention, 10) || 7));
   }
   const nextExcluded = excludedIpHashes ?? excluded_ip_hashes;
   if (Array.isArray(nextExcluded)) {

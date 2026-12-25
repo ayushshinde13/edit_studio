@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Layers,
   Clock,
+  CalendarDays,
 } from "lucide-react";
 import { Card } from "@/design-system/primitives/card";
 import {
@@ -31,8 +32,67 @@ import {
   Line,
 } from "recharts";
 
+const TOOL_LABELS: Record<string, string> = {
+  "remove-watermark": "Watermark Remover",
+  "remove-background": "Background Remover",
+  "remove-video-watermark": "Video Watermark Remover",
+  "photo-editor": "Photo Editor",
+  "image-editor": "Image Editor",
+  "apply-effects": "Apply Effects",
+  "compress-image": "Compress Image",
+  "resize-image": "Resize Image",
+  "make-collage": "Collage Maker",
+  "retouch": "Face Retouch",
+  "video-editor": "Video Trimmer",
+  "video-studio": "Video Studio",
+  "resize-video": "Resize Video",
+  "video-to-audio": "Video to Audio",
+  "stem-separator": "Vocal / Stem Remover",
+  "vocal-remover": "Vocal Remover",
+  "stems": "Stem Studio",
+};
+
+function formatToolName(slug: string): string {
+  const key = (slug || "general").toLowerCase().replace(/_/g, "-");
+  if (TOOL_LABELS[key]) return TOOL_LABELS[key];
+  return key
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+    .join(" ");
+}
+
+function getCategoryMeta(cat: string): { label: string; cls: string } {
+  if (cat === "image") {
+    return { label: "Photo", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" };
+  }
+  if (cat === "video") {
+    return { label: "Video", cls: "bg-purple-500/15 text-purple-400 border-purple-500/30" };
+  }
+  if (cat === "audio") {
+    return { label: "Audio", cls: "bg-[#fb6b6a]/15 text-[#fb6b6a] border-[#fb6b6a]/30" };
+  }
+  return { label: "App", cls: "bg-[#27272a] text-[#a1a1aa] border-[#3f3f46]" };
+}
+
+function formatActionLabel(action: string): { label: string; cls: string } {
+  if (action === "tool_export" || action === "export") {
+    return { label: "Exported", cls: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" };
+  }
+  if (action === "tool_process" || action === "process") {
+    return { label: "Processed", cls: "text-purple-400 border-purple-500/30 bg-purple-500/10" };
+  }
+  if (action === "tool_open" || action === "open") {
+    return { label: "Opened", cls: "text-sky-400 border-sky-500/30 bg-sky-500/10" };
+  }
+  if (action === "tool_error" || action === "error") {
+    return { label: "Failed", cls: "text-red-400 border-red-500/30 bg-red-500/10" };
+  }
+  return { label: "Visited", cls: "text-[#a1a1aa] border-[#27272a] bg-[#18181c]" };
+}
+
 export default function AdminDashboardPage() {
-  const [dateRange, setDateRange] = React.useState<"today" | "7d" | "30d">("7d");
+  const [dateRange, setDateRange] = React.useState<"today" | "7d">("7d");
+  const [serviceCatFilter, setServiceCatFilter] = React.useState<"all" | "image" | "video" | "audio">("all");
   const [kpis, setKpis] = React.useState<any>(null);
   const [charts, setCharts] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
@@ -60,8 +120,17 @@ export default function AdminDashboardPage() {
   }, [fetchDashboard]);
 
   const serviceBreakdown: any[] = charts?.serviceBreakdown || [];
+  const filteredServices =
+    serviceCatFilter === "all"
+      ? serviceBreakdown
+      : serviceBreakdown.filter((s) => s.category === serviceCatFilter);
   const recentActivity: any[] = charts?.recentActivity || [];
-  const rangeLabel = dateRange === "today" ? "Today" : dateRange === "7d" ? "Last 7 Days" : "Last 30 Days";
+  const filteredActivity =
+    serviceCatFilter === "all"
+      ? recentActivity
+      : recentActivity.filter((ev) => ev.category === serviceCatFilter);
+  const rangeLabel = dateRange === "today" ? "Today" : "Last 7 Days";
+  const prevWeek = kpis?.previousWeek;
 
   const hasCategoryData = charts?.categoryShare && charts.categoryShare.length > 0;
   const hasToolData = charts?.topTools && charts.topTools.length > 0;
@@ -126,7 +195,7 @@ export default function AdminDashboardPage() {
             Refresh
           </button>
           <div className="flex items-center gap-1 bg-[#121215] p-1 rounded-[6px] border border-[#27272a]">
-            {(["today", "7d", "30d"] as const).map((r) => (
+            {(["today", "7d"] as const).map((r) => (
               <button
                 key={r}
                 onClick={() => setDateRange(r)}
@@ -136,7 +205,7 @@ export default function AdminDashboardPage() {
                     : "text-[#a1a1aa] hover:text-white"
                 }`}
               >
-                {r === "today" ? "Today" : r === "7d" ? "7 Days" : "30 Days"}
+                {r === "today" ? "Today" : "7 Days"}
               </button>
             ))}
           </div>
@@ -212,6 +281,70 @@ export default function AdminDashboardPage() {
           </div>
         </Card>
       </div>
+
+      {/* Previous Week Daily Average Rollup (Mon-Sun, updates when new week starts) */}
+      <Card className="p-4 border-[#27272a] bg-[#121215]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#27272a]">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-[#fb6b6a]" />
+            <div>
+              <span className="text-xs font-semibold text-white">
+                Previous Week Average (Mon–Sun)
+              </span>
+              <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272a] text-[#fb6b6a]">
+                {prevWeek?.weekLabel || "Last Week"}
+              </span>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono text-[#a1a1aa]">
+            {prevWeek?.hasData
+              ? `${prevWeek.activeDays ?? 0}/7 active days · Archived automatically on new week`
+              : "No visits recorded in last week yet · Updates every Monday"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3">
+          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
+            <span className="text-[11px] text-[#a1a1aa] block">Avg Visitors / Day</span>
+            <div className="text-lg font-bold text-white font-mono mt-0.5">
+              {prevWeek?.avgVisitorsPerDay ?? 0}
+            </div>
+            <span className="text-[10px] font-mono text-[#71717a]">
+              Weekly Total: {prevWeek?.totalVisitors ?? 0}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
+            <span className="text-[11px] text-[#a1a1aa] block">Avg Unique Users / Day</span>
+            <div className="text-lg font-bold text-white font-mono mt-0.5">
+              {prevWeek?.avgUniqueUsersPerDay ?? 0}
+            </div>
+            <span className="text-[10px] font-mono text-[#71717a]">
+              Weekly Unique: {prevWeek?.uniqueUsers ?? 0}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
+            <span className="text-[11px] text-[#a1a1aa] block">Avg Operations / Day</span>
+            <div className="text-lg font-bold text-white font-mono mt-0.5">
+              {prevWeek?.avgOperationsPerDay ?? 0}
+            </div>
+            <span className="text-[10px] font-mono text-[#71717a]">
+              Weekly Total: {prevWeek?.totalOperations ?? 0}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
+            <span className="text-[11px] text-[#a1a1aa] block">Avg Exports / Day</span>
+            <div className="text-lg font-bold text-[#fb6b6a] font-mono mt-0.5">
+              {prevWeek?.avgExportsPerDay ?? 0}
+            </div>
+            <span className="text-[10px] font-mono text-[#71717a]">
+              Weekly Total: {prevWeek?.successfulExports ?? 0}
+            </span>
+          </div>
+        </div>
+      </Card>
 
       {/* Category Share & Top Tools */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -406,47 +539,81 @@ export default function AdminDashboardPage() {
       {/* All Services Used Breakdown + Recent Visitors (Selected Window — Default 7 Days) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-[#27272a]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#27272a]">
             <span className="text-xs font-semibold text-white flex items-center gap-1.5">
               <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
               Services Used ({rangeLabel})
             </span>
-            <Link href="/admin/logs" className="text-[11px] font-mono text-[#fb6b6a] hover:underline">
-              Full Logs &rarr;
-            </Link>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "image", label: "Photo" },
+                  { id: "video", label: "Video" },
+                  { id: "audio", label: "Audio" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setServiceCatFilter(tab.id)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                    serviceCatFilter === tab.id
+                      ? "bg-[#fb6b6a] text-white border-transparent"
+                      : "bg-[#18181c] text-[#a1a1aa] border-[#27272a] hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <Link href="/admin/logs" className="text-[11px] font-mono text-[#fb6b6a] hover:underline ml-1.5">
+                Logs &rarr;
+              </Link>
+            </div>
           </div>
-          {serviceBreakdown.length === 0 ? (
+          {filteredServices.length === 0 ? (
             <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
-              No services recorded in {rangeLabel.toLowerCase()} yet.
+              No {serviceCatFilter === "all" ? "" : getCategoryMeta(serviceCatFilter).label.toLowerCase() + " "}services recorded in {rangeLabel.toLowerCase()} yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
               <table className="w-full text-left text-xs text-[#f4f4f5]">
                 <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
                   <tr>
-                    <th className="py-1.5 pr-2">Service / Tool</th>
-                    <th className="py-1.5 px-2">Category</th>
+                    <th className="py-1.5 pr-2">Tool Used</th>
+                    <th className="py-1.5 px-2">Type</th>
                     <th className="py-1.5 px-2 text-right">Users</th>
                     <th className="py-1.5 px-2 text-right">Opens</th>
+                    <th className="py-1.5 px-2 text-right">Used</th>
                     <th className="py-1.5 px-2 text-right">Exports</th>
                     <th className="py-1.5 pl-2 text-right">Hits</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#27272a]/50">
-                  {serviceBreakdown.map((srv) => (
-                    <tr key={srv.tool} className="hover:bg-[#18181c]">
-                      <td className="py-2 pr-2 font-mono text-white font-medium">{srv.tool}</td>
-                      <td className="py-2 px-2 capitalize text-[#a1a1aa]">{srv.category}</td>
-                      <td className="py-2 px-2 text-right font-mono text-sky-400">
-                        {srv.uniqueUsers ?? 1}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono text-[#a1a1aa]">{srv.opens}</td>
-                      <td className="py-2 px-2 text-right font-mono text-[#10b981]">{srv.exports}</td>
-                      <td className="py-2 pl-2 text-right font-mono text-[#fb6b6a] font-semibold">
-                        {srv.totalHits}
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredServices.map((srv) => {
+                    const cat = getCategoryMeta(srv.category);
+                    return (
+                      <tr key={srv.tool} className="hover:bg-[#18181c]">
+                        <td className="py-2 pr-2 font-medium text-white whitespace-nowrap">
+                          {formatToolName(srv.tool)}
+                        </td>
+                        <td className="py-2 px-2">
+                          <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded border ${cat.cls}`}>
+                            {cat.label}
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-sky-400">
+                          {srv.uniqueUsers ?? 1}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#a1a1aa]">{srv.opens}</td>
+                        <td className="py-2 px-2 text-right font-mono text-purple-400">{srv.processes ?? 0}</td>
+                        <td className="py-2 px-2 text-right font-mono text-[#10b981]">{srv.exports}</td>
+                        <td className="py-2 pl-2 text-right font-mono text-[#fb6b6a] font-semibold">
+                          {srv.totalHits}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -457,42 +624,57 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between pb-2 border-b border-[#27272a]">
             <span className="text-xs font-semibold text-white flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-sky-400" />
-              Recent Visitor Activity ({rangeLabel})
+              Who Used What ({rangeLabel})
             </span>
             <Link href="/admin/logs" className="text-[11px] font-mono text-sky-400 hover:underline">
               Inspect All &rarr;
             </Link>
           </div>
-          {recentActivity.length === 0 ? (
+          {filteredActivity.length === 0 ? (
             <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
               No visitor hits recorded in {rangeLabel.toLowerCase()} yet.
             </p>
           ) : (
-            <div className="overflow-x-auto max-h-72 overflow-y-auto">
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
               <table className="w-full text-left text-xs text-[#f4f4f5]">
                 <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
                   <tr>
-                    <th className="py-1.5 pr-2">Visitor IP</th>
-                    <th className="py-1.5 px-2">Location</th>
-                    <th className="py-1.5 px-2">Service</th>
+                    <th className="py-1.5 pr-2">User (IP & City)</th>
+                    <th className="py-1.5 px-2">Type</th>
+                    <th className="py-1.5 px-2">Tool</th>
                     <th className="py-1.5 px-2">Action</th>
                     <th className="py-1.5 pl-2 text-right">Time</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#27272a]/50">
-                  {recentActivity.map((ev) => {
+                  {filteredActivity.map((ev) => {
                     const locParts = [ev.city && ev.city !== "Unknown" ? ev.city : "", ev.region || "", ev.country_code]
                       .filter(Boolean);
+                    const cat = getCategoryMeta(ev.category);
+                    const act = formatActionLabel(ev.action);
                     return (
                       <tr key={ev.id} className="hover:bg-[#18181c]">
-                        <td className="py-2 pr-2 font-mono text-[11px] text-[#fb6b6a] whitespace-nowrap">
-                          {ev.ip_masked}
+                        <td className="py-2 pr-2 whitespace-nowrap">
+                          <div className="font-mono text-[11px] text-[#fb6b6a] leading-tight">
+                            {ev.ip_masked}
+                          </div>
+                          <div className="text-[10px] text-[#a1a1aa]">
+                            {locParts.join(", ") || "Unknown"}
+                          </div>
                         </td>
-                        <td className="py-2 px-2 text-[11px] text-[#a1a1aa] whitespace-nowrap">
-                          {locParts.join(", ") || "Unknown"}
+                        <td className="py-2 px-2">
+                          <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded border ${cat.cls}`}>
+                            {cat.label}
+                          </span>
                         </td>
-                        <td className="py-2 px-2 font-mono text-white">{ev.tool}</td>
-                        <td className="py-2 px-2 font-mono text-[10px] text-[#a1a1aa]">{ev.action}</td>
+                        <td className="py-2 px-2 font-medium text-white whitespace-nowrap">
+                          {formatToolName(ev.tool)}
+                        </td>
+                        <td className="py-2 px-2">
+                          <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${act.cls}`}>
+                            {act.label}
+                          </span>
+                        </td>
                         <td className="py-2 pl-2 text-right font-mono text-[10px] text-[#a1a1aa] whitespace-nowrap">
                           {new Date(ev.ts).toLocaleTimeString("en-IN", {
                             timeZone: "Asia/Kolkata",

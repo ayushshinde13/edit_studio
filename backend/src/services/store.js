@@ -1,6 +1,81 @@
 import crypto from "crypto";
 import { isDbConnected } from "../config/db.js";
 import { Event } from "../models/Event.model.js";
+import { WeeklySummary } from "../models/WeeklySummary.model.js";
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function normalizeToolSlug(rawTool) {
+  const s = String(rawTool || "General").trim();
+  if (!s) return "general";
+  return s.toLowerCase().replace(/_/g, "-");
+}
+
+function toIstDateStr(ts) {
+  const ms = ts instanceof Date ? ts.getTime() : new Date(ts || Date.now()).getTime();
+  return new Date(ms + IST_OFFSET_MS).toISOString().split("T")[0];
+}
+
+function addDaysToDateStr(dateStr, deltaDays) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().split("T")[0];
+}
+
+function formatShortDate(dateStr) {
+  const [, m, d] = dateStr.split("-").map(Number);
+  return `${d} ${SHORT_MONTHS[m - 1] || ""}`;
+}
+
+function getWeekInfoForDateStr(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayOfWeek = dt.getUTCDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const weekStart = addDaysToDateStr(dateStr, diffToMonday);
+  const weekEnd = addDaysToDateStr(weekStart, 6);
+  return {
+    weekKey: weekStart,
+    weekStart,
+    weekEnd,
+    weekLabel: `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`,
+  };
+}
+
+function recomputeWeeklyMetrics(summary) {
+  let totalVisitors = 0;
+  let totalOperations = 0;
+  let successfulExports = 0;
+  let dailyUniqueSum = 0;
+  let activeDays = 0;
+  const weeklyUniqueSet = new Set();
+
+  for (const day of Object.values(summary.days || {})) {
+    const v = Number(day.visitors || 0);
+    const ops = Number(day.operations || 0);
+    const exps = Number(day.exports || 0);
+    const ips = Array.isArray(day.uniqueIpHashes) ? day.uniqueIpHashes : [];
+    if (v > 0) activeDays++;
+    totalVisitors += v;
+    totalOperations += ops;
+    successfulExports += exps;
+    dailyUniqueSum += ips.length;
+    for (const h of ips) weeklyUniqueSet.add(h);
+  }
+
+  summary.totalVisitors = totalVisitors;
+  summary.uniqueUsers = weeklyUniqueSet.size;
+  summary.totalOperations = totalOperations;
+  summary.successfulExports = successfulExports;
+  summary.activeDays = activeDays;
+  summary.avgVisitorsPerDay = Number((totalVisitors / 7).toFixed(1));
+  summary.avgUniqueUsersPerDay = Number((dailyUniqueSum / 7).toFixed(1));
+  summary.avgOperationsPerDay = Number((totalOperations / 7).toFixed(1));
+  summary.avgExportsPerDay = Number((successfulExports / 7).toFixed(1));
+  summary.updatedAt = new Date().toISOString();
+  return summary;
+}
 
 /**
  * In-Memory Database Store for Edito Express Backend
@@ -10,7 +85,7 @@ import { Event } from "../models/Event.model.js";
 class MemoryStore {
   constructor() {
     this.adminSettings = {
-      retentionDays: 90,
+      retentionDays: 7,
       excludedIpHashes: [],
       logFullIp: false,
       excludeAdminSession: false,
@@ -23,6 +98,7 @@ class MemoryStore {
     this.feedback = [];
     this.reports = [];
     this.events = [];
+    this.weeklySummaries = new Map();
     this.dailyStats = [];
 
     this.models = [
@@ -67,6 +143,133 @@ class MemoryStore {
         active: true,
       },
     ];
+  }
+
+  async hydrateWeeklySummariesFromDb() {
+    if (!isDbConnected()) return 0;
+    try {
+      const docs = await WeeklySummary.find({}).sort({ weekStart: -1 }).limit(8).lean();
+      for (const doc of docs) {
+        const plainDays = {};
+        if (doc.days && typeof doc.days === "object") {
+          for (const [k, val] of Object.entries(doc.days)) {
+            plainDays[k] = {
+              visitors: val?.visitors || 0,
+              uniqueIpHashes: Array.isArray(val?.uniqueIpHashes) ? val.uniqueIpHashes : [],
+              operations: val?.operations || 0,
+              exports: val?.exports || 0,
+            };
+          }
+        }
+        const summary = recomputeWeeklyMetrics({
+          weekKey: doc.weekKey,
+          weekStart: doc.weekStart,
+          weekEnd: doc.weekEnd,
+          weekLabel: doc.weekLabel,
+          days: plainDays,
+        });
+        this.weeklySummaries.set(doc.weekKey, summary);
+      }
+      return docs.length;
+    } catch (err) {
+      console.warn("[MongoDB] Could not hydrate weekly summaries:", err.message);
+      return 0;
+    }
+  }
+
+  async syncWeeklySummariesFromEvents(eventsList = this.events) {
+    const isProcess = (a) => a === "process" || a === "tool_process";
+    const isExport = (a) => a === "export" || a === "tool_export";
+    const dayRollups = new Map();
+
+    for (const ev of eventsList) {
+      if (this.adminSettings.excludedIpHashes.includes(ev.ip_hash)) continue;
+      const dateStr = toIstDateStr(ev.ts || ev.created_at);
+      if (!dayRollups.has(dateStr)) {
+        dayRollups.set(dateStr, { visitors: 0, ipSet: new Set(), operations: 0, exports: 0 });
+      }
+      const d = dayRollups.get(dateStr);
+      d.visitors++;
+      if (ev.ip_hash) d.ipSet.add(ev.ip_hash);
+      if (isProcess(ev.action) || isExport(ev.action)) d.operations++;
+      if (isExport(ev.action) && ev.ok !== false) d.exports++;
+    }
+
+    const touchedWeeks = new Set();
+    for (const [dateStr, bucket] of dayRollups.entries()) {
+      const info = getWeekInfoForDateStr(dateStr);
+      let week = this.weeklySummaries.get(info.weekKey);
+      if (!week) {
+        week = { ...info, days: {} };
+        this.weeklySummaries.set(info.weekKey, week);
+      }
+      week.days[dateStr] = {
+        visitors: bucket.visitors,
+        uniqueIpHashes: Array.from(bucket.ipSet),
+        operations: bucket.operations,
+        exports: bucket.exports,
+      };
+      touchedWeeks.add(info.weekKey);
+    }
+
+    for (const wkKey of touchedWeeks) {
+      const summary = recomputeWeeklyMetrics(this.weeklySummaries.get(wkKey));
+      if (isDbConnected()) {
+        WeeklySummary.findOneAndUpdate(
+          { weekKey: wkKey },
+          {
+            $set: {
+              weekKey: summary.weekKey,
+              weekStart: summary.weekStart,
+              weekEnd: summary.weekEnd,
+              weekLabel: summary.weekLabel,
+              days: summary.days,
+              totalVisitors: summary.totalVisitors,
+              uniqueUsers: summary.uniqueUsers,
+              totalOperations: summary.totalOperations,
+              successfulExports: summary.successfulExports,
+              avgVisitorsPerDay: summary.avgVisitorsPerDay,
+              avgUniqueUsersPerDay: summary.avgUniqueUsersPerDay,
+              avgOperationsPerDay: summary.avgOperationsPerDay,
+              avgExportsPerDay: summary.avgExportsPerDay,
+              activeDays: summary.activeDays,
+              updatedAt: new Date(),
+            },
+          },
+          { upsert: true, new: true }
+        ).catch((err) => console.warn("[MongoDB] WeeklySummary upsert failed:", err.message));
+      }
+    }
+  }
+
+  getPreviousWeekSummary() {
+    const todayIst = toIstDateStr(Date.now());
+    const currentWeek = getWeekInfoForDateStr(todayIst);
+    const prevWeekAnchor = addDaysToDateStr(currentWeek.weekStart, -7);
+    const prevInfo = getWeekInfoForDateStr(prevWeekAnchor);
+    const saved = this.weeklySummaries.get(prevInfo.weekKey);
+
+    if (!saved) {
+      return {
+        ...prevInfo,
+        hasData: false,
+        totalVisitors: 0,
+        uniqueUsers: 0,
+        totalOperations: 0,
+        successfulExports: 0,
+        avgVisitorsPerDay: 0,
+        avgUniqueUsersPerDay: 0,
+        avgOperationsPerDay: 0,
+        avgExportsPerDay: 0,
+        activeDays: 0,
+      };
+    }
+
+    const { days: _omitDays, ...publicStats } = saved;
+    return {
+      ...publicStats,
+      hasData: (saved.totalVisitors || 0) > 0,
+    };
   }
 
   async hydrateEventsFromDb() {
@@ -119,6 +322,58 @@ class MemoryStore {
     };
 
     this.events.unshift(event);
+    const dateStr = toIstDateStr(event.ts);
+    const info = getWeekInfoForDateStr(dateStr);
+    let week = this.weeklySummaries.get(info.weekKey);
+    if (!week) {
+      week = { ...info, days: {} };
+      this.weeklySummaries.set(info.weekKey, week);
+    }
+    if (!week.days[dateStr]) {
+      week.days[dateStr] = { visitors: 0, uniqueIpHashes: [], operations: 0, exports: 0 };
+    }
+    const dayEntry = week.days[dateStr];
+    dayEntry.visitors++;
+    if (event.ip_hash && !dayEntry.uniqueIpHashes.includes(event.ip_hash)) {
+      dayEntry.uniqueIpHashes.push(event.ip_hash);
+    }
+    if (
+      event.action === "process" ||
+      event.action === "tool_process" ||
+      event.action === "export" ||
+      event.action === "tool_export"
+    ) {
+      dayEntry.operations++;
+    }
+    if ((event.action === "export" || event.action === "tool_export") && event.ok !== false) {
+      dayEntry.exports++;
+    }
+    recomputeWeeklyMetrics(week);
+    if (isDbConnected()) {
+      WeeklySummary.findOneAndUpdate(
+        { weekKey: info.weekKey },
+        {
+          $set: {
+            weekKey: week.weekKey,
+            weekStart: week.weekStart,
+            weekEnd: week.weekEnd,
+            weekLabel: week.weekLabel,
+            days: week.days,
+            totalVisitors: week.totalVisitors,
+            uniqueUsers: week.uniqueUsers,
+            totalOperations: week.totalOperations,
+            successfulExports: week.successfulExports,
+            avgVisitorsPerDay: week.avgVisitorsPerDay,
+            avgUniqueUsersPerDay: week.avgUniqueUsersPerDay,
+            avgOperationsPerDay: week.avgOperationsPerDay,
+            avgExportsPerDay: week.avgExportsPerDay,
+            activeDays: week.activeDays,
+            updatedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      ).catch(() => {});
+    }
     return event;
   }
 
@@ -188,7 +443,7 @@ class MemoryStore {
 
   _filterByRange(range = "7d") {
     const now = Date.now();
-    const days = range === "today" ? 1 : range === "30d" ? 30 : range === "all" ? 36500 : 7;
+    const days = range === "today" ? 1 : 7;
     const cutoff = now - days * 24 * 60 * 60 * 1000;
     return this.events.filter((e) => {
       if (this.adminSettings.excludedIpHashes.includes(e.ip_hash)) return false;
@@ -232,6 +487,7 @@ class MemoryStore {
       exportRatePercent: parseFloat(exportRate),
       activeLast24Hours: activeLast24h,
       totalErrors: errors,
+      previousWeek: this.getPreviousWeekSummary(),
       storage: this.getStorageStats(),
     };
   }
@@ -257,7 +513,7 @@ class MemoryStore {
     // 2. Top tools leaderboard & full service breakdown
     const toolCounts = {};
     for (const e of scoped) {
-      const toolKey = e.tool || "General";
+      const toolKey = normalizeToolSlug(e.tool);
       if (!toolCounts[toolKey]) {
         toolCounts[toolKey] = {
           tool: toolKey,
@@ -269,6 +525,8 @@ class MemoryStore {
           uniqueSet: new Set(),
           lastUsed: e.ts || e.created_at,
         };
+      } else if (toolCounts[toolKey].category === "general" && e.category && e.category !== "general") {
+        toolCounts[toolKey].category = e.category;
       }
       const entry = toolCounts[toolKey];
       entry.totalHits++;
@@ -290,7 +548,7 @@ class MemoryStore {
 
     const topTools = serviceBreakdown.slice(0, 12);
 
-    const recentActivity = scoped.slice(0, 20).map((e) => ({
+    const recentActivity = scoped.slice(0, 30).map((e) => ({
       id: e.id,
       ts: e.ts,
       ip_masked: e.ip_masked,
@@ -298,7 +556,7 @@ class MemoryStore {
       city: e.city,
       region: e.metadata?.region || "",
       category: e.category,
-      tool: e.tool,
+      tool: normalizeToolSlug(e.tool),
       action: e.action,
       ok: e.ok,
       device_class: e.device_class,
@@ -325,8 +583,8 @@ class MemoryStore {
     const totalGpu = webGpuCount + wasmCount;
     const fallbackRate = totalGpu > 0 ? (wasmCount / totalGpu) * 100 : 0;
 
-    // 5. Daily Trend Line
-    const trendDays = range === "today" ? 1 : range === "30d" ? 30 : 7;
+    // 5. Daily Trend Line (capped at 7 days max)
+    const trendDays = range === "today" ? 1 : 7;
     const daysMap = {};
     for (let d = trendDays - 1; d >= 0; d--) {
       const dayDate = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
@@ -432,10 +690,12 @@ class MemoryStore {
     if (clearAll) {
       const deletedMemory = this.events.length;
       this.events = [];
+      this.weeklySummaries.clear();
       let deletedCount = deletedMemory;
       if (isDbConnected()) {
         try {
           const res = await Event.deleteMany({});
+          await WeeklySummary.deleteMany({});
           if (typeof res?.deletedCount === "number") {
             deletedCount = Math.max(deletedCount, res.deletedCount);
           }
@@ -446,7 +706,10 @@ class MemoryStore {
       return { deletedCount, remainingCount: 0 };
     }
 
-    const thresholdDays = days || this.adminSettings.retentionDays;
+    // Archive completed days into WeeklySummary before purging raw logs older than threshold (max 7 days)
+    await this.syncWeeklySummariesFromEvents(this.events);
+
+    const thresholdDays = Math.min(7, Math.max(1, Number(days || this.adminSettings.retentionDays || 7)));
     const cutoffDate = new Date(Date.now() - thresholdDays * 24 * 60 * 60 * 1000);
     const cutoffMs = cutoffDate.getTime();
     const initialCount = this.events.length;
