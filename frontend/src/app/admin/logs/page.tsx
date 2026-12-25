@@ -33,6 +33,9 @@ export default function AdminLogsPage() {
   const [totalPages, setTotalPages] = React.useState(1);
   const [timezone, setTimezone] = React.useState<"UTC" | "IST">("IST");
   const [isPaused, setIsPaused] = React.useState(false);
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState<"csv" | "json" | null>(null);
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
 
   const [toolFilter, setToolFilter] = React.useState("all");
   const [categoryFilter, setCategoryFilter] = React.useState("all");
@@ -42,8 +45,9 @@ export default function AdminLogsPage() {
 
   const [selectedRow, setSelectedRow] = React.useState<any | null>(null);
 
-  const fetchLogs = React.useCallback(async () => {
-    if (isPaused) return;
+  const fetchLogs = React.useCallback(async (force = false) => {
+    if (isPaused && !force) return;
+    if (force) setIsRefreshing(true);
     try {
       const q = new URLSearchParams({
         page: page.toString(),
@@ -55,19 +59,25 @@ export default function AdminLogsPage() {
         ipSearch,
       });
 
-      const res = await fetch(`/api/v1/admin/logs?${q.toString()}`);
+      const res = await fetch(`/api/v1/admin/logs?${q.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Failed (${res.status})`);
       const data = await res.json();
       setLogs(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.totalPages || 1);
     } catch (e) {
       console.error(e);
+      setStatusMessage("Could not refresh logs.");
+    } finally {
+      setIsRefreshing(false);
     }
   }, [page, toolFilter, categoryFilter, actionFilter, countryFilter, ipSearch, isPaused]);
 
   React.useEffect(() => {
     fetchLogs();
-    const interval = setInterval(fetchLogs, 8000);
+    const interval = setInterval(() => fetchLogs(), 8000);
     return () => clearInterval(interval);
   }, [fetchLogs]);
 
@@ -89,8 +99,36 @@ export default function AdminLogsPage() {
     }
   };
 
-  const handleExport = (format: "csv" | "json") => {
-    window.open(`/api/v1/admin/logs/export?format=${format}`, "_blank");
+  const handleExport = async (format: "csv" | "json") => {
+    setIsExporting(format);
+    setStatusMessage(null);
+    try {
+      const q = new URLSearchParams({
+        format,
+        category: categoryFilter,
+        tool: toolFilter,
+        action: actionFilter,
+      });
+      const res = await fetch(`/api/v1/admin/logs/export?${q.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `edito_analytics_logs_${Date.now()}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setStatusMessage(`Exported ${format.toUpperCase()} successfully.`);
+    } catch (err) {
+      console.error("Log export error:", err);
+      setStatusMessage(`Failed to export ${format.toUpperCase()}.`);
+    } finally {
+      setIsExporting(null);
+    }
   };
 
   return (
@@ -109,55 +147,82 @@ export default function AdminLogsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className="text-xs h-7 px-2"
-            onClick={fetchLogs}
+            disabled={isRefreshing}
+            onClick={() => fetchLogs(true)}
           >
-            <RefreshCw className="h-3 w-3 mr-1" />
-            Refresh
+            <RefreshCw className={`h-3 w-3 mr-1 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? "Syncing" : "Refresh"}
           </Button>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className="text-xs h-7 px-2"
-            onClick={() => setTimezone((tz) => (tz === "UTC" ? "IST" : "UTC"))}
+            title="Switch between IST and UTC timestamps"
+            onClick={() => {
+              setTimezone((tz) => {
+                const next = tz === "UTC" ? "IST" : "UTC";
+                setStatusMessage(`Timestamps switched to ${next}.`);
+                return next;
+              });
+            }}
           >
             <Clock className="h-3 w-3 mr-1" />
             {timezone}
           </Button>
 
           <Button
+            type="button"
             size="sm"
             variant={isPaused ? "default" : "outline"}
             className="text-xs h-7 px-2"
-            onClick={() => setIsPaused(!isPaused)}
+            onClick={() => {
+              setIsPaused((prev) => {
+                const next = !prev;
+                setStatusMessage(next ? "Live auto-refresh paused." : "Live auto-refresh resumed.");
+                return next;
+              });
+            }}
           >
             {isPaused ? <Play className="h-3 w-3 mr-1" /> : <Pause className="h-3 w-3 mr-1" />}
             {isPaused ? "Resume" : "Pause"}
           </Button>
 
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className="text-xs h-7 px-2"
+            disabled={isExporting !== null}
             onClick={() => handleExport("csv")}
           >
             <Download className="h-3 w-3 mr-1" />
-            CSV
+            {isExporting === "csv" ? "..." : "CSV"}
           </Button>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className="text-xs h-7 px-2"
+            disabled={isExporting !== null}
             onClick={() => handleExport("json")}
           >
-            JSON
+            {isExporting === "json" ? "..." : "JSON"}
           </Button>
         </div>
       </div>
+
+      {statusMessage && (
+        <div className="px-3 py-1.5 rounded-[4px] border border-[#27272a] bg-[#121215] text-[11px] font-mono text-[#a1a1aa]">
+          {statusMessage}
+        </div>
+      )}
 
       {/* Filter Controls Bar */}
       <Card className="p-3 border-[#27272a] bg-[#121215]">
@@ -237,6 +302,7 @@ export default function AdminLogsPage() {
           </select>
 
           <Button
+            type="button"
             size="sm"
             variant="ghost"
             onClick={() => {
@@ -245,6 +311,8 @@ export default function AdminLogsPage() {
               setActionFilter("all");
               setCountryFilter("all");
               setIpSearch("");
+              setPage(1);
+              setStatusMessage("Filters cleared.");
             }}
             className="text-xs h-8 text-[#a1a1aa] hover:text-white"
           >

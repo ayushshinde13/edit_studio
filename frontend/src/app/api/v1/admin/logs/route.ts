@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
     const res = await fetch(`${backendUrl}/admin/logs?${searchParams.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       cache: "no-store",
+      signal: AbortSignal.timeout(20000),
     });
     if (res.ok) {
       const data = await res.json();

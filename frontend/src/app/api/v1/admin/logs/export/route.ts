@@ -5,13 +5,22 @@ import { getBackendApiUrl } from "@/lib/api/backendUrl";
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const format = searchParams.get("format") || "csv";
+  const category = searchParams.get("category") || undefined;
+  const tool = searchParams.get("tool") || undefined;
+  const action = searchParams.get("action") || undefined;
   const token = req.cookies.get("edito_admin_auth")?.value;
   const backendUrl = getBackendApiUrl();
 
+  const backendQuery = new URLSearchParams({ format });
+  if (category && category !== "all") backendQuery.set("category", category);
+  if (tool && tool !== "all") backendQuery.set("tool", tool);
+  if (action && action !== "all") backendQuery.set("action", action);
+
   try {
-    const res = await fetch(`${backendUrl}/admin/logs/export?format=${encodeURIComponent(format)}`, {
+    const res = await fetch(`${backendUrl}/admin/logs/export?${backendQuery.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       cache: "no-store",
+      signal: AbortSignal.timeout(20000),
     });
     if (res.ok) {
       const text = await res.text();
@@ -27,7 +36,7 @@ export async function GET(req: NextRequest) {
     // Fallback to Next.js in-memory export
   }
 
-  const { items } = await getEventsList({ page: 1, pageSize: 5000 });
+  const { items } = await getEventsList({ page: 1, pageSize: 5000, category, tool, action });
 
   if (format === "json") {
     return new NextResponse(JSON.stringify(items, null, 2), {
