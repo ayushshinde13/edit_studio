@@ -222,13 +222,16 @@ export default function ResizeImagePage() {
     }
   };
 
-  const handleDownloadAllPng = async () => {
+  const formatLabel =
+    format === "image/png" ? "PNG" : format === "image/webp" ? "WEBP" : "JPG";
+
+  const handleDownloadAll = async () => {
     if (items.length === 0) return;
     setIsProcessing(true);
 
     try {
       for (let i = 0; i < items.length; i++) {
-        const { blob, fileName } = await renderResizedItem(items[i], "image/png");
+        const { blob, fileName } = await renderResizedItem(items[i], format);
         triggerBlobDownload(blob, fileName);
         if (i < items.length - 1) {
           await new Promise((r) => setTimeout(r, 150));
@@ -242,10 +245,10 @@ export default function ResizeImagePage() {
     }
   };
 
-  const handleDownloadSinglePng = async (item: ImageFileItem) => {
+  const handleDownloadSingle = async (item: ImageFileItem) => {
     setIsProcessing(true);
     try {
-      const { blob, fileName } = await renderResizedItem(item, "image/png");
+      const { blob, fileName } = await renderResizedItem(item, format);
       triggerBlobDownload(blob, fileName);
       analytics.track({ action: "tool_export", tool: "resize-image", category: "image" });
     } catch (e) {
@@ -274,7 +277,7 @@ export default function ResizeImagePage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              onClick={handleDownloadAllPng}
+              onClick={handleDownloadAll}
               disabled={isProcessing}
               className="h-8 text-xs px-3"
             >
@@ -282,8 +285,8 @@ export default function ResizeImagePage() {
               {isProcessing
                 ? "Processing..."
                 : items.length === 1
-                ? "Download PNG"
-                : `Download PNG (${items.length})`}
+                ? `Download ${formatLabel}`
+                : `Download ${formatLabel} (${items.length})`}
             </Button>
             <Button
               onClick={handleProcessAndDownloadZip}
@@ -395,13 +398,13 @@ export default function ResizeImagePage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleDownloadSinglePng(item)}
+                          onClick={() => handleDownloadSingle(item)}
                           disabled={isProcessing}
-                          title="Download this resized image as PNG"
+                          title={`Download this resized image as ${formatLabel}`}
                           className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[#f4f4f5] shrink-0 transition-colors"
                         >
                           <Download className="h-2.5 w-2.5" />
-                          PNG
+                          {formatLabel}
                         </button>
                       </div>
                     </div>
@@ -518,6 +521,22 @@ export default function ResizeImagePage() {
                   </button>
                 ))}
               </div>
+
+              {format !== "image/png" && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                    <span>Compression Quality</span>
+                    <span className="font-mono text-[#fb6b6a] font-semibold">{quality}%</span>
+                  </div>
+                  <Slider
+                    value={[quality]}
+                    min={10}
+                    max={100}
+                    step={5}
+                    onValueChange={(v) => setQuality(v[0])}
+                  />
+                </div>
+              )}
             </div>
           </Card>
         </div>
