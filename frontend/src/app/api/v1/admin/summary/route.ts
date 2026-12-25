@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSummaryKPIs } from "@/lib/supabase/server";
 import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
+export const maxDuration = 30;
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const range = searchParams.get("range") || "7d";

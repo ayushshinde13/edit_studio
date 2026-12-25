@@ -62,14 +62,32 @@ export default function AdminLogsPage() {
       const res = await fetch(`/api/v1/admin/logs?${q.toString()}`, {
         cache: "no-store",
       });
-      if (!res.ok) throw new Error(`Failed (${res.status})`);
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error("Session expired. Please sign in again.");
+        }
+        throw new Error(`Server returned ${res.status}`);
+      }
       const data = await res.json();
       setLogs(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.totalPages || 1);
+      if (force) {
+        const syncedAt = new Date().toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+        setStatusMessage(`Logs synced at ${syncedAt} IST.`);
+      } else {
+        setStatusMessage(null);
+      }
     } catch (e) {
       console.error(e);
-      setStatusMessage("Could not refresh logs.");
+      const msg = e instanceof Error ? e.message : "Network error";
+      setStatusMessage(`Could not refresh logs (${msg}).`);
     } finally {
       setIsRefreshing(false);
     }

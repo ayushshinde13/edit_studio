@@ -13,22 +13,34 @@ import { Button } from "@/design-system/primitives/button";
 
 export default function AdminErrorsPage() {
   const [data, setData] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [lastUpdated, setLastUpdated] = React.useState<string | null>(null);
 
-  const fetchErrors = React.useCallback(async () => {
+  const fetchErrors = React.useCallback(async (manual = false) => {
+    if (manual) setRefreshing(true);
     try {
-      const res = await fetch("/api/v1/admin/errors");
+      const res = await fetch("/api/v1/admin/errors", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Failed (${res.status})`);
       const json = await res.json();
       setData(json);
+      setLastUpdated(
+        new Date().toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        })
+      );
     } catch (e) {
       console.error(e);
     } finally {
-      setLoading(false);
+      if (manual) setRefreshing(false);
     }
   }, []);
 
   React.useEffect(() => {
-    fetchErrors();
+    fetchErrors(false);
   }, [fetchErrors]);
 
   const fallbackRateText =
@@ -58,16 +70,24 @@ export default function AdminErrorsPage() {
           </p>
         </div>
 
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={fetchErrors}
-          disabled={loading}
-          className="text-xs h-7 px-2"
-        >
-          <RefreshCw className={`h-3 w-3 mr-1 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          {lastUpdated && (
+            <span className="text-[10px] font-mono text-[#71717a]">
+              Synced {lastUpdated}
+            </span>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => fetchErrors(true)}
+            disabled={refreshing}
+            className="text-xs h-7 px-2"
+          >
+            <RefreshCw className={`h-3 w-3 mr-1 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

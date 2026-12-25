@@ -15,11 +15,7 @@ import {
   PanelLeftOpen,
   Menu,
   X,
-  Headphones,
-  Video,
-  Image as ImageIcon,
   ShieldCheck,
-  LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 
@@ -76,39 +72,6 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
         href: "/privacy",
         icon: ShieldCheck,
         iconColor: "text-emerald-400",
-        external: true,
-      },
-    ],
-  },
-  {
-    title: "Studios",
-    items: [
-      {
-        label: "All Tools Overview",
-        href: "/overview",
-        icon: LayoutGrid,
-        iconColor: "text-purple-400",
-        external: true,
-      },
-      {
-        label: "Audio Hub",
-        href: "/overview/audio-hub",
-        icon: Headphones,
-        iconColor: "text-cyan-400",
-        external: true,
-      },
-      {
-        label: "Video Studio",
-        href: "/overview/video-studio",
-        icon: Video,
-        iconColor: "text-rose-400",
-        external: true,
-      },
-      {
-        label: "Photo Studio",
-        href: "/overview/creative-photo",
-        icon: ImageIcon,
-        iconColor: "text-amber-300",
         external: true,
       },
     ],
