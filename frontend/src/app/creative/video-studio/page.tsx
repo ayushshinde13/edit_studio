@@ -27,6 +27,8 @@ import {
   ZoomOut,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
   CheckCircle2,
   Loader2,
   SkipBack,
@@ -121,7 +123,7 @@ interface VideoTimelineClip {
   temperature: number; // -100..100 (0 neutral)
   transparency: number; // 0..100 (0 opaque, 100 invisible)
   blendMode: BlendModeId; // "source-over" = Normal
-  layer?: 0 | 1; // 0 = Main Video track, 1 = Overlay Layer above Main track
+  layer?: number; // 0 = Main track, 1, 2, ... stack upward above lower tracks
   scale: number; // 50..250 (%)
   rotation: number; // -180..180
   flipX: boolean;
@@ -130,7 +132,7 @@ interface VideoTimelineClip {
   thumbnails: string[];
 }
 
-type TextTimelineOverlay = TextOverlayItem;
+type TextTimelineOverlay = TextOverlayItem & { track?: number };
 
 interface AudioTimelineClip {
   id: string;
@@ -145,6 +147,7 @@ interface AudioTimelineClip {
   muted: boolean;
   fadeIn: number;
   fadeOut: number;
+  track?: number;
 }
 
 interface TimelineSnapshot {
@@ -162,13 +165,19 @@ const ASPECT_PRESETS: Array<{ id: AspectRatioId; label: string; w: number; h: nu
   { id: "4:5", label: "4:5 Portrait", w: 864, h: 1080 },
 ];
 
-function recomputeSequentialStarts(clips: VideoTimelineClip[]): VideoTimelineClip[] {
-  let cursor = 0;
-  return clips.map((c) => {
-    if ((c.layer ?? 0) > 0) return c;
-    const updated = { ...c, timelineStart: cursor };
-    cursor += c.duration;
-    return updated;
+function compactTrackNumbers<T>(
+  items: T[],
+  getTrack: (item: T) => number,
+  setTrack: (item: T, nextTrack: number) => T
+): T[] {
+  const used = Array.from(new Set(items.map((it) => Math.max(0, getTrack(it))))).sort((a, b) => a - b);
+  if (used.length === 0) return items;
+  const remap = new Map<number, number>();
+  used.forEach((tr, idx) => remap.set(tr, idx));
+  return items.map((it) => {
+    const oldTr = Math.max(0, getTrack(it));
+    const nextTr = remap.get(oldTr) ?? 0;
+    return oldTr === nextTr ? it : setTrack(it, nextTr);
   });
 }
 
@@ -279,6 +288,9 @@ export default function VideoStudioPage() {
   const audioElementsRef = React.useRef<Map<string, HTMLAudioElement>>(new Map());
   const logoImagesRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
   const textBoxBoundsRef = React.useRef<Map<string, TextOverlayBounds>>(new Map());
+  const clipBoxBoundsRef = React.useRef<
+    Map<string, { cx: number; cy: number; w: number; h: number; rotation: number }>
+  >(new Map());
   const textDragStateRef = React.useRef<{
     id: string;
     mode: "drag" | "resize" | "rotate";
@@ -286,6 +298,54 @@ export default function VideoStudioPage() {
     startDist: number;
     startAngle: number;
     startRot: number;
+  } | null>(null);
+  const clipDragStateRef = React.useRef<{
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    startPanX: number;
+    startPanY: number;
+    snapshotPushed: boolean;
+  } | null>(null);
+  const [draggingClipId, setDraggingClipId] = React.useState<string | null>(null);
+  const timelineDragRef = React.useRef<{
+    kind: "clip" | "text" | "audio";
+    id: string;
+    mode: "move" | "trim-left" | "trim-right";
+    startClientX: number;
+    startClientY: number;
+    origStart: number;
+    origDur: number;
+    origSrcOffset: number;
+    origSrcTotal: number;
+    origSpeed: number;
+    origTrack: number;
+    maxExistingTrack: number;
+    snapPoints: number[];
+    zoom: number;
+    isFixedMedia: boolean; // video or audio has finite source bounds; photo & text can extend freely
+    snapshotPushed: boolean;
+    shouldSeekToClipStart: boolean;
+  } | null>(null);
+  const [dragSessionId, setDragSessionId] = React.useState(0);
+  const [lockedTrackWidth, setLockedTrackWidth] = React.useState<number | null>(null);
+  const pushSnapshotRef = React.useRef<() => void>(() => {});
+  const undoHandlerRef = React.useRef<() => void>(() => {});
+  const redoHandlerRef = React.useRef<() => void>(() => {});
+  const deleteHandlerRef = React.useRef<() => void>(() => {});
+  const scrubFromClientXRef = React.useRef<(clientX: number) => void>(() => {});
+  const togglePlayRef = React.useRef<() => void>(() => {});
+  const [activeTimelineDrag, setActiveTimelineDrag] = React.useState<{
+    kind: "clip" | "text" | "audio";
+    id: string;
+    mode: "move" | "trim-left" | "trim-right";
+    targetTrack: number;
+    isNewTrack: boolean;
+  } | null>(null);
+  const [snapGuideTime, setSnapGuideTime] = React.useState<number | null>(null);
+  const [hoveredTimelineItem, setHoveredTimelineItem] = React.useState<{
+    kind: "clip" | "text" | "audio";
+    id: string;
   } | null>(null);
   const [logoTick, setLogoTick] = React.useState(0);
   const isScrubbingTimelineRef = React.useRef(false);
@@ -384,11 +444,13 @@ export default function VideoStudioPage() {
     }
   };
 
-  const appendAssetToTimeline = (asset: MediaAsset, targetLayer: 0 | 1 = 0, insertAt?: number) => {
+  const appendAssetToTimeline = (asset: MediaAsset, targetLayer = 0, insertAt?: number) => {
     pushSnapshot();
     idCounterRef.current += 1;
     if (asset.kind === "audio") {
-      const start = audios.reduce((m, a) => Math.max(m, a.timelineStart + a.duration), 0);
+      const start = audios
+        .filter((a) => (a.track ?? 0) === 0)
+        .reduce((m, a) => Math.max(m, a.timelineStart + a.duration), 0);
       const newAudio: AudioTimelineClip = {
         id: `aud-${idCounterRef.current}`,
         assetId: asset.id,
@@ -402,6 +464,7 @@ export default function VideoStudioPage() {
         muted: false,
         fadeIn: 0.4,
         fadeOut: 0.6,
+        track: 0,
       };
       setAudios((prev) => [...prev, newAudio]);
       setSelectedAudioId(newAudio.id);
@@ -410,13 +473,20 @@ export default function VideoStudioPage() {
       return;
     }
 
+    const layerEnd =
+      targetLayer === 0
+        ? clips
+            .filter((c) => (c.layer ?? 0) === 0)
+            .reduce((m, c) => Math.max(m, c.timelineStart + c.duration), 0)
+        : Math.max(0, insertAt ?? currentTime);
+
     const newClip: VideoTimelineClip = {
       id: `clip-${idCounterRef.current}`,
       assetId: asset.id,
       kind: asset.kind,
       name: asset.name,
       url: asset.url,
-      timelineStart: targetLayer === 1 ? Math.max(0, insertAt ?? currentTime) : 0,
+      timelineStart: Math.round(layerEnd * 100) / 100,
       duration: asset.duration,
       sourceOffset: 0,
       sourceTotalDuration: asset.duration,
@@ -445,7 +515,7 @@ export default function VideoStudioPage() {
       thumbnails: asset.thumbnails,
     };
 
-    setClips((prev) => recomputeSequentialStarts([...prev, newClip]));
+    setClips((prev) => [...prev, newClip]);
     setSelectedClipId(newClip.id);
     setSelectedClipIds([newClip.id]);
     setSelectedTextId(null);
@@ -650,7 +720,7 @@ export default function VideoStudioPage() {
   }, []);
 
   React.useEffect(() => {
-    if (!hasRestoredRef.current || assets.length === 0) return;
+    if (!hasRestoredRef.current || assets.length === 0 || dragSessionId > 0) return;
     const filesToSave = assets
       .map((a) => {
         const file = assetFileMapRef.current.get(a.id);
@@ -692,7 +762,7 @@ export default function VideoStudioPage() {
     return () => {
       flushToolWorkspaceSave("video-studio");
     };
-  }, [assets, clips, texts, audios, aspectRatio, backdropColor]);
+  }, [assets, clips, texts, audios, aspectRatio, backdropColor, dragSessionId]);
 
   const resolveMediaElement = React.useCallback(
     (url: string, kind: "video" | "image") => {
@@ -723,6 +793,8 @@ export default function VideoStudioPage() {
       ctx.fillRect(0, 0, targetW, targetH);
 
       // 1. Active video/image layers at time `t`, sorted bottom-to-top (layer 0, then layer 1 overlay)
+      if (!forExport) clipBoxBoundsRef.current.clear();
+
       const activeClips = clips
         .filter((c) => t >= c.timelineStart && t <= c.timelineStart + c.duration + 0.001)
         .sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
@@ -793,84 +865,154 @@ export default function VideoStudioPage() {
               )
             : null) || colorAdjustedSource;
 
-        // Frame the graded clip onto stage-sized transparent buffer with clip transforms
-        if (!stageClipBufferRef.current) {
-          stageClipBufferRef.current = document.createElement("canvas");
-        }
-        const clipBuf = stageClipBufferRef.current;
-        if (clipBuf.width !== targetW || clipBuf.height !== targetH) {
-          clipBuf.width = targetW;
-          clipBuf.height = targetH;
-        }
-        const bctx = clipBuf.getContext("2d");
-        if (!bctx) continue;
-
         const fitRatio = Math.min(targetW / srcW, targetH / srcH);
         const drawW = srcW * fitRatio;
         const drawH = srcH * fitRatio;
-
-        bctx.clearRect(0, 0, targetW, targetH);
-        bctx.save();
-        bctx.translate(
-          targetW / 2 + activeClip.panX * targetW,
-          targetH / 2 + activeClip.panY * targetH
-        );
-        if (activeClip.rotation !== 0) {
-          bctx.rotate((activeClip.rotation * Math.PI) / 180);
-        }
         const userScale = activeClip.scale / 100;
-        bctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
-        bctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
-        bctx.restore();
+        const centerX = targetW / 2 + activeClip.panX * targetW;
+        const centerY = targetH / 2 + activeClip.panY * targetH;
 
-        // STEP 3: Effects WebGL Shader
+        if (!forExport) {
+          clipBoxBoundsRef.current.set(activeClip.id, {
+            cx: centerX,
+            cy: centerY,
+            w: drawW * userScale,
+            h: drawH * userScale,
+            rotation: activeClip.rotation,
+          });
+        }
+
         const activeEffectMod =
           activeClip.effect !== "none" ? VIDEO_EFFECT_MAP[activeClip.effect] : undefined;
-        const fxCanvas = activeEffectMod
-          ? renderWebGLEffectCanvas(
-              clipBuf,
-              targetW,
-              targetH,
-              activeEffectMod,
-              activeClip.effectSettings,
-              localT,
-              activeClip.duration,
-              activeClip.effectSeed ?? 17
-            )
-          : null;
-        const topLayerCanvas = fxCanvas || clipBuf;
+        const blendMode = activeClip.blendMode || "source-over";
 
-        // STEP 4: Transparency & Blend Mode WebGL Shader with lower layers
-        if (!stageLowerBufferRef.current) {
-          stageLowerBufferRef.current = document.createElement("canvas");
-        }
-        const lowerBuf = stageLowerBufferRef.current;
-        if (lowerBuf.width !== targetW || lowerBuf.height !== targetH) {
-          lowerBuf.width = targetW;
-          lowerBuf.height = targetH;
-        }
-        const lctx = lowerBuf.getContext("2d");
-        const blendedCanvas = lctx
-          ? (lctx.clearRect(0, 0, targetW, targetH),
-            lctx.drawImage(canvas, 0, 0, targetW, targetH),
-            renderWebGLBlendCanvas(
-              lowerBuf,
-              topLayerCanvas,
-              targetW,
-              targetH,
-              alpha,
-              activeClip.blendMode || "source-over"
-            ))
-          : null;
-
-        if (blendedCanvas) {
-          ctx.drawImage(blendedCanvas, 0, 0, targetW, targetH);
-        } else {
+        // Fast direct-draw path when no WebGL effect or non-normal blend is needed
+        if (!activeEffectMod && blendMode === "source-over") {
           ctx.save();
           ctx.globalAlpha = alpha;
-          ctx.globalCompositeOperation = activeClip.blendMode || "source-over";
-          ctx.drawImage(topLayerCanvas, 0, 0, targetW, targetH);
+          ctx.translate(centerX, centerY);
+          if (activeClip.rotation !== 0) {
+            ctx.rotate((activeClip.rotation * Math.PI) / 180);
+          }
+          ctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
+          ctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
           ctx.restore();
+        } else {
+          // Frame the graded clip onto stage-sized transparent buffer with clip transforms
+          if (!stageClipBufferRef.current) {
+            stageClipBufferRef.current = document.createElement("canvas");
+          }
+          const clipBuf = stageClipBufferRef.current;
+          if (clipBuf.width !== targetW || clipBuf.height !== targetH) {
+            clipBuf.width = targetW;
+            clipBuf.height = targetH;
+          }
+          const bctx = clipBuf.getContext("2d");
+          if (!bctx) continue;
+
+          bctx.clearRect(0, 0, targetW, targetH);
+          bctx.save();
+          bctx.translate(centerX, centerY);
+          if (activeClip.rotation !== 0) {
+            bctx.rotate((activeClip.rotation * Math.PI) / 180);
+          }
+          bctx.scale(activeClip.flipX ? -userScale : userScale, userScale);
+          bctx.drawImage(filteredSource, -drawW / 2, -drawH / 2, drawW, drawH);
+          bctx.restore();
+
+          // STEP 3: Effects WebGL Shader
+          const fxCanvas = activeEffectMod
+            ? renderWebGLEffectCanvas(
+                clipBuf,
+                targetW,
+                targetH,
+                activeEffectMod,
+                activeClip.effectSettings,
+                localT,
+                activeClip.duration,
+                activeClip.effectSeed ?? 17
+              )
+            : null;
+          const topLayerCanvas = fxCanvas || clipBuf;
+
+          // STEP 4: Transparency & Blend Mode WebGL Shader with lower layers
+          if (blendMode === "source-over") {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(topLayerCanvas, 0, 0, targetW, targetH);
+            ctx.restore();
+          } else {
+            if (!stageLowerBufferRef.current) {
+              stageLowerBufferRef.current = document.createElement("canvas");
+            }
+            const lowerBuf = stageLowerBufferRef.current;
+            if (lowerBuf.width !== targetW || lowerBuf.height !== targetH) {
+              lowerBuf.width = targetW;
+              lowerBuf.height = targetH;
+            }
+            const lctx = lowerBuf.getContext("2d");
+            const blendedCanvas = lctx
+              ? (lctx.clearRect(0, 0, targetW, targetH),
+                lctx.drawImage(canvas, 0, 0, targetW, targetH),
+                renderWebGLBlendCanvas(
+                  lowerBuf,
+                  topLayerCanvas,
+                  targetW,
+                  targetH,
+                  alpha,
+                  blendMode
+                ))
+              : null;
+
+            if (blendedCanvas) {
+              ctx.drawImage(blendedCanvas, 0, 0, targetW, targetH);
+            } else {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.globalCompositeOperation = blendMode;
+              ctx.drawImage(topLayerCanvas, 0, 0, targetW, targetH);
+              ctx.restore();
+            }
+          }
+        }
+
+        // Visual alignment guides while dragging/sliding clip on preview stage
+        if (!forExport && draggingClipId === activeClip.id) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(168, 85, 247, 0.85)";
+          ctx.lineWidth = Math.max(1.5, targetW * 0.0025);
+          ctx.setLineDash([6, 4]);
+          ctx.translate(centerX, centerY);
+          if (activeClip.rotation !== 0) {
+            ctx.rotate((activeClip.rotation * Math.PI) / 180);
+          }
+          ctx.strokeRect(
+            -(drawW * userScale) / 2,
+            -(drawH * userScale) / 2,
+            drawW * userScale,
+            drawH * userScale
+          );
+          ctx.restore();
+
+          if (Math.abs(activeClip.panX) < 0.002 || Math.abs(activeClip.panY) < 0.002) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(251, 107, 106, 0.75)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            if (Math.abs(activeClip.panX) < 0.002) {
+              ctx.beginPath();
+              ctx.moveTo(targetW / 2, 0);
+              ctx.lineTo(targetW / 2, targetH);
+              ctx.stroke();
+            }
+            if (Math.abs(activeClip.panY) < 0.002) {
+              ctx.beginPath();
+              ctx.moveTo(0, targetH / 2);
+              ctx.lineTo(targetW, targetH / 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         }
       }
 
@@ -889,7 +1031,7 @@ export default function VideoStudioPage() {
         }
       }
     },
-    [currentAspectSpec, backdropColor, clips, texts, selectedTextId]
+    [currentAspectSpec, backdropColor, clips, texts, selectedTextId, draggingClipId]
   );
 
   // Pause all HTML media elements
@@ -1085,19 +1227,14 @@ export default function VideoStudioPage() {
       const second: VideoTimelineClip = {
         ...clipToSplit,
         id: `clip-${idCounterRef.current}`,
-        timelineStart:
-          (clipToSplit.layer ?? 0) > 0
-            ? Math.round(t * 100) / 100
-            : clipToSplit.timelineStart,
+        timelineStart: Math.round(t * 100) / 100,
         duration: secondDur,
         sourceOffset: secondSrcOffset,
         effectSettings: clipToSplit.effectSettings ? { ...clipToSplit.effectSettings } : undefined,
       };
 
       setClips((prev) =>
-        recomputeSequentialStarts(
-          prev.flatMap((c) => (c.id === clipToSplit.id ? [first, second] : [c]))
-        )
+        prev.flatMap((c) => (c.id === clipToSplit.id ? [first, second] : [c]))
       );
       setSelectedClipId(second.id);
       setSelectedClipIds([second.id]);
@@ -1133,12 +1270,25 @@ export default function VideoStudioPage() {
       pushSnapshot();
       setAudios((prev) => prev.filter((a) => a.id !== selectedAudioId));
       setSelectedAudioId(null);
-    } else if (selectedClipId) {
+    } else if (selectedClipId || selectedClipIds.length > 0) {
+      const removeSet = new Set(
+        selectedClipIds.length > 0
+          ? selectedClipIds
+          : selectedClipId
+            ? [selectedClipId]
+            : []
+      );
+      if (removeSet.size === 0) return;
       pushSnapshot();
       setClips((prev) =>
-        recomputeSequentialStarts(prev.filter((c) => c.id !== selectedClipId))
+        compactTrackNumbers(
+          prev.filter((c) => !removeSet.has(c.id)),
+          (c) => c.layer ?? 0,
+          (c, tr) => ({ ...c, layer: tr })
+        )
       );
       setSelectedClipId(null);
+      setSelectedClipIds([]);
     }
   };
 
@@ -1151,10 +1301,12 @@ export default function VideoStudioPage() {
       const copy: VideoTimelineClip = {
         ...src,
         id: `clip-${idCounterRef.current}`,
+        timelineStart: Math.round((src.timelineStart + src.duration) * 100) / 100,
         effectSettings: src.effectSettings ? { ...src.effectSettings } : undefined,
       };
-      setClips((prev) => recomputeSequentialStarts([...prev, copy]));
+      setClips((prev) => [...prev, copy]);
       setSelectedClipId(copy.id);
+      setSelectedClipIds([copy.id]);
     } else if (selectedTextId) {
       const src = texts.find((t) => t.id === selectedTextId);
       if (!src) return;
@@ -1169,24 +1321,95 @@ export default function VideoStudioPage() {
       };
       setTexts((prev) => [...prev, copy]);
       setSelectedTextId(copy.id);
+    } else if (selectedAudioId) {
+      const src = audios.find((a) => a.id === selectedAudioId);
+      if (!src) return;
+      pushSnapshot();
+      idCounterRef.current += 1;
+      const copy: AudioTimelineClip = {
+        ...src,
+        id: `aud-${idCounterRef.current}`,
+        timelineStart: Math.round((src.timelineStart + src.duration) * 100) / 100,
+      };
+      setAudios((prev) => [...prev, copy]);
+      setSelectedAudioId(copy.id);
     }
   };
 
   const moveClipOrder = (clipId: string, dir: -1 | 1) => {
-    const idx = clips.findIndex((c) => c.id === clipId);
-    if (idx === -1) return;
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= clips.length) return;
+    const src = clips.find((c) => c.id === clipId);
+    if (!src) return;
+    const sameLayer = clips
+      .filter((c) => (c.layer ?? 0) === (src.layer ?? 0))
+      .sort((a, b) => a.timelineStart - b.timelineStart);
+    const idx = sameLayer.findIndex((c) => c.id === clipId);
+    const target = sameLayer[idx + dir];
+    if (!target) {
+      // Fall back to nudging clip 0.5s left/right along the timeline
+      pushSnapshot();
+      const nextStart = Math.max(0, Math.round((src.timelineStart + dir * 0.5) * 100) / 100);
+      setClips((prev) => prev.map((c) => (c.id === src.id ? { ...c, timelineStart: nextStart } : c)));
+      return;
+    }
     pushSnapshot();
-    const copy = [...clips];
-    const [item] = copy.splice(idx, 1);
-    copy.splice(targetIdx, 0, item);
-    setClips(recomputeSequentialStarts(copy));
+    const first = dir < 0 ? target : src;
+    const second = dir < 0 ? src : target;
+    const anchor = first.timelineStart;
+    setClips((prev) =>
+      prev.map((c) => {
+        if (c.id === second.id) return { ...c, timelineStart: anchor };
+        if (c.id === first.id) return { ...c, timelineStart: Math.round((anchor + second.duration) * 100) / 100 };
+        return c;
+      })
+    );
+  };
+
+  const moveSelectedTrack = (delta: 1 | -1) => {
+    if (selectedClipId) {
+      const target = clips.find((c) => c.id === selectedClipId);
+      if (!target) return;
+      const nextLayer = Math.max(0, (target.layer ?? 0) + delta);
+      if (nextLayer === (target.layer ?? 0)) return;
+      pushSnapshot();
+      setClips((prev) =>
+        compactTrackNumbers(
+          prev.map((c) => (c.id === target.id ? { ...c, layer: nextLayer } : c)),
+          (c) => c.layer ?? 0,
+          (c, tr) => ({ ...c, layer: tr })
+        )
+      );
+    } else if (selectedTextId) {
+      const target = texts.find((t) => t.id === selectedTextId);
+      if (!target) return;
+      const nextTrack = Math.max(0, (target.track ?? 0) + delta);
+      if (nextTrack === (target.track ?? 0)) return;
+      pushSnapshot();
+      setTexts((prev) =>
+        compactTrackNumbers(
+          prev.map((t) => (t.id === target.id ? { ...t, track: nextTrack } : t)),
+          (t) => t.track ?? 0,
+          (t, tr) => ({ ...t, track: tr })
+        )
+      );
+    } else if (selectedAudioId) {
+      const target = audios.find((a) => a.id === selectedAudioId);
+      if (!target) return;
+      const nextTrack = Math.max(0, (target.track ?? 0) + delta);
+      if (nextTrack === (target.track ?? 0)) return;
+      pushSnapshot();
+      setAudios((prev) =>
+        compactTrackNumbers(
+          prev.map((a) => (a.id === target.id ? { ...a, track: nextTrack } : a)),
+          (a) => a.track ?? 0,
+          (a, tr) => ({ ...a, track: tr })
+        )
+      );
+    }
   };
 
   const updateClip = (id: string, patch: Partial<VideoTimelineClip>) => {
-    setClips((prev) => {
-      const mapped = prev.map((c) => {
+    setClips((prev) =>
+      prev.map((c) => {
         if (c.id !== id) return c;
         const next = { ...c, ...patch };
         if (patch.speed !== undefined && c.kind === "video") {
@@ -1194,14 +1417,13 @@ export default function VideoStudioPage() {
           next.duration = Math.max(0.4, Math.round((baseContentSec / patch.speed) * 100) / 100);
         }
         return next;
-      });
-      return recomputeSequentialStarts(mapped);
-    });
+      })
+    );
   };
 
   // Persist project settings & non-destructive clip filters locally
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || dragSessionId > 0) return;
     try {
       const projectData = {
         aspectRatio,
@@ -1226,7 +1448,7 @@ export default function VideoStudioPage() {
       };
       window.localStorage.setItem("edito_video_studio_project", JSON.stringify(projectData));
     } catch {}
-  }, [clips, aspectRatio, backdropColor]);
+  }, [clips, aspectRatio, backdropColor, dragSessionId]);
 
   const updateText = (id: string, patch: Partial<TextTimelineOverlay>) => {
     setTexts((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -1236,7 +1458,7 @@ export default function VideoStudioPage() {
     setAudios((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   };
 
-  // Interactive text dragging, corner resizing, and top-handle rotation on preview canvas
+  // Interactive text & clip dragging/sliding on preview canvas
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1308,13 +1530,76 @@ export default function VideoStudioPage() {
         return;
       }
     }
+
+    // Hit-test active visible video/photo clips (topmost layer first) to allow sliding Up/Down/Left/Right
+    const activeClipsTopFirst = clips
+      .filter((c) => currentTime >= c.timelineStart && currentTime <= c.timelineStart + c.duration + 0.001)
+      .sort((a, b) => (b.layer ?? 0) - (a.layer ?? 0));
+
+    let targetClipToDrag: VideoTimelineClip | undefined;
+    for (const c of activeClipsTopFirst) {
+      const box = clipBoxBoundsRef.current.get(c.id);
+      if (!box) continue;
+      const rad = (-box.rotation * Math.PI) / 180;
+      const dx = cx - box.cx;
+      const dy = cy - box.cy;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+      if (Math.abs(lx) <= box.w / 2 + 12 && Math.abs(ly) <= box.h / 2 + 12) {
+        targetClipToDrag = c;
+        break;
+      }
+    }
+    if (!targetClipToDrag && activeClipsTopFirst.length > 0) {
+      targetClipToDrag = activeClipsTopFirst[0];
+    }
+
+    if (targetClipToDrag) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      clipDragStateRef.current = {
+        id: targetClipToDrag.id,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPanX: targetClipToDrag.panX ?? 0,
+        startPanY: targetClipToDrag.panY ?? 0,
+        snapshotPushed: false,
+      };
+      setDraggingClipId(targetClipToDrag.id);
+      setSelectedClipId(targetClipToDrag.id);
+      setSelectedClipIds([targetClipToDrag.id]);
+      setSelectedTextId(null);
+      setSelectedAudioId(null);
+    }
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const drag = textDragStateRef.current;
     const canvas = canvasRef.current;
-    if (!drag || !canvas) return;
+    if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
+
+    const clipDrag = clipDragStateRef.current;
+    if (clipDrag) {
+      const movedPx = Math.hypot(e.clientX - clipDrag.startClientX, e.clientY - clipDrag.startClientY);
+      if (movedPx < 2 && !clipDrag.snapshotPushed) return;
+      if (!clipDrag.snapshotPushed) {
+        pushSnapshot();
+        clipDrag.snapshotPushed = true;
+      }
+      const dnx = (e.clientX - clipDrag.startClientX) / Math.max(1, rect.width);
+      const dny = (e.clientY - clipDrag.startClientY) / Math.max(1, rect.height);
+      let nextPanX = Math.max(-1, Math.min(1, clipDrag.startPanX + dnx));
+      let nextPanY = Math.max(-1, Math.min(1, clipDrag.startPanY + dny));
+      if (Math.abs(nextPanX) < 0.015) nextPanX = 0;
+      if (Math.abs(nextPanY) < 0.015) nextPanY = 0;
+      updateClip(clipDrag.id, {
+        panX: Math.round(nextPanX * 1000) / 1000,
+        panY: Math.round(nextPanY * 1000) / 1000,
+      });
+      return;
+    }
+
+    const drag = textDragStateRef.current;
+    if (!drag) return;
 
     if (drag.mode === "drag") {
       const nx = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
@@ -1345,6 +1630,8 @@ export default function VideoStudioPage() {
 
   const handleCanvasPointerUp = () => {
     textDragStateRef.current = null;
+    clipDragStateRef.current = null;
+    setDraggingClipId(null);
   };
 
   // Timeline scrub click/drag
@@ -1367,14 +1654,31 @@ export default function VideoStudioPage() {
     setExportStage("Preparing video canvas & audio timeline...");
 
     let exportAudioCtx: AudioContext | null = null;
+    let exportCanvas: HTMLCanvasElement | null = null;
+    const expVideos = new Map<string, HTMLVideoElement>();
+    const expAudios = new Map<string, HTMLAudioElement>();
     const cleanupNodes: Array<() => void> = [];
+    const origVideos = videoElementsRef.current;
 
     try {
-      const exportCanvas = document.createElement("canvas");
+      exportCanvas = document.createElement("canvas");
       exportCanvas.width = currentAspectSpec.w;
       exportCanvas.height = currentAspectSpec.h;
+      // Mount offscreen in DOM so Chromium never throttles canvas.captureStream(30)
+      exportCanvas.style.position = "fixed";
+      exportCanvas.style.left = "-9999px";
+      exportCanvas.style.top = "0";
+      exportCanvas.style.width = "2px";
+      exportCanvas.style.height = "2px";
+      exportCanvas.style.opacity = "0.01";
+      exportCanvas.style.pointerEvents = "none";
+      document.body.appendChild(exportCanvas);
 
       const stream = exportCanvas.captureStream(30);
+      const canvasVideoTrack =
+        (stream.getVideoTracks()[0] as MediaStreamTrack & {
+          requestFrame?: () => void;
+        }) ?? null;
 
       // Mix video/audio tracks cleanly in AudioContext if available
       const hasAudioSources =
@@ -1384,45 +1688,46 @@ export default function VideoStudioPage() {
       let audioDest: MediaStreamAudioDestinationNode | null = null;
       if (hasAudioSources) {
         exportAudioCtx = new AudioContext();
+        if (exportAudioCtx.state === "suspended") {
+          await exportAudioCtx.resume().catch(() => {});
+        }
         audioDest = exportAudioCtx.createMediaStreamDestination();
         const masterAudioTrack = audioDest.stream.getAudioTracks()[0];
         if (masterAudioTrack) stream.addTrack(masterAudioTrack);
       }
 
+      // Prioritize VP8 over VP9 for real-time 30fps browser encoding without CPU frame drops
       const mimeCandidates = hasAudioSources
-        ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
-        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+        ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"]
+        : ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"];
       const chosenMime =
         mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
 
-      drawTimelineFrameAt(exportCanvas, 0, 1, true);
-      const recorder = new MediaRecorder(stream, {
-        mimeType: chosenMime,
-        videoBitsPerSecond: 4_500_000,
-      });
-
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-
-      const recordingDone = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: chosenMime }));
-      });
-
       // Helper clones for export playback so preview DOM stays pristine
-      const expVideos = new Map<string, HTMLVideoElement>();
-      const expAudios = new Map<string, HTMLAudioElement>();
       for (const c of clips) {
         if (c.kind === "video" && !expVideos.has(c.url)) {
           const ev = document.createElement("video");
           ev.src = c.url;
           ev.playsInline = true;
+          ev.preload = "auto";
           ev.crossOrigin = "anonymous";
           await new Promise<void>((res) => {
-            const tm = setTimeout(() => res(), 2000);
+            if (ev.readyState >= 2) {
+              res();
+              return;
+            }
+            const tm = setTimeout(() => res(), 3000);
             ev.addEventListener("loadeddata", () => { clearTimeout(tm); res(); }, { once: true });
           });
+          // Pre-seek initial clip offset before recorder starts so t=0 has no blank/seek frame drops
+          const initialClip = clips.find((cl) => cl.kind === "video" && cl.url === c.url && cl.timelineStart <= 0.05);
+          if (initialClip && initialClip.sourceOffset > 0.01) {
+            await new Promise<void>((res) => {
+              const tm = setTimeout(() => res(), 800);
+              ev.addEventListener("seeked", () => { clearTimeout(tm); res(); }, { once: true });
+              ev.currentTime = Math.min(initialClip.sourceTotalDuration - 0.03, initialClip.sourceOffset);
+            });
+          }
           if (exportAudioCtx && audioDest) {
             try {
               const node = exportAudioCtx.createMediaElementSource(ev);
@@ -1437,6 +1742,15 @@ export default function VideoStudioPage() {
         if (!expAudios.has(a.url)) {
           const ea = document.createElement("audio");
           ea.src = a.url;
+          ea.preload = "auto";
+          await new Promise<void>((res) => {
+            if (ea.readyState >= 2) {
+              res();
+              return;
+            }
+            const tm = setTimeout(() => res(), 2000);
+            ea.addEventListener("loadeddata", () => { clearTimeout(tm); res(); }, { once: true });
+          });
           if (exportAudioCtx && audioDest) {
             try {
               const node = exportAudioCtx.createMediaElementSource(ea);
@@ -1449,17 +1763,41 @@ export default function VideoStudioPage() {
       }
 
       // Swap video pool temporarily so drawTimelineFrameAt draws from expVideos
-      const origVideos = videoElementsRef.current;
       videoElementsRef.current = expVideos;
+      drawTimelineFrameAt(exportCanvas, 0, 1, true);
+      if (typeof canvasVideoTrack?.requestFrame === "function") {
+        try { canvasVideoTrack.requestFrame(); } catch {}
+      }
 
-      recorder.start(200);
-      setExportStage("Rendering timeline effects & overlays...");
+      const recorder = new MediaRecorder(stream, {
+        mimeType: chosenMime,
+        videoBitsPerSecond: 6_000_000,
+      });
+
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      const recordingDone = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: chosenMime }));
+      });
+
+      recorder.start(100);
+      setExportStage("Rendering 30fps timeline & effects...");
 
       const startWall = performance.now();
+      let lastReportedPct = 4;
       await new Promise<void>((resolve) => {
+        let finished = false;
+        let rafId = 0;
+
         const step = () => {
+          if (finished) return;
           const elapsed = (performance.now() - startWall) / 1000;
           if (elapsed >= totalDuration) {
+            finished = true;
+            cancelAnimationFrame(rafId);
             for (const v of expVideos.values()) v.pause();
             for (const a of expAudios.values()) a.pause();
             resolve();
@@ -1479,7 +1817,9 @@ export default function VideoStudioPage() {
               v.muted = activeClip.muted || activeClip.volume === 0;
               v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
               v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed));
-              if (Math.abs(v.currentTime - desired) > 0.25) v.currentTime = desired;
+              if (!v.seeking && Math.abs(v.currentTime - desired) > 0.45) {
+                v.currentTime = desired;
+              }
               if (v.paused) void v.play().catch(() => {});
             } else if (!v.paused) {
               v.pause();
@@ -1498,18 +1838,31 @@ export default function VideoStudioPage() {
               );
               aud.muted = m.muted || m.volume === 0;
               aud.volume = Math.max(0, Math.min(1, m.volume / 100));
-              if (Math.abs(aud.currentTime - desired) > 0.25) aud.currentTime = desired;
+              if (!aud.seeking && Math.abs(aud.currentTime - desired) > 0.45) {
+                aud.currentTime = desired;
+              }
               if (aud.paused) void aud.play().catch(() => {});
             } else if (!aud.paused) {
               aud.pause();
             }
           }
 
-          drawTimelineFrameAt(exportCanvas, elapsed, 1, true);
-          setExportProgress(Math.min(90, Math.max(4, Math.round((elapsed / totalDuration) * 90))));
-          requestAnimationFrame(step);
+          if (exportCanvas) {
+            drawTimelineFrameAt(exportCanvas, elapsed, 1, true);
+            if (typeof canvasVideoTrack?.requestFrame === "function") {
+              try { canvasVideoTrack.requestFrame(); } catch {}
+            }
+          }
+
+          const nextPct = Math.min(90, Math.max(4, Math.round((elapsed / totalDuration) * 90)));
+          if (nextPct - lastReportedPct >= 2) {
+            lastReportedPct = nextPct;
+            setExportProgress(nextPct);
+          }
+
+          rafId = requestAnimationFrame(step);
         };
-        requestAnimationFrame(step);
+        rafId = requestAnimationFrame(step);
       });
 
       videoElementsRef.current = origVideos;
@@ -1517,7 +1870,7 @@ export default function VideoStudioPage() {
       let finalBlob = await recordingDone;
       let finalExt = "webm";
 
-      setExportStage("Finalizing video duration & MP4 container...");
+      setExportStage("Finalizing smooth 30fps MP4 container...");
       setExportProgress(94);
       try {
         finalBlob = await Promise.race([
@@ -1548,6 +1901,18 @@ export default function VideoStudioPage() {
       console.error("Video Studio export error:", err);
       setExportStage("Export failed — please retry.");
     } finally {
+      videoElementsRef.current = origVideos;
+      for (const v of expVideos.values()) {
+        v.pause();
+        v.src = "";
+      }
+      for (const a of expAudios.values()) {
+        a.pause();
+        a.src = "";
+      }
+      if (exportCanvas && exportCanvas.parentNode) {
+        exportCanvas.parentNode.removeChild(exportCanvas);
+      }
       for (const fn of cleanupNodes) fn();
       if (exportAudioCtx) void exportAudioCtx.close().catch(() => {});
       setIsExporting(false);
@@ -1560,7 +1925,464 @@ export default function VideoStudioPage() {
   const selectedText = selectedTextId ? texts.find((t) => t.id === selectedTextId) : undefined;
   const selectedAudio = selectedAudioId ? audios.find((a) => a.id === selectedAudioId) : undefined;
 
-  const timelineTrackWidth = Math.max(680, Math.ceil((totalDuration + 4) * timelineZoom));
+  const activeSelectionRange = React.useMemo(() => {
+    if (selectedClip) {
+      return {
+        start: selectedClip.timelineStart,
+        duration: selectedClip.duration,
+      };
+    }
+    if (selectedText) {
+      return {
+        start: selectedText.startTime,
+        duration: Math.max(0.1, selectedText.endTime - selectedText.startTime),
+      };
+    }
+    if (selectedAudio) {
+      return {
+        start: selectedAudio.timelineStart,
+        duration: selectedAudio.duration,
+      };
+    }
+    return null;
+  }, [selectedClip, selectedText, selectedAudio]);
+
+  const clipTrackLayers = React.useMemo(() => {
+    const maxLayer = clips.reduce((m, c) => Math.max(m, c.layer ?? 0), 0);
+    return Array.from({ length: maxLayer + 1 }, (_, i) => maxLayer - i);
+  }, [clips]);
+
+  const textTrackIndices = React.useMemo(() => {
+    const maxTr = texts.reduce((m, t) => Math.max(m, t.track ?? 0), 0);
+    return Array.from({ length: maxTr + 1 }, (_, i) => maxTr - i);
+  }, [texts]);
+
+  const audioTrackIndices = React.useMemo(() => {
+    const maxTr = audios.reduce((m, a) => Math.max(m, a.track ?? 0), 0);
+    return Array.from({ length: maxTr + 1 }, (_, i) => i);
+  }, [audios]);
+
+  React.useEffect(() => {
+    pushSnapshotRef.current = pushSnapshot;
+    undoHandlerRef.current = handleUndo;
+    redoHandlerRef.current = handleRedo;
+    deleteHandlerRef.current = handleDeleteSelected;
+    scrubFromClientXRef.current = scrubFromClientX;
+    togglePlayRef.current = () => {
+      if (totalDuration <= 0) return;
+      if (currentTime >= totalDuration) setCurrentTime(0);
+      setIsPlaying((p) => !p);
+    };
+  });
+
+  // Global keyboard shortcuts: Delete/Backspace, Ctrl/Cmd+Z Undo, Ctrl/Cmd+Y or Ctrl+Shift+Z Redo, Space Play/Pause
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === "z" && !e.shiftKey) {
+          e.preventDefault();
+          undoHandlerRef.current();
+          return;
+        }
+        if (k === "y" || (k === "z" && e.shiftKey)) {
+          e.preventDefault();
+          redoHandlerRef.current();
+          return;
+        }
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteHandlerRef.current();
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePlayRef.current();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const baseTrackWidth = Math.max(680, Math.ceil((totalDuration + 4) * timelineZoom));
+
+  const startTimelineDrag = React.useCallback(
+    (
+      e: React.PointerEvent,
+      opts: {
+        kind: "clip" | "text" | "audio";
+        id: string;
+        mode: "move" | "trim-left" | "trim-right";
+        origStart: number;
+        origDur: number;
+        origSrcOffset: number;
+        origSrcTotal: number;
+        origSpeed: number;
+        origTrack: number;
+        isFixedMedia: boolean;
+        shouldSeekToClipStart?: boolean;
+      }
+    ) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const snapPts = new Set<number>([0, Math.round(currentTime * 100) / 100]);
+      for (const c of clips) {
+        if (c.id !== opts.id) {
+          snapPts.add(c.timelineStart);
+          snapPts.add(c.timelineStart + c.duration);
+        }
+      }
+      for (const t of texts) {
+        if (t.id !== opts.id) {
+          snapPts.add(t.startTime);
+          snapPts.add(t.endTime);
+        }
+      }
+      for (const a of audios) {
+        if (a.id !== opts.id) {
+          snapPts.add(a.timelineStart);
+          snapPts.add(a.timelineStart + a.duration);
+        }
+      }
+
+      const maxExistingTrack =
+        opts.kind === "clip"
+          ? clips.reduce((m, c) => Math.max(m, c.layer ?? 0), 0)
+          : opts.kind === "text"
+            ? texts.reduce((m, t) => Math.max(m, t.track ?? 0), 0)
+            : audios.reduce((m, a) => Math.max(m, a.track ?? 0), 0);
+
+      timelineDragRef.current = {
+        ...opts,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        maxExistingTrack,
+        snapPoints: Array.from(snapPts),
+        zoom: timelineZoom,
+        snapshotPushed: false,
+        shouldSeekToClipStart: Boolean(opts.shouldSeekToClipStart),
+      };
+      setLockedTrackWidth(baseTrackWidth);
+      setActiveTimelineDrag({
+        kind: opts.kind,
+        id: opts.id,
+        mode: opts.mode,
+        targetTrack: opts.origTrack,
+        isNewTrack: false,
+      });
+      setDragSessionId((s) => s + 1);
+    },
+    [clips, texts, audios, currentTime, timelineZoom, baseTrackWidth]
+  );
+
+  React.useEffect(() => {
+    let rafId = 0;
+    let latestEvent: PointerEvent | null = null;
+
+    const snapTime = (
+      val: number,
+      points: number[],
+      zoom: number
+    ): { value: number; snapped: number | null } => {
+      const threshold = 9 / Math.max(20, zoom);
+      let best = val;
+      let bestDiff = threshold;
+      let snappedAt: number | null = null;
+      for (const pt of points) {
+        const diff = Math.abs(val - pt);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = pt;
+          snappedAt = pt;
+        }
+      }
+      return { value: Math.round(best * 100) / 100, snapped: snappedAt };
+    };
+
+    const resolveTargetTrack = (
+      kind: "clip" | "text" | "audio",
+      clientY: number,
+      drag: NonNullable<typeof timelineDragRef.current>
+    ): { track: number; isNewTrack: boolean } => {
+      const container = timelineContainerRef.current;
+      if (!container) return { track: drag.origTrack, isNewTrack: false };
+      const rows = Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-track-kind="${kind}"]`)
+      );
+      if (rows.length === 0) return { track: drag.origTrack, isNewTrack: false };
+
+      const rects = rows.map((el) => ({
+        index: Number(el.getAttribute("data-track-index") ?? "0"),
+        rect: el.getBoundingClientRect(),
+      }));
+
+      if (kind === "clip" || kind === "text") {
+        const topRow = rects[0];
+        if (clientY < topRow.rect.top - 4) {
+          return { track: drag.maxExistingTrack + 1, isNewTrack: true };
+        }
+        for (const r of rects) {
+          if (clientY >= r.rect.top && clientY <= r.rect.bottom) {
+            return { track: r.index, isNewTrack: false };
+          }
+        }
+        if (clientY > rects[rects.length - 1].rect.bottom) {
+          return { track: 0, isNewTrack: false };
+        }
+      } else {
+        const bottomRow = rects[rects.length - 1];
+        if (clientY > bottomRow.rect.bottom + 4) {
+          return { track: drag.maxExistingTrack + 1, isNewTrack: true };
+        }
+        for (const r of rects) {
+          if (clientY >= r.rect.top && clientY <= r.rect.bottom) {
+            return { track: r.index, isNewTrack: false };
+          }
+        }
+        if (clientY < rects[0].rect.top) {
+          return { track: 0, isNewTrack: false };
+        }
+      }
+      return { track: drag.origTrack, isNewTrack: false };
+    };
+
+    const applyPointerFrame = () => {
+      rafId = 0;
+      const e = latestEvent;
+      if (!e) return;
+
+      if (isScrubbingTimelineRef.current) {
+        scrubFromClientXRef.current(e.clientX);
+        return;
+      }
+
+      const drag = timelineDragRef.current;
+      if (!drag) return;
+
+      const movedPx = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
+      if (!drag.snapshotPushed && movedPx >= 3) {
+        pushSnapshotRef.current();
+        drag.snapshotPushed = true;
+      }
+      if (!drag.snapshotPushed) return;
+
+      const dxSec = (e.clientX - drag.startClientX) / Math.max(20, drag.zoom);
+
+      if (drag.mode === "move") {
+        const rawStart = Math.max(0, drag.origStart + dxSec);
+        const startSnap = snapTime(rawStart, drag.snapPoints, drag.zoom);
+        const endSnap = snapTime(rawStart + drag.origDur, drag.snapPoints, drag.zoom);
+        let finalStart = Math.round(rawStart * 100) / 100;
+        let guide: number | null = null;
+        if (startSnap.snapped !== null) {
+          finalStart = Math.max(0, startSnap.value);
+          guide = startSnap.snapped;
+        } else if (endSnap.snapped !== null) {
+          finalStart = Math.max(0, Math.round((endSnap.value - drag.origDur) * 100) / 100);
+          guide = endSnap.snapped;
+        }
+        setSnapGuideTime(guide);
+
+        const { track: nextTrack, isNewTrack } = resolveTargetTrack(drag.kind, e.clientY, drag);
+        setActiveTimelineDrag((prev) =>
+          prev && (prev.targetTrack !== nextTrack || prev.isNewTrack !== isNewTrack)
+            ? { ...prev, targetTrack: nextTrack, isNewTrack }
+            : prev
+        );
+
+        if (drag.kind === "clip") {
+          setClips((prev) =>
+            prev.map((c) =>
+              c.id === drag.id ? { ...c, timelineStart: finalStart, layer: nextTrack } : c
+            )
+          );
+        } else if (drag.kind === "text") {
+          setTexts((prev) =>
+            prev.map((t) =>
+              t.id === drag.id
+                ? {
+                    ...t,
+                    startTime: finalStart,
+                    endTime: Math.round((finalStart + drag.origDur) * 100) / 100,
+                    track: nextTrack,
+                  }
+                : t
+            )
+          );
+        } else {
+          setAudios((prev) =>
+            prev.map((a) =>
+              a.id === drag.id ? { ...a, timelineStart: finalStart, track: nextTrack } : a
+            )
+          );
+        }
+      } else if (drag.mode === "trim-left") {
+        const minDelta = drag.isFixedMedia
+          ? -drag.origSrcOffset / Math.max(0.25, drag.origSpeed)
+          : -drag.origStart;
+        const maxDelta = drag.origDur - 0.4;
+        const rawDelta = Math.max(minDelta, Math.min(maxDelta, dxSec));
+        const candidateStart = drag.origStart + rawDelta;
+        const snapped = snapTime(candidateStart, drag.snapPoints, drag.zoom);
+        const snappedDelta = Math.max(minDelta, Math.min(maxDelta, snapped.value - drag.origStart));
+        const finalDelta = snapped.snapped !== null ? snappedDelta : rawDelta;
+        setSnapGuideTime(snapped.snapped !== null ? snapped.snapped : null);
+
+        const nextStart = Math.max(0, Math.round((drag.origStart + finalDelta) * 100) / 100);
+        const nextDur = Math.max(0.4, Math.round((drag.origDur - finalDelta) * 100) / 100);
+        const nextOffset = Math.max(
+          0,
+          Math.round((drag.origSrcOffset + finalDelta * drag.origSpeed) * 100) / 100
+        );
+
+        if (drag.kind === "clip") {
+          setClips((prev) =>
+            prev.map((c) =>
+              c.id === drag.id
+                ? {
+                    ...c,
+                    timelineStart: nextStart,
+                    duration: nextDur,
+                    sourceOffset: c.kind === "video" ? nextOffset : c.sourceOffset,
+                  }
+                : c
+            )
+          );
+        } else if (drag.kind === "text") {
+          setTexts((prev) =>
+            prev.map((t) => (t.id === drag.id ? { ...t, startTime: nextStart } : t))
+          );
+        } else {
+          setAudios((prev) =>
+            prev.map((a) =>
+              a.id === drag.id
+                ? { ...a, timelineStart: nextStart, duration: nextDur, sourceOffset: nextOffset }
+                : a
+            )
+          );
+        }
+      } else if (drag.mode === "trim-right") {
+        const maxDur = drag.isFixedMedia
+          ? Math.max(
+              0.4,
+              (drag.origSrcTotal - drag.origSrcOffset) / Math.max(0.25, drag.origSpeed)
+            )
+          : 600;
+        const rawDur = Math.max(0.4, Math.min(maxDur, drag.origDur + dxSec));
+        const candidateEnd = drag.origStart + rawDur;
+        const snapped = snapTime(candidateEnd, drag.snapPoints, drag.zoom);
+        const snappedDur = Math.max(0.4, Math.min(maxDur, snapped.value - drag.origStart));
+        const finalDur =
+          Math.round((snapped.snapped !== null ? snappedDur : rawDur) * 100) / 100;
+        setSnapGuideTime(snapped.snapped !== null ? snapped.snapped : null);
+
+        if (drag.kind === "clip") {
+          setClips((prev) =>
+            prev.map((c) => (c.id === drag.id ? { ...c, duration: finalDur } : c))
+          );
+        } else if (drag.kind === "text") {
+          setTexts((prev) =>
+            prev.map((t) =>
+              t.id === drag.id
+                ? { ...t, endTime: Math.round((drag.origStart + finalDur) * 100) / 100 }
+                : t
+            )
+          );
+        } else {
+          setAudios((prev) =>
+            prev.map((a) => (a.id === drag.id ? { ...a, duration: finalDur } : a))
+          );
+        }
+      }
+    };
+
+    const handleMove = (e: PointerEvent) => {
+      if (!isScrubbingTimelineRef.current && !timelineDragRef.current) return;
+      latestEvent = e;
+      if (!rafId) {
+        rafId = requestAnimationFrame(applyPointerFrame);
+      }
+    };
+
+    const handleUp = () => {
+      if (isScrubbingTimelineRef.current) {
+        isScrubbingTimelineRef.current = false;
+      }
+      if (!timelineDragRef.current) return;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        applyPointerFrame();
+      }
+      const drag = timelineDragRef.current;
+      timelineDragRef.current = null;
+      setActiveTimelineDrag(null);
+      setSnapGuideTime(null);
+      setLockedTrackWidth(null);
+      setDragSessionId(0);
+
+      if (drag && !drag.snapshotPushed && drag.shouldSeekToClipStart) {
+        setCurrentTime(Math.round((drag.origStart + 0.05) * 20) / 20);
+      }
+
+      if (drag?.snapshotPushed && drag.mode === "move") {
+        if (drag.kind === "clip") {
+          setClips((prev) =>
+            compactTrackNumbers(
+              prev,
+              (c) => c.layer ?? 0,
+              (c, tr) => ({ ...c, layer: tr })
+            )
+          );
+        } else if (drag.kind === "text") {
+          setTexts((prev) =>
+            compactTrackNumbers(
+              prev,
+              (t) => t.track ?? 0,
+              (t, tr) => ({ ...t, track: tr })
+            )
+          );
+        } else {
+          setAudios((prev) =>
+            compactTrackNumbers(
+              prev,
+              (a) => a.track ?? 0,
+              (a, tr) => ({ ...a, track: tr })
+            )
+          );
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+    };
+  }, []);
+
+  const timelineTrackWidth = lockedTrackWidth ?? baseTrackWidth;
 
   return (
     <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-4 py-4 space-y-3">
@@ -1693,7 +2515,7 @@ export default function VideoStudioPage() {
               {selectedText
                 ? "Drag text to move • Corner to resize • Top dot to rotate"
                 : selectedClip
-                  ? `${selectedClip.name} (${selectedClip.effect})`
+                  ? `Drag video on canvas to slide up/down • ${selectedClip.name}`
                   : "Upload media or pick a Text preset to start"}
             </span>
           </div>
@@ -1749,7 +2571,8 @@ export default function VideoStudioPage() {
                 onPointerDown={handleCanvasPointerDown}
                 onPointerMove={handleCanvasPointerMove}
                 onPointerUp={handleCanvasPointerUp}
-                className="max-h-[46vh] max-w-full rounded-[4px] border border-[#27272a] shadow-lg touch-none cursor-crosshair"
+                onPointerCancel={handleCanvasPointerUp}
+                className="max-h-[46vh] max-w-full rounded-[4px] border border-[#27272a] shadow-lg touch-none cursor-grab active:cursor-grabbing"
               />
             )}
           </div>
@@ -2301,6 +3124,133 @@ export default function VideoStudioPage() {
                     />
                   </div>
                 </div>
+
+                {selectedClip && (
+                  <div className="space-y-2.5 pt-2.5 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                        Clip Position &amp; Framing
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushSnapshot();
+                          updateClip(selectedClip.id, { panX: 0, panY: 0, scale: 100 });
+                        }}
+                        className="text-[10px] text-[#a855f7] hover:underline"
+                      >
+                        Reset
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushSnapshot();
+                          updateClip(selectedClip.id, { scale: 100, panX: 0, panY: 0 });
+                        }}
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                      >
+                        Fit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const srcEl = resolveMediaElement(selectedClip.url, selectedClip.kind);
+                          const srcW =
+                            srcEl instanceof HTMLVideoElement
+                              ? srcEl.videoWidth
+                              : srcEl instanceof HTMLImageElement
+                                ? srcEl.naturalWidth
+                                : currentAspectSpec.w;
+                          const srcH =
+                            srcEl instanceof HTMLVideoElement
+                              ? srcEl.videoHeight
+                              : srcEl instanceof HTMLImageElement
+                                ? srcEl.naturalHeight
+                                : currentAspectSpec.h;
+                          const fit = Math.min(currentAspectSpec.w / Math.max(1, srcW), currentAspectSpec.h / Math.max(1, srcH));
+                          const coverScale = Math.round(
+                            Math.max(
+                              currentAspectSpec.w / Math.max(1, srcW * fit),
+                              currentAspectSpec.h / Math.max(1, srcH * fit)
+                            ) * 100
+                          );
+                          pushSnapshot();
+                          updateClip(selectedClip.id, {
+                            scale: Math.max(100, Math.min(300, coverScale)),
+                            panX: 0,
+                            panY: 0,
+                          });
+                        }}
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                      >
+                        Fill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushSnapshot();
+                          updateClip(selectedClip.id, { panX: 0, panY: 0 });
+                        }}
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                      >
+                        Center
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#6b7280]">
+                        <span>Slide Up / Down</span>
+                        <span className="font-mono text-[#a855f7]">
+                          {Math.round((selectedClip.panY ?? 0) * 100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        value={[Math.round((selectedClip.panY ?? 0) * 100)]}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        onValueChange={([v]) =>
+                          updateClip(selectedClip.id, { panY: v / 100 })
+                        }
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#6b7280]">
+                        <span>Slide Left / Right</span>
+                        <span className="font-mono text-[#a855f7]">
+                          {Math.round((selectedClip.panX ?? 0) * 100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        value={[Math.round((selectedClip.panX ?? 0) * 100)]}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        onValueChange={([v]) =>
+                          updateClip(selectedClip.id, { panX: v / 100 })
+                        }
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#6b7280]">
+                        <span>Zoom / Scale</span>
+                        <span className="font-mono text-[#a855f7]">{selectedClip.scale}%</span>
+                      </div>
+                      <Slider
+                        value={[selectedClip.scale]}
+                        min={25}
+                        max={300}
+                        step={5}
+                        onValueChange={([v]) => updateClip(selectedClip.id, { scale: v })}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2473,6 +3423,26 @@ export default function VideoStudioPage() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  onClick={() => moveSelectedTrack(1)}
+                  className="h-7 w-7 p-0"
+                  title="Move selected item up a track"
+                >
+                  <ArrowUp className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => moveSelectedTrack(-1)}
+                  className="h-7 w-7 p-0"
+                  title="Move selected item down a track"
+                >
+                  <ArrowDown className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
                   onClick={handleDuplicateSelected}
                   className="h-7 w-7 p-0"
                   title="Duplicate selected"
@@ -2530,33 +3500,44 @@ export default function VideoStudioPage() {
         <div
           ref={timelineContainerRef}
           className="overflow-x-auto rounded-[6px] border border-[#27272a] bg-[#0b0b0f] select-none"
-          onPointerMove={(e) => {
-            if (isScrubbingTimelineRef.current) scrubFromClientX(e.clientX);
-          }}
-          onPointerUp={() => {
-            isScrubbingTimelineRef.current = false;
-          }}
         >
           <div className="relative" style={{ width: `${timelineTrackWidth + 96}px` }}>
-            {/* Time Ruler */}
+            {/* Time Ruler + Clipchamp Purple Selection Duration Highlight */}
             <div
-              className="h-7 flex items-end border-b border-[#27272a] bg-[#14141b] cursor-pointer"
+              className="h-9 flex items-end border-b border-[#27272a] bg-[#14141b] cursor-pointer relative"
               onPointerDown={(e) => {
+                e.preventDefault();
                 isScrubbingTimelineRef.current = true;
                 scrubFromClientX(e.clientX);
               }}
             >
-              <div className="w-24 shrink-0 px-2 pb-1 text-[10px] font-mono text-[#71717a] border-r border-[#27272a]">
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="sticky left-0 z-20 w-24 shrink-0 px-2 pb-1.5 text-[10px] font-mono text-[#71717a] border-r border-[#27272a] bg-[#14141b] cursor-default"
+              >
                 TIMELINE
               </div>
               <div className="relative flex-1 h-full">
+                {activeSelectionRange && (
+                  <div
+                    style={{
+                      left: `${activeSelectionRange.start * timelineZoom}px`,
+                      width: `${Math.max(36, activeSelectionRange.duration * timelineZoom)}px`,
+                    }}
+                    className="absolute top-0.5 h-4 rounded-full bg-[#8b5cf6]/30 border border-[#8b5cf6]/60 flex items-center justify-center pointer-events-none z-10"
+                  >
+                    <span className="px-1.5 py-[1px] rounded bg-[#7c3aed] text-white text-[9px] font-mono font-semibold leading-none shadow">
+                      {activeSelectionRange.duration.toFixed(2)}s
+                    </span>
+                  </div>
+                )}
                 {Array.from({ length: Math.ceil(totalDuration + 4) + 1 }).map((_, sec) => {
                   if (sec % 2 !== 0 && timelineZoom < 45) return null;
                   return (
                     <div
                       key={sec}
                       style={{ left: `${sec * timelineZoom}px` }}
-                      className="absolute bottom-0 text-[9px] font-mono text-[#a1a1aa] pl-1 border-l border-[#27272a] h-3 leading-none"
+                      className="absolute bottom-0.5 text-[9px] font-mono text-[#a1a1aa] pl-1 border-l border-[#27272a] h-3 leading-none"
                     >
                       {formatTime(sec)}
                     </div>
@@ -2565,51 +3546,80 @@ export default function VideoStudioPage() {
               </div>
             </div>
 
-            {/* White Scrubber Playhead Overlay */}
+            {/* White Scrubber Playhead Line + Draggable Cursor Handle */}
             <div
               style={{ left: `${96 + currentTime * timelineZoom}px` }}
-              className="absolute top-0 bottom-0 w-0.5 bg-white z-20 pointer-events-none"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                isScrubbingTimelineRef.current = true;
+                scrubFromClientX(e.clientX);
+              }}
+              className="absolute top-0 bottom-0 w-3 -ml-[6px] flex justify-center z-30 cursor-ew-resize group"
+              title="Drag to slide timeline cursor"
             >
-              <div className="w-2.5 h-2.5 -ml-[4px] rounded-full bg-white shadow" />
+              <div className="w-0.5 h-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.5)] relative">
+                <div className="w-3 h-3 -ml-[5px] -mt-0.5 rounded-full bg-white shadow border border-[#a855f7]/60 group-hover:scale-110 transition-transform" />
+              </div>
             </div>
 
-            {/* Track 1: T + Add Text Track (supports drag-and-drop presets!) */}
-            <div
-              className="flex items-center min-h-[42px] border-b border-[#27272a]/70 bg-[#101016]"
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("application/x-edito-text-preset")) {
-                  e.preventDefault();
-                }
-              }}
-              onDrop={(e) => {
-                const presetId = e.dataTransfer.getData("application/x-edito-text-preset");
-                if (!presetId) return;
-                e.preventDefault();
-                const el = timelineContainerRef.current;
-                if (!el) {
-                  handleAddTextPreset(presetId, currentTime);
-                  return;
-                }
-                const rect = el.getBoundingClientRect();
-                const xPx = Math.max(0, e.clientX - rect.left + el.scrollLeft - 96);
-                const dropSec = Math.max(0, Math.round((xPx / timelineZoom) * 10) / 10);
-                handleAddTextPreset(presetId, dropSec);
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("text");
-                  setDrawerOpen(true);
-                  setTextPanelView("presets");
-                }}
-                className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a]"
-              >
-                <Type className="h-3 w-3 text-[#a855f7]" />
-                <span>+ Text</span>
-              </button>
-              <div className="relative flex-1 h-9">
-                {texts.length === 0 ? (
+            {/* Snap Alignment Guide Line */}
+            {snapGuideTime !== null && (
+              <div
+                style={{ left: `${96 + snapGuideTime * timelineZoom}px` }}
+                className="absolute top-0 bottom-0 w-[1.5px] bg-[#a855f7] z-30 pointer-events-none opacity-85"
+              />
+            )}
+
+            {/* ============================================================== */}
+            {/* TEXT TRACKS (Stacked upward; zero-shift drag horizontally & vertically + trim) */}
+            {/* ============================================================== */}
+            <div className="relative">
+              {activeTimelineDrag?.kind === "text" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack && (
+                  <div className="absolute inset-x-0 top-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
+                    <span className="mt-1 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
+                      Release for new upper Text track
+                    </span>
+                  </div>
+                )}
+
+            {textTrackIndices.map((trackIdx) => {
+              const rowTexts = texts.filter((t) => (t.track ?? 0) === trackIdx);
+              const isDropTarget =
+                activeTimelineDrag?.kind === "text" &&
+                activeTimelineDrag.mode === "move" &&
+                !activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.targetTrack === trackIdx;
+              return (
+                <div
+                  key={`text-track-${trackIdx}`}
+                  data-track-kind="text"
+                  data-track-index={trackIdx}
+                  className={`flex items-center min-h-[44px] border-b border-[#27272a]/70 transition-colors ${
+                    isDropTarget ? "bg-[#a855f7]/15" : "bg-[#101016]"
+                  }`}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes("application/x-edito-text-preset")) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onDrop={(e) => {
+                    const presetId = e.dataTransfer.getData("application/x-edito-text-preset");
+                    if (!presetId) return;
+                    e.preventDefault();
+                    const el = timelineContainerRef.current;
+                    if (!el) {
+                      handleAddTextPreset(presetId, currentTime);
+                      return;
+                    }
+                    const rect = el.getBoundingClientRect();
+                    const xPx = Math.max(0, e.clientX - rect.left + el.scrollLeft - 96);
+                    const dropSec = Math.max(0, Math.round((xPx / timelineZoom) * 10) / 10);
+                    handleAddTextPreset(presetId, dropSec);
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -2617,229 +3627,570 @@ export default function VideoStudioPage() {
                       setDrawerOpen(true);
                       setTextPanelView("presets");
                     }}
-                    className="m-1 px-3 h-7 rounded-[4px] border border-dashed border-[#27272a] text-[10px] text-[#71717a] hover:border-[#a855f7] hover:text-[#a855f7]"
+                    className="sticky left-0 z-20 w-24 shrink-0 px-2 h-11 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] bg-[#101016]"
                   >
-                    T + Click or drop a text preset here
+                    <Type className="h-3 w-3 text-[#a855f7]" />
+                    <span>{trackIdx === 0 ? "+ Text" : `Text ${trackIdx + 1}`}</span>
                   </button>
-                ) : (
-                  texts.map((t) => {
-                    const leftPx = t.startTime * timelineZoom;
-                    const widthPx = Math.max(44, (t.endTime - t.startTime) * timelineZoom);
-                    return (
-                      <div
-                        key={t.id}
+                  <div
+                    className="relative flex-1 h-10 cursor-pointer"
+                    onPointerDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      e.preventDefault();
+                      isScrubbingTimelineRef.current = true;
+                      scrubFromClientX(e.clientX);
+                    }}
+                  >
+                    {trackIdx === 0 && texts.length === 0 ? (
+                      <button
+                        type="button"
                         onClick={() => {
-                          setSelectedTextId(t.id);
-                          setSelectedClipId(null);
-                          setSelectedAudioId(null);
                           setActiveTab("text");
                           setDrawerOpen(true);
-                          setTextPanelView("inspector");
+                          setTextPanelView("presets");
                         }}
-                        style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                        className={`absolute top-1 h-7 rounded-[4px] px-2 flex items-center text-[10px] font-medium truncate cursor-pointer border ${
-                          selectedTextId === t.id
-                            ? "bg-[#a855f7]/35 border-[#a855f7] text-white"
-                            : "bg-[#a855f7]/20 border-[#a855f7]/40 text-[#e9d5ff]"
-                        }`}
+                        className="m-1.5 px-3 h-7 rounded-[4px] border border-dashed border-[#27272a] text-[10px] text-[#71717a] hover:border-[#a855f7] hover:text-[#a855f7]"
                       >
-                        T {t.content}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                        T + Click or drop a text preset here
+                      </button>
+                    ) : (
+                      rowTexts.map((t) => {
+                        const dur = Math.max(0.4, t.endTime - t.startTime);
+                        const leftPx = t.startTime * timelineZoom;
+                        const widthPx = Math.max(44, dur * timelineZoom);
+                        const isSel = selectedTextId === t.id;
+                        const showDragTooltip =
+                          (activeTimelineDrag?.kind === "text" && activeTimelineDrag.id === t.id) ||
+                          (hoveredTimelineItem?.kind === "text" &&
+                            hoveredTimelineItem.id === t.id);
+                        return (
+                          <div
+                            key={t.id}
+                            onMouseEnter={() => setHoveredTimelineItem({ kind: "text", id: t.id })}
+                            onMouseLeave={() => setHoveredTimelineItem(null)}
+                            onPointerDown={(ev) => {
+                              setSelectedTextId(t.id);
+                              setSelectedClipId(null);
+                              setSelectedAudioId(null);
+                              setActiveTab("text");
+                              setDrawerOpen(true);
+                              setTextPanelView("inspector");
+                              startTimelineDrag(ev, {
+                                kind: "text",
+                                id: t.id,
+                                mode: "move",
+                                origStart: t.startTime,
+                                origDur: dur,
+                                origSrcOffset: 0,
+                                origSrcTotal: dur,
+                                origSpeed: 1,
+                                origTrack: t.track ?? 0,
+                                isFixedMedia: false,
+                              });
+                            }}
+                            style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                            className={`touch-none absolute top-1.5 h-7 rounded-[6px] px-2.5 flex items-center text-[10px] font-medium cursor-grab active:cursor-grabbing border-2 ${
+                              isSel
+                                ? "bg-[#4c1d95] border-[#a855f7] ring-1 ring-[#a855f7]/60 text-white z-20"
+                                : "bg-[#2e1065]/75 border-[#7c3aed]/50 text-[#e9d5ff] hover:border-[#a855f7]/80"
+                            }`}
+                          >
+                            {showDragTooltip && (
+                              <div className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[#18181f] border border-[#3f3f46] text-[9px] font-mono text-white whitespace-nowrap shadow pointer-events-none z-40">
+                                {t.content || "Text"} • {formatTime(t.startTime)} ({dur.toFixed(1)}s)
+                              </div>
+                            )}
+                            {isSel && (
+                              <>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "text",
+                                      id: t.id,
+                                      mode: "trim-left",
+                                      origStart: t.startTime,
+                                      origDur: dur,
+                                      origSrcOffset: 0,
+                                      origSrcTotal: dur,
+                                      origSpeed: 1,
+                                      origTrack: t.track ?? 0,
+                                      isFixedMedia: false,
+                                    })
+                                  }
+                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  title="Drag to trim start"
+                                >
+                                  <span className="w-[2px] h-4 rounded-full bg-white" />
+                                </div>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "text",
+                                      id: t.id,
+                                      mode: "trim-right",
+                                      origStart: t.startTime,
+                                      origDur: dur,
+                                      origSrcOffset: 0,
+                                      origSrcTotal: dur,
+                                      origSpeed: 1,
+                                      origTrack: t.track ?? 0,
+                                      isFixedMedia: false,
+                                    })
+                                  }
+                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  title="Drag to trim end"
+                                >
+                                  <span className="w-[2px] h-4 rounded-full bg-white" />
+                                </div>
+                              </>
+                            )}
+                            <span className="truncate px-1 pointer-events-none">T {t.content}</span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
             </div>
 
-            {/* Track 2A: Overlay Video / Layer Track (Layer 1 — composites over Video Track below) */}
-            {clips.some((c) => (c.layer ?? 0) === 1) && (
-              <div className="flex items-center min-h-[52px] border-b border-[#27272a]/70 bg-[#12101a]">
-                <div className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#c4b5fd] border-r border-[#27272a]">
-                  <Film className="h-3 w-3 text-[#8b5cf6]" />
-                  <span>Overlay</span>
-                </div>
-                <div className="relative flex-1 h-12">
-                  {clips
-                    .filter((c) => (c.layer ?? 0) === 1)
-                    .map((c) => {
-                      const leftPx = c.timelineStart * timelineZoom;
-                      const widthPx = Math.max(48, c.duration * timelineZoom);
-                      const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
-                      return (
-                        <div
-                          key={c.id}
-                          onClick={(ev) => {
-                            if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
-                              setSelectedClipIds((prev) =>
-                                prev.includes(c.id)
-                                  ? prev.filter((id) => id !== c.id)
-                                  : [...prev, c.id]
-                              );
-                            } else {
-                              setSelectedClipIds([c.id]);
-                            }
-                            setSelectedClipId(c.id);
-                            setSelectedTextId(null);
-                            setSelectedAudioId(null);
-                          }}
-                          style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                          className={`absolute top-1 h-10 rounded-[6px] overflow-hidden cursor-pointer border-2 transition-colors flex ${
-                            isSel
-                              ? "border-[#8b5cf6] ring-1 ring-[#a855f7]"
-                              : "border-[#6d28d9]/70 hover:border-[#8b5cf6]"
-                          }`}
-                        >
-                          <div className="relative z-10 w-full px-1.5 py-0.5 flex items-center justify-between gap-1 bg-[#1e1b4b]/85 text-[9px] font-mono text-white">
-                            <span className="truncate font-semibold">{c.name}</span>
-                            <span className="shrink-0">{c.blendMode !== "source-over" ? c.blendMode : `${c.duration.toFixed(1)}s`}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
+            {/* ============================================================== */}
+            {/* VIDEO & PHOTO MEDIA TRACKS (Zero-shift drag up/down + trim)    */}
+            {/* ============================================================== */}
+            <div className="relative">
+              {activeTimelineDrag?.kind === "clip" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack && (
+                  <div className="absolute inset-x-0 top-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
+                    <span className="mt-1 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
+                      Release to move onto upper Layer {(clipTrackLayers[0] ?? 0) + 2}
+                    </span>
+                  </div>
+                )}
 
-            {/* Track 2: Main Video & Media Strip Track */}
-            <div className="flex items-center min-h-[60px] border-b border-[#27272a]/70 bg-[#0d0d12]">
-              <button
-                type="button"
-                onClick={() => mediaInputRef.current?.click()}
-                className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a]"
-              >
-                <Film className="h-3 w-3 text-[#fb6b6a]" />
-                <span>Video</span>
-              </button>
-              <div className="relative flex-1 h-14">
-                {clips.filter((c) => (c.layer ?? 0) === 0).length === 0 ? (
+            {clipTrackLayers.map((layerIdx) => {
+              const rowClips = clips.filter((c) => (c.layer ?? 0) === layerIdx);
+              const isDropTarget =
+                activeTimelineDrag?.kind === "clip" &&
+                activeTimelineDrag.mode === "move" &&
+                !activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.targetTrack === layerIdx;
+              return (
+                <div
+                  key={`media-layer-${layerIdx}`}
+                  data-track-kind="clip"
+                  data-track-index={layerIdx}
+                  className={`flex items-center min-h-[60px] border-b border-[#27272a]/70 transition-colors ${
+                    isDropTarget
+                      ? "bg-[#a855f7]/15"
+                      : layerIdx > 0
+                        ? "bg-[#12101a]"
+                        : "bg-[#0d0d12]"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}
-                    className="m-2 px-4 h-10 rounded-[6px] border border-dashed border-[#27272a] text-xs text-[#71717a] hover:border-[#a855f7] hover:text-white"
+                    className={`sticky left-0 z-20 w-24 shrink-0 px-2 h-15 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] ${
+                      layerIdx > 0 ? "bg-[#12101a]" : "bg-[#0d0d12]"
+                    }`}
                   >
-                    + Upload or drop video / image clips onto timeline
+                    <Film
+                      className={`h-3 w-3 ${
+                        layerIdx > 0 ? "text-[#a855f7]" : "text-[#fb6b6a]"
+                      }`}
+                    />
+                    <span>{layerIdx === 0 ? "Video / Photo" : `Layer ${layerIdx + 1}`}</span>
                   </button>
-                ) : (
-                  clips
-                    .filter((c) => (c.layer ?? 0) === 0)
-                    .map((c) => {
-                    const leftPx = c.timelineStart * timelineZoom;
-                    const widthPx = Math.max(48, c.duration * timelineZoom);
-                    const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
-                    return (
-                      <div
-                        key={c.id}
-                        onClick={(ev) => {
-                          if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
-                            setSelectedClipIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
-                                : [...prev, c.id]
-                            );
-                          } else {
-                            setSelectedClipIds([c.id]);
-                            if (currentTime < c.timelineStart || currentTime > c.timelineStart + c.duration) {
-                              setCurrentTime(Math.round((c.timelineStart + 0.05) * 20) / 20);
-                            }
-                          }
-                          setSelectedClipId(c.id);
-                          setSelectedTextId(null);
-                          setSelectedAudioId(null);
-                        }}
-                        style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                        className={`absolute top-1 h-12 rounded-[6px] overflow-hidden cursor-pointer border-2 transition-colors flex ${
-                          isSel
-                            ? "border-[#a855f7] ring-1 ring-[#a855f7]/50"
-                            : "border-[#3f3f46] hover:border-[#a855f7]/70"
-                        }`}
+                  <div
+                    className="relative flex-1 h-14 cursor-pointer"
+                    onPointerDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      e.preventDefault();
+                      isScrubbingTimelineRef.current = true;
+                      scrubFromClientX(e.clientX);
+                    }}
+                  >
+                    {layerIdx === 0 && clips.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => mediaInputRef.current?.click()}
+                        className="m-2 px-4 h-10 rounded-[6px] border border-dashed border-[#27272a] text-xs text-[#71717a] hover:border-[#a855f7] hover:text-white"
                       >
-                        {/* Filmstrip Frames */}
-                        <div className="absolute inset-0 flex opacity-85">
-                          {(c.thumbnails.length > 0 ? c.thumbnails : [""]).map((th, i) =>
-                            th ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                key={i}
-                                src={th}
-                                alt=""
-                                className="h-full flex-1 object-cover pointer-events-none"
-                              />
-                            ) : (
-                              <div key={i} className="h-full flex-1 bg-[#18181c]" />
-                            )
-                          )}
-                        </div>
-                        {/* Clip Overlay Labels */}
-                        <div className="relative z-10 w-full px-1.5 py-0.5 flex flex-col justify-between bg-gradient-to-t from-black/75 via-transparent to-black/60 text-white">
-                          <div className="flex items-center justify-between gap-1 text-[9px] font-mono">
-                            <span className="truncate font-semibold">{c.name}</span>
-                            <span className="shrink-0">{c.duration.toFixed(1)}s</span>
-                          </div>
-                          <div className="flex items-center gap-1 text-[8px] font-mono">
-                            {c.effect !== "none" && (
-                              <span className="px-1 rounded bg-[#a855f7]/80 text-white">
-                                {c.effect}
-                              </span>
+                        + Upload or drop video / image clips onto timeline
+                      </button>
+                    ) : (
+                      rowClips.map((c) => {
+                        const leftPx = c.timelineStart * timelineZoom;
+                        const widthPx = Math.max(48, c.duration * timelineZoom);
+                        const isSel = selectedClipId === c.id || selectedClipIds.includes(c.id);
+                        const showDragTooltip =
+                          (activeTimelineDrag?.kind === "clip" && activeTimelineDrag.id === c.id) ||
+                          (hoveredTimelineItem?.kind === "clip" &&
+                            hoveredTimelineItem.id === c.id);
+                        const frameSlots = Math.max(1, Math.min(24, Math.ceil(widthPx / 52)));
+                        const stripFrames = Array.from({ length: frameSlots }, (_, i) => {
+                          if (c.thumbnails.length === 0) return "";
+                          const idx = Math.min(
+                            c.thumbnails.length - 1,
+                            Math.floor((i / frameSlots) * c.thumbnails.length)
+                          );
+                          return c.thumbnails[idx] || c.thumbnails[0] || "";
+                        });
+
+                        return (
+                          <div
+                            key={c.id}
+                            onMouseEnter={() => setHoveredTimelineItem({ kind: "clip", id: c.id })}
+                            onMouseLeave={() => setHoveredTimelineItem(null)}
+                            onPointerDown={(ev) => {
+                              let shouldSeek = false;
+                              if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+                                setSelectedClipIds((prev) =>
+                                  prev.includes(c.id)
+                                    ? prev.filter((id) => id !== c.id)
+                                    : [...prev, c.id]
+                                );
+                              } else {
+                                setSelectedClipIds([c.id]);
+                                shouldSeek =
+                                  currentTime < c.timelineStart ||
+                                  currentTime > c.timelineStart + c.duration;
+                              }
+                              setSelectedClipId(c.id);
+                              setSelectedTextId(null);
+                              setSelectedAudioId(null);
+                              startTimelineDrag(ev, {
+                                kind: "clip",
+                                id: c.id,
+                                mode: "move",
+                                origStart: c.timelineStart,
+                                origDur: c.duration,
+                                origSrcOffset: c.sourceOffset,
+                                origSrcTotal: c.sourceTotalDuration,
+                                origSpeed: c.speed,
+                                origTrack: c.layer ?? 0,
+                                isFixedMedia: c.kind === "video",
+                                shouldSeekToClipStart: shouldSeek,
+                              });
+                            }}
+                            style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                            className={`touch-none absolute top-1 h-12 rounded-[6px] cursor-grab active:cursor-grabbing border-2 flex ${
+                              isSel
+                                ? "border-[#a855f7] ring-2 ring-[#a855f7]/50 z-20"
+                                : "border-[#3f3f46] hover:border-[#a855f7]/75"
+                            }`}
+                          >
+                            {showDragTooltip && (
+                              <div className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[#18181f] border border-[#3f3f46] text-[9px] font-mono text-white whitespace-nowrap shadow pointer-events-none z-40">
+                                {c.name} • {formatTime(c.timelineStart)} ({c.duration.toFixed(1)}s)
+                              </div>
                             )}
-                            {c.speed !== 1 && (
-                              <span className="px-1 rounded bg-sky-500/80 text-white">
-                                {c.speed}x
-                              </span>
+
+                            {/* Filmstrip Frames */}
+                            <div className="absolute inset-0 flex overflow-hidden rounded-[4px] opacity-90 pointer-events-none">
+                              {stripFrames.map((th, i) =>
+                                th ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    key={i}
+                                    src={th}
+                                    alt=""
+                                    draggable={false}
+                                    className="h-full flex-1 min-w-0 object-cover select-none"
+                                  />
+                                ) : (
+                                  <div key={i} className="h-full flex-1 bg-[#18181c]" />
+                                )
+                              )}
+                            </div>
+
+                            {/* Clip Controls & Labels */}
+                            <div className="relative z-10 w-full px-3 py-0.5 flex flex-col justify-between bg-gradient-to-t from-black/70 via-transparent to-black/45 text-white overflow-hidden rounded-[4px]">
+                              <div className="flex items-center justify-between gap-1 text-[9px] font-mono pointer-events-none">
+                                <span className="truncate font-semibold">{c.name}</span>
+                                <span className="shrink-0">{c.duration.toFixed(1)}s</span>
+                              </div>
+                              <div className="flex items-center gap-1 text-[8px] font-mono">
+                                {c.kind === "video" ? (
+                                  <button
+                                    type="button"
+                                    onPointerDown={(ev) => ev.stopPropagation()}
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      updateClip(c.id, { muted: !c.muted });
+                                    }}
+                                    className="p-0.5 rounded bg-black/60 hover:bg-black/85 text-white"
+                                    title={c.muted ? "Unmute clip audio" : "Mute clip audio"}
+                                  >
+                                    {c.muted || c.volume === 0 ? (
+                                      <VolumeX className="h-2.5 w-2.5 text-[#fb6b6a]" />
+                                    ) : (
+                                      <Volume2 className="h-2.5 w-2.5" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <span className="px-1 rounded bg-sky-500/80 text-white pointer-events-none">
+                                    Photo
+                                  </span>
+                                )}
+                                {c.effect !== "none" && (
+                                  <span className="px-1 rounded bg-[#a855f7]/85 text-white pointer-events-none">
+                                    {c.effect}
+                                  </span>
+                                )}
+                                {c.speed !== 1 && (
+                                  <span className="px-1 rounded bg-sky-500/85 text-white pointer-events-none">
+                                    {c.speed}x
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Clipchamp White Pill Trim Handles (Left & Right) */}
+                            {isSel && (
+                              <>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "clip",
+                                      id: c.id,
+                                      mode: "trim-left",
+                                      origStart: c.timelineStart,
+                                      origDur: c.duration,
+                                      origSrcOffset: c.sourceOffset,
+                                      origSrcTotal: c.sourceTotalDuration,
+                                      origSpeed: c.speed,
+                                      origTrack: c.layer ?? 0,
+                                      isFixedMedia: c.kind === "video",
+                                    })
+                                  }
+                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  title="Drag to trim clip start"
+                                >
+                                  <span className="w-[2.5px] h-6 rounded-full bg-white" />
+                                </div>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "clip",
+                                      id: c.id,
+                                      mode: "trim-right",
+                                      origStart: c.timelineStart,
+                                      origDur: c.duration,
+                                      origSrcOffset: c.sourceOffset,
+                                      origSrcTotal: c.sourceTotalDuration,
+                                      origSpeed: c.speed,
+                                      origTrack: c.layer ?? 0,
+                                      isFixedMedia: c.kind === "video",
+                                    })
+                                  }
+                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  title="Drag to trim clip end"
+                                >
+                                  <span className="w-[2.5px] h-6 rounded-full bg-white" />
+                                </div>
+                              </>
                             )}
                           </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
             </div>
 
-            {/* Track 3: Audio / Music Track */}
-            <div className="flex items-center min-h-[42px] bg-[#101016]">
-              <button
-                type="button"
-                onClick={() => audioInputRef.current?.click()}
-                className="w-24 shrink-0 px-2 h-full flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a]"
-              >
-                <Music className="h-3 w-3 text-[#10b981]" />
-                <span>+ Audio</span>
-              </button>
-              <div className="relative flex-1 h-9">
-                {audios.length === 0 ? (
+            {/* ============================================================== */}
+            {/* AUDIO / SOUND TRACKS (Multi-track + waveform + slide + trim)   */}
+            {/* ============================================================== */}
+            <div className="relative">
+            {audioTrackIndices.map((trackIdx) => {
+              const rowAudios = audios.filter((a) => (a.track ?? 0) === trackIdx);
+              const isDropTarget =
+                activeTimelineDrag?.kind === "audio" &&
+                activeTimelineDrag.mode === "move" &&
+                !activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.targetTrack === trackIdx;
+              return (
+                <div
+                  key={`audio-track-${trackIdx}`}
+                  data-track-kind="audio"
+                  data-track-index={trackIdx}
+                  className={`flex items-center min-h-[46px] border-b border-[#27272a]/70 transition-colors ${
+                    isDropTarget ? "bg-[#10b981]/15" : "bg-[#101016]"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => audioInputRef.current?.click()}
-                    className="m-1 px-3 h-7 rounded-[4px] border border-dashed border-[#27272a] text-[10px] text-[#71717a] hover:border-[#10b981] hover:text-[#10b981]"
+                    className="sticky left-0 z-20 w-24 shrink-0 px-2 h-11 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] bg-[#101016]"
                   >
-                    ♪ + Add background music or audio
+                    <Music className="h-3 w-3 text-[#10b981]" />
+                    <span>{trackIdx === 0 ? "+ Audio" : `Audio ${trackIdx + 1}`}</span>
                   </button>
-                ) : (
-                  audios.map((a) => {
-                    const leftPx = a.timelineStart * timelineZoom;
-                    const widthPx = Math.max(48, a.duration * timelineZoom);
-                    return (
-                      <div
-                        key={a.id}
-                        onClick={() => {
-                          setSelectedAudioId(a.id);
-                          setSelectedClipId(null);
-                          setSelectedTextId(null);
-                          setActiveTab("audio");
-                        }}
-                        style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                        className={`absolute top-1 h-7 rounded-[4px] px-2 flex items-center text-[10px] font-medium truncate cursor-pointer border ${
-                          selectedAudioId === a.id
-                            ? "bg-[#10b981]/35 border-[#10b981] text-white"
-                            : "bg-[#10b981]/20 border-[#10b981]/40 text-[#a7f3d0]"
-                        }`}
+                  <div
+                    className="relative flex-1 h-10 cursor-pointer"
+                    onPointerDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      e.preventDefault();
+                      isScrubbingTimelineRef.current = true;
+                      scrubFromClientX(e.clientX);
+                    }}
+                  >
+                    {trackIdx === 0 && audios.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => audioInputRef.current?.click()}
+                        className="m-1.5 px-3 h-7 rounded-[4px] border border-dashed border-[#27272a] text-[10px] text-[#71717a] hover:border-[#10b981] hover:text-[#10b981]"
                       >
-                        ♪ {a.name} ({a.duration.toFixed(1)}s)
-                      </div>
-                    );
-                  })
+                        ♪ + Add background music or sound
+                      </button>
+                    ) : (
+                      rowAudios.map((a) => {
+                        const leftPx = a.timelineStart * timelineZoom;
+                        const widthPx = Math.max(48, a.duration * timelineZoom);
+                        const isSel = selectedAudioId === a.id;
+                        const showDragTooltip =
+                          (activeTimelineDrag?.kind === "audio" && activeTimelineDrag.id === a.id) ||
+                          (hoveredTimelineItem?.kind === "audio" &&
+                            hoveredTimelineItem.id === a.id);
+                        const barCount = Math.max(8, Math.min(48, Math.floor(widthPx / 6)));
+                        return (
+                          <div
+                            key={a.id}
+                            onMouseEnter={() => setHoveredTimelineItem({ kind: "audio", id: a.id })}
+                            onMouseLeave={() => setHoveredTimelineItem(null)}
+                            onPointerDown={(ev) => {
+                              setSelectedAudioId(a.id);
+                              setSelectedClipId(null);
+                              setSelectedTextId(null);
+                              setActiveTab("audio");
+                              startTimelineDrag(ev, {
+                                kind: "audio",
+                                id: a.id,
+                                mode: "move",
+                                origStart: a.timelineStart,
+                                origDur: a.duration,
+                                origSrcOffset: a.sourceOffset,
+                                origSrcTotal: a.sourceTotalDuration,
+                                origSpeed: 1,
+                                origTrack: a.track ?? 0,
+                                isFixedMedia: true,
+                              });
+                            }}
+                            style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                            className={`touch-none absolute top-1.5 h-7 rounded-[6px] px-2.5 flex items-center gap-1.5 text-[10px] font-medium cursor-grab active:cursor-grabbing border-2 ${
+                              isSel
+                                ? "bg-[#065f46] border-[#a855f7] ring-1 ring-[#a855f7]/60 text-white z-20"
+                                : "bg-[#064e3b]/80 border-[#10b981]/50 text-[#a7f3d0] hover:border-[#10b981]"
+                            }`}
+                          >
+                            {showDragTooltip && (
+                              <div className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[#18181f] border border-[#3f3f46] text-[9px] font-mono text-white whitespace-nowrap shadow pointer-events-none z-40">
+                                {a.name} • {formatTime(a.timelineStart)} ({a.duration.toFixed(1)}s)
+                              </div>
+                            )}
+
+                            {/* Subtle Audio Waveform Bars */}
+                            <div className="absolute inset-0 px-2 flex items-center gap-[2px] opacity-30 pointer-events-none overflow-hidden">
+                              {Array.from({ length: barCount }).map((_, idx) => {
+                                const hPct = 28 + ((idx * 37 + a.name.length * 13) % 62);
+                                return (
+                                  <span
+                                    key={idx}
+                                    style={{ height: `${hPct}%` }}
+                                    className="flex-1 bg-[#34d399] rounded-full"
+                                  />
+                                );
+                              })}
+                            </div>
+
+                            <button
+                              type="button"
+                              onPointerDown={(ev) => ev.stopPropagation()}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                updateAudio(a.id, { muted: !a.muted });
+                              }}
+                              className="relative z-10 p-0.5 rounded bg-black/35 hover:bg-black/60"
+                              title={a.muted ? "Unmute sound" : "Mute sound"}
+                            >
+                              {a.muted || a.volume === 0 ? (
+                                <VolumeX className="h-2.5 w-2.5 text-[#fb6b6a]" />
+                              ) : (
+                                <Volume2 className="h-2.5 w-2.5 text-[#6ee7b7]" />
+                              )}
+                            </button>
+
+                            <span className="relative z-10 truncate pointer-events-none">
+                              ♪ {a.name}
+                            </span>
+
+                            {isSel && (
+                              <>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "audio",
+                                      id: a.id,
+                                      mode: "trim-left",
+                                      origStart: a.timelineStart,
+                                      origDur: a.duration,
+                                      origSrcOffset: a.sourceOffset,
+                                      origSrcTotal: a.sourceTotalDuration,
+                                      origSpeed: 1,
+                                      origTrack: a.track ?? 0,
+                                      isFixedMedia: true,
+                                    })
+                                  }
+                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  title="Drag to trim sound start"
+                                >
+                                  <span className="w-[2px] h-4 rounded-full bg-white" />
+                                </div>
+                                <div
+                                  onPointerDown={(ev) =>
+                                    startTimelineDrag(ev, {
+                                      kind: "audio",
+                                      id: a.id,
+                                      mode: "trim-right",
+                                      origStart: a.timelineStart,
+                                      origDur: a.duration,
+                                      origSrcOffset: a.sourceOffset,
+                                      origSrcTotal: a.sourceTotalDuration,
+                                      origSpeed: 1,
+                                      origTrack: a.track ?? 0,
+                                      isFixedMedia: true,
+                                    })
+                                  }
+                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  title="Drag to trim sound end"
+                                >
+                                  <span className="w-[2px] h-4 rounded-full bg-white" />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+              {activeTimelineDrag?.kind === "audio" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack && (
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-[#10b981] z-40 pointer-events-none flex justify-center">
+                    <span className="-mt-5 px-2 py-0.5 rounded bg-[#059669] text-white text-[9px] font-mono shadow">
+                      Release for new lower Audio track
+                    </span>
+                  </div>
                 )}
-              </div>
             </div>
           </div>
         </div>

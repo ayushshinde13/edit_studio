@@ -569,6 +569,8 @@ export async function convertBlobToMp4WithFFmpeg(
     await ffmpeg.writeFile(inputName, blob);
 
     const exitCode = await ffmpeg.exec([
+      "-fflags",
+      "+genpts",
       "-i",
       inputName,
       "-map",
@@ -586,11 +588,13 @@ export async function convertBlobToMp4WithFFmpeg(
       "-level",
       "4.0",
       "-crf",
-      "23",
+      "21",
       "-pix_fmt",
       "yuv420p",
+      "-r",
+      "30",
       "-vsync",
-      "1",
+      "cfr",
       "-c:a",
       "aac",
       "-b:a",
