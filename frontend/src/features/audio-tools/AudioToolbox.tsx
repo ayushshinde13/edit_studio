@@ -418,7 +418,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     return () => {
       isMounted = false;
     };
-  }, [queryProjectId, toolId, handleLyricsSearch]);
+  }, [queryProjectId, toolId]);
 
   const activeSourceRef = React.useRef<AudioBufferSourceNode | null>(null);
   const vocalGainRef = React.useRef<GainNode | null>(null);
@@ -1018,6 +1018,25 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setLyricsNotFoundNotice(false);
     setIsDecoding(true);
 
+    const projId = `audio_${toolId}`;
+    void saveProject({
+      id: projId,
+      type: "audio_tool",
+      category: "audio",
+      toolName,
+      route: `/audio/${toolId}`,
+      title: `${f.name.replace(/\.[^/.]+$/, "")} (${toolName})`,
+      updatedAt: Date.now(),
+      sizeBytes: f.size,
+      audioBlob: f,
+      audioFileName: f.name,
+      audioFileType: f.type,
+      state: {
+        toolId,
+        notes: songNotes,
+      },
+    });
+
     try {
       const buf = await decodeAudioFromFile(f);
       setDecodedBuffer(buf);
@@ -1027,9 +1046,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       setTrimEnd(buf.duration);
       setCurrentTime(0);
 
-      // Auto-save session to IndexedDB (stable per-tool ID so switching tools keeps it intact)
+      // Update with decoded duration once ready
       try {
-        const projId = `audio_${toolId}`;
         await saveProject({
           id: projId,
           type: "audio_tool",

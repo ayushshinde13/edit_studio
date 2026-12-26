@@ -30,7 +30,11 @@ import {
   transcodeVideoForBrowser,
   trimVideoWithFFmpeg,
 } from "@/lib/video/ffmpegTranscode";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 function parseTimeInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -205,8 +209,8 @@ export default function VideoEditorPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "video-editor",
         toolName: "Video Trimmer",
         category: "video",
@@ -214,9 +218,12 @@ export default function VideoEditorPage() {
         route: "/creative/video-editor",
         files: [{ file: f }],
         state: { trimStart, trimEnd, playbackSpeed, muteAudio, duration },
-      });
-    }, 220);
-    return () => clearTimeout(timer);
+      },
+      220
+    );
+    return () => {
+      flushToolWorkspaceSave("video-editor");
+    };
   }, [videoSrc, trimStart, trimEnd, playbackSpeed, muteAudio, duration]);
 
   const handleUnsupportedCodec = React.useCallback(async () => {

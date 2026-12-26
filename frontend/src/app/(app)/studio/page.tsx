@@ -20,6 +20,7 @@ import { Badge } from "@/design-system/primitives/badge";
 import {
   listProjects,
   deleteProject,
+  clearAllProjects,
   endSessionAndWipeData,
   type StoredProject,
 } from "@/lib/storage/indexeddb";
@@ -124,6 +125,7 @@ export default function StudioPage() {
 
   const handleWipeSession = async () => {
     if (confirm("End session and wipe all stored project data from this browser?")) {
+      await clearAllProjects();
       endSessionAndWipeData();
       setProjects([]);
     }

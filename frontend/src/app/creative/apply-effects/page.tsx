@@ -11,7 +11,11 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { applyShaderEffect, type ShaderEffectId } from "@/lib/image/imageProcessing";
 import { analytics } from "@/lib/analytics/tracker";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 const SHADERS: ReadonlyArray<{ id: ShaderEffectId; name: string; desc: string }> = [
   { id: "retro", name: "Vintage 1980", desc: "Warm highlights and rich nostalgic fade" },
@@ -64,18 +68,18 @@ export default function ApplyEffectsPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "apply-effects",
-        toolName: "Photo Filters & Effects",
-        category: "image",
-        type: "photo",
-        route: "/creative/apply-effects",
-        files: [{ file: f }],
-        state: { activeShader, intensity },
-      });
-    }, 180);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "apply-effects",
+      toolName: "Photo Filters & Effects",
+      category: "image",
+      type: "photo",
+      route: "/creative/apply-effects",
+      files: [{ file: f }],
+      state: { activeShader, intensity },
+    });
+    return () => {
+      flushToolWorkspaceSave("apply-effects");
+    };
   }, [imageSrc, activeShader, intensity]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -42,7 +42,11 @@ import { formatTime } from "@/lib/utils";
 import { resolveVideoDuration, triggerVideoDownload } from "@/lib/video/videoMedia";
 import { convertBlobToMp4WithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 import { TextPresetPanel } from "@/components/video-studio/TextPresetPanel";
 import { TextOverlayInspector } from "@/components/video-studio/TextOverlayInspector";
 import { FiltersPanel } from "@/components/video-studio/FiltersPanel";
@@ -655,16 +659,16 @@ export default function VideoStudioPage() {
       .filter((x): x is { id: string; file: File } => Boolean(x));
     if (filesToSave.length === 0) return;
 
-    const timer = setTimeout(() => {
-      const compactAssets = assets.map((a) => ({
-        ...a,
-        thumbnails: a.kind === "video" ? a.thumbnails.slice(0, 2) : [],
-      }));
-      const compactClips = clips.map((c) => ({
-        ...c,
-        thumbnails: [],
-      }));
-      void saveToolWorkspace({
+    const compactAssets = assets.map((a) => ({
+      ...a,
+      thumbnails: a.kind === "video" ? a.thumbnails.slice(0, 2) : [],
+    }));
+    const compactClips = clips.map((c) => ({
+      ...c,
+      thumbnails: [],
+    }));
+    scheduleToolWorkspaceSave(
+      {
         toolId: "video-studio",
         toolName: "Video Studio",
         category: "video",
@@ -682,9 +686,12 @@ export default function VideoStudioPage() {
           backdropColor,
           idCounter: idCounterRef.current,
         },
-      });
-    }, 350);
-    return () => clearTimeout(timer);
+      },
+      300
+    );
+    return () => {
+      flushToolWorkspaceSave("video-studio");
+    };
   }, [assets, clips, texts, audios, aspectRatio, backdropColor]);
 
   const resolveMediaElement = React.useCallback(

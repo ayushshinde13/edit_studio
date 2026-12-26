@@ -24,7 +24,8 @@ import {
 } from "@/lib/image/aiBackgroundRemover";
 import { analytics } from "@/lib/analytics/tracker";
 import {
-  saveToolWorkspace,
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
   loadToolWorkspace,
   clearToolWorkspace,
 } from "@/lib/storage/indexeddb";
@@ -125,6 +126,12 @@ export default function BackgroundRemoverPage() {
     [bgColor, drawToCanvas]
   );
 
+  const initialBgRef = React.useRef(bgColor);
+  const drawToCanvasRef = React.useRef(drawToCanvas);
+  React.useEffect(() => {
+    drawToCanvasRef.current = drawToCanvas;
+  }, [drawToCanvas]);
+
   React.useEffect(() => {
     let cancelled = false;
     const projectId =
@@ -151,8 +158,8 @@ export default function BackgroundRemoverPage() {
         setImages(restored);
         if (restored[0]) {
           setActiveId(restored[0].id);
-          const nextBg = typeof st.bgColor === "string" ? st.bgColor : bgColor;
-          drawToCanvas(restored[0].src, null, nextBg, false);
+          const nextBg = typeof st.bgColor === "string" ? st.bgColor : initialBgRef.current;
+          drawToCanvasRef.current(restored[0].src, null, nextBg, false);
         }
       }
       hasRestoredRef.current = true;
@@ -160,7 +167,7 @@ export default function BackgroundRemoverPage() {
     return () => {
       cancelled = true;
     };
-  }, [bgColor, drawToCanvas]);
+  }, []);
 
   const imagesSignature = images.map((im) => im.id).join("|");
   React.useEffect(() => {
@@ -172,18 +179,18 @@ export default function BackgroundRemoverPage() {
       })
       .filter((x): x is { id: string; file: File } => Boolean(x));
     if (filesToSave.length === 0) return;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "remove-background",
-        toolName: "Background Remover",
-        category: "image",
-        type: "photo",
-        route: "/creative/remove-background",
-        files: filesToSave,
-        state: { tolerance, bgColor },
-      });
-    }, 180);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "remove-background",
+      toolName: "Background Remover",
+      category: "image",
+      type: "photo",
+      route: "/creative/remove-background",
+      files: filesToSave,
+      state: { tolerance, bgColor },
+    });
+    return () => {
+      flushToolWorkspaceSave("remove-background");
+    };
   }, [imagesSignature, tolerance, bgColor, images]);
 
   const handleInitialUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

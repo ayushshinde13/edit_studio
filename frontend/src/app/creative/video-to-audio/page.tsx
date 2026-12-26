@@ -15,7 +15,11 @@ import { formatBytes } from "@/lib/utils";
 import { VIDEO_FILE_ACCEPT } from "@/lib/video/videoMedia";
 import { extractAudioWithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 export default function VideoToAudioPage() {
   const [file, setFile] = React.useState<File | null>(null);
@@ -47,8 +51,8 @@ export default function VideoToAudioPage() {
 
   React.useEffect(() => {
     if (!hasRestoredRef.current || !file) return;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "video-to-audio",
         toolName: "Video to Audio",
         category: "video",
@@ -56,9 +60,12 @@ export default function VideoToAudioPage() {
         route: "/creative/video-to-audio",
         files: [{ file }],
         state: { format },
-      });
-    }, 150);
-    return () => clearTimeout(timer);
+      },
+      150
+    );
+    return () => {
+      flushToolWorkspaceSave("video-to-audio");
+    };
   }, [file, format]);
 
   React.useEffect(() => {

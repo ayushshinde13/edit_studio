@@ -19,7 +19,11 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { analytics } from "@/lib/analytics/tracker";
 import { applyPortraitRetouch } from "@/lib/image/imageProcessing";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 export default function RetouchPage() {
   const [imageSrc, setImageSrc] = React.useState<string | null>(null);
@@ -117,25 +121,25 @@ export default function RetouchPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "retouch",
-        toolName: "Face Retouch",
-        category: "image",
-        type: "photo",
-        route: "/creative/retouch",
-        files: [{ file: f }],
-        state: {
-          smoothing,
-          blemishReduction,
-          eyeBrightness,
-          teethBrightening,
-          warmth,
-          exportFormat,
-        },
-      });
-    }, 200);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "retouch",
+      toolName: "Face Retouch",
+      category: "image",
+      type: "photo",
+      route: "/creative/retouch",
+      files: [{ file: f }],
+      state: {
+        smoothing,
+        blemishReduction,
+        eyeBrightness,
+        teethBrightening,
+        warmth,
+        exportFormat,
+      },
+    });
+    return () => {
+      flushToolWorkspaceSave("retouch");
+    };
   }, [imageSrc, imageVersion, smoothing, blemishReduction, eyeBrightness, teethBrightening, warmth, exportFormat]);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

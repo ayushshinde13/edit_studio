@@ -40,7 +40,11 @@ import {
   triggerVideoDownload,
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 type DragMode = "none" | "draw" | "move" | "resize-nw" | "resize-ne" | "resize-se" | "resize-sw";
 
@@ -314,8 +318,8 @@ export default function RemoveVideoWatermarkPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "remove-video-watermark",
         toolName: "Video Watermark Remover",
         category: "video",
@@ -323,9 +327,12 @@ export default function RemoveVideoWatermarkPage() {
         route: "/creative/remove-video-watermark",
         files: [{ file: f }],
         state: { boxes, isMuted, volume, trimStart, trimEnd },
-      });
-    }, 240);
-    return () => clearTimeout(timer);
+      },
+      240
+    );
+    return () => {
+      flushToolWorkspaceSave("remove-video-watermark");
+    };
   }, [videoSrc, boxes, isMuted, volume, trimStart, trimEnd]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

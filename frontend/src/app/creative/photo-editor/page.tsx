@@ -29,7 +29,11 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 import {
   CLASSIC_EMOJIS,
   REALISTIC_STICKERS,
@@ -294,8 +298,8 @@ export default function PhotoEditorPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "photo-editor",
         toolName: "Photo Editor",
         category: "image",
@@ -312,9 +316,12 @@ export default function PhotoEditorPage() {
           strokes,
           overlays,
         },
-      });
-    }, 220);
-    return () => clearTimeout(timer);
+      },
+      220
+    );
+    return () => {
+      flushToolWorkspaceSave("photo-editor");
+    };
   }, [imageSrc, imageVersion, brightness, contrast, saturation, rotation, flipH, frameStyle, strokes, overlays]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

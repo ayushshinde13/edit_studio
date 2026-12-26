@@ -21,7 +21,8 @@ import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
 import {
-  saveToolWorkspace,
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
   loadToolWorkspace,
   clearToolWorkspace,
 } from "@/lib/storage/indexeddb";
@@ -362,8 +363,8 @@ export default function MakeCollagePage() {
 
     if (filesToSave.length === 0) return;
 
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "make-collage",
         toolName: "Collage Maker",
         category: "image",
@@ -382,9 +383,12 @@ export default function MakeCollagePage() {
           borderRadius,
           bgColor,
         },
-      });
-    }, 240);
-    return () => clearTimeout(timer);
+      },
+      240
+    );
+    return () => {
+      flushToolWorkspaceSave("make-collage");
+    };
   }, [
     slotsSignature,
     slots,

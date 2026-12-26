@@ -1,15 +1,19 @@
 // Session Lifecycle & Privacy Management
-// Guarantees Single-Project Session Isolation and Automatic Cleanup on Session End
+// Guarantees Session Isolation and Automatic Cleanup on Session End
 
 export const SESSION_TOKEN_KEY = "edito_session_token";
 export const ACTIVE_PROJECT_KEY = "edito_active_project_id";
 export const ACTIVE_TOOL_KEY = "edito_active_tool_id";
+export const STUDIO_DB_NAME = "edito_studio_db";
+export const STUDIO_DB_VERSION = 2;
+
+let pendingColdStartWipe = false;
 
 /**
- * Initializes the browser session lifecycle:
+ * Initializes the browser session lifecycle synchronously:
  * If the user opens the web app in a new tab/session (or after ending the previous session),
- * all old project data is automatically purged from IndexedDB to guarantee complete privacy.
- * During an active session (including page refreshes), the current active project is preserved.
+ * flags IndexedDB "projects" store to be cleared cleanly before the first DB read/write.
+ * Never opens a bare un-versioned IndexedDB connection so object stores are always created safely.
  */
 export function initSessionStorage(): void {
   if (typeof window === "undefined") return;
@@ -17,23 +21,11 @@ export function initSessionStorage(): void {
   try {
     const existingSession = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!existingSession) {
-      // Cold start / new session: wipe previous project data
+      pendingColdStartWipe = true;
       try {
         localStorage.removeItem("edito_last_active_project_id");
         sessionStorage.removeItem(ACTIVE_PROJECT_KEY);
         sessionStorage.removeItem(ACTIVE_TOOL_KEY);
-
-        // Native IndexedDB wipe (no external dependency needed)
-        if (window.indexedDB) {
-          const req = window.indexedDB.open("edito_studio_db", 1);
-          req.onsuccess = (e: any) => {
-            const db = e.target.result;
-            if (db && db.objectStoreNames && db.objectStoreNames.contains("projects")) {
-              const tx = db.transaction("projects", "readwrite");
-              tx.objectStore("projects").clear();
-            }
-          };
-        }
       } catch (err) {
         console.warn("Storage wipe notice:", err);
       }
@@ -44,6 +36,16 @@ export function initSessionStorage(): void {
   } catch (err) {
     console.warn("Session storage init notice:", err);
   }
+}
+
+export function consumePendingColdStartWipe(): boolean {
+  if (!pendingColdStartWipe) return false;
+  pendingColdStartWipe = false;
+  return true;
+}
+
+export function clearPendingColdStartWipe(): void {
+  pendingColdStartWipe = false;
 }
 
 /**
@@ -73,17 +75,30 @@ export function endSessionAndWipeData(): void {
   if (typeof window === "undefined") return;
 
   try {
+    pendingColdStartWipe = false;
     sessionStorage.clear();
     localStorage.removeItem("edito_last_active_project_id");
 
     if (window.indexedDB) {
-      const req = window.indexedDB.open("edito_studio_db", 1);
-      req.onsuccess = (e: any) => {
-        const db = e.target.result;
+      const req = window.indexedDB.open(STUDIO_DB_NAME, STUDIO_DB_VERSION);
+      req.onupgradeneeded = (e: IDBVersionChangeEvent) => {
+        const db = (e.target as IDBOpenDBRequest).result;
+        if (!db.objectStoreNames.contains("projects")) {
+          const projectStore = db.createObjectStore("projects", { keyPath: "id" });
+          projectStore.createIndex("by-updated", "updatedAt");
+          projectStore.createIndex("by-type", "type");
+        }
+        if (!db.objectStoreNames.contains("cachedModels")) {
+          db.createObjectStore("cachedModels", { keyPath: "modelId" });
+        }
+      };
+      req.onsuccess = (e: Event) => {
+        const db = (e.target as IDBOpenDBRequest).result;
         if (db && db.objectStoreNames && db.objectStoreNames.contains("projects")) {
           const tx = db.transaction("projects", "readwrite");
           tx.objectStore("projects").clear();
         }
+        db.close();
       };
     }
   } catch (err) {

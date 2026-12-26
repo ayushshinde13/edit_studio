@@ -68,7 +68,12 @@ import {
   type RealTimePitchShifterHandle,
 } from "@/lib/audio/pitchShift";
 import { useSearchParams } from "next/navigation";
-import { saveProject, getProject, type StoredProject } from "@/lib/storage/indexeddb";
+import {
+  saveProject,
+  getProject,
+  getToolActiveProjectId,
+  type StoredProject,
+} from "@/lib/storage/indexeddb";
 import { analytics } from "@/lib/analytics/tracker";
 import { formatTime, formatBytes } from "@/lib/utils";
 import { zipSync } from "fflate";
@@ -521,7 +526,7 @@ export default function StemStudio() {
     }
 
     const restoreSession = async () => {
-      let targetId = queryProjectId;
+      let targetId = queryProjectId || getToolActiveProjectId("stems");
       if (!targetId) {
         try {
           targetId = sessionStorage.getItem("edito_last_active_project_id");
@@ -1187,6 +1192,14 @@ export default function StemStudio() {
       setIsDecoding(true);
       setHasSeparated(false);
 
+      const newId = `stems_${Date.now()}`;
+      currentProjectIdRef.current = newId;
+      try {
+        sessionStorage.setItem("edito_last_active_project_id", newId);
+        localStorage.removeItem("edito_last_active_project_id");
+      } catch {}
+      void saveProjectToDb(f, stems, false, []);
+
       try {
         const buf = await decodeAudioFromFile(f);
         setDecodedBuffer(buf);
@@ -1211,13 +1224,6 @@ export default function StemStudio() {
         const maxPeak = Math.max(...peaks, 0.001);
         const normalized = peaks.map((p) => Math.min(100, Math.max(14, Math.round((p / maxPeak) * 95))));
         setWaveformPeaks(normalized);
-
-        const newId = `stems_${Date.now()}`;
-        currentProjectIdRef.current = newId;
-        try {
-          sessionStorage.setItem("edito_last_active_project_id", newId);
-          localStorage.removeItem("edito_last_active_project_id");
-        } catch {}
 
         await saveProjectToDb(f, stems, false, normalized);
       } catch (err) {

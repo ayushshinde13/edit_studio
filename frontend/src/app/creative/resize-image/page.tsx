@@ -19,7 +19,8 @@ import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
 import { analytics } from "@/lib/analytics/tracker";
 import {
-  saveToolWorkspace,
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
   loadToolWorkspace,
   clearToolWorkspace,
 } from "@/lib/storage/indexeddb";
@@ -163,25 +164,25 @@ export default function ResizeImagePage() {
 
   React.useEffect(() => {
     if (!hasRestoredRef.current || items.length === 0) return;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "resize-image",
-        toolName: "Image Resizer",
-        category: "image",
-        type: "photo",
-        route: "/creative/resize-image",
-        files: items.map((it) => ({ id: it.id, file: it.file })),
-        state: {
-          mode,
-          targetWidth,
-          targetHeight,
-          percentScale,
-          format,
-          quality,
-        },
-      });
-    }, 180);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "resize-image",
+      toolName: "Image Resizer",
+      category: "image",
+      type: "photo",
+      route: "/creative/resize-image",
+      files: items.map((it) => ({ id: it.id, file: it.file })),
+      state: {
+        mode,
+        targetWidth,
+        targetHeight,
+        percentScale,
+        format,
+        quality,
+      },
+    });
+    return () => {
+      flushToolWorkspaceSave("resize-image");
+    };
   }, [itemIdsKey, mode, targetWidth, targetHeight, percentScale, format, quality, items]);
 
   // Compute live resized byte size whenever dimensions, format, or queue change

@@ -35,7 +35,11 @@ import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 type InteractionTool = "select" | "replaceText" | "recolorArea" | "eyedropper";
 
@@ -713,8 +717,8 @@ export default function ImageEditorPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "image-editor",
         toolName: "Image Editor",
         category: "image",
@@ -730,9 +734,12 @@ export default function ImageEditorPage() {
           overlays,
           colorRegions,
         },
-      });
-    }, 240);
-    return () => clearTimeout(timer);
+      },
+      240
+    );
+    return () => {
+      flushToolWorkspaceSave("image-editor");
+    };
   }, [imageSrc, imageVersion, brightness, contrast, saturation, rotation, flipH, overlays, colorRegions]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

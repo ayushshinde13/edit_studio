@@ -31,7 +31,11 @@ import {
   triggerVideoDownload,
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 interface VideoPreset {
   label: string;
@@ -296,8 +300,8 @@ export default function ResizeVideoPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
+    scheduleToolWorkspaceSave(
+      {
         toolId: "resize-video",
         toolName: "Video Resizer",
         category: "video",
@@ -315,9 +319,12 @@ export default function ResizeVideoPage() {
           quality,
           muteAudio,
         },
-      });
-    }, 240);
-    return () => clearTimeout(timer);
+      },
+      240
+    );
+    return () => {
+      flushToolWorkspaceSave("resize-video");
+    };
   }, [
     videoSrc,
     mode,

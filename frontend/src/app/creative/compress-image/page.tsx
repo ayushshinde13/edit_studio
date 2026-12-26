@@ -23,7 +23,8 @@ import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
 import { analytics } from "@/lib/analytics/tracker";
 import {
-  saveToolWorkspace,
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
   loadToolWorkspace,
   clearToolWorkspace,
 } from "@/lib/storage/indexeddb";
@@ -226,24 +227,24 @@ export default function CompressImagePage() {
   // Persist active photos & compression settings for Local Projects
   React.useEffect(() => {
     if (!hasRestoredRef.current || items.length === 0) return;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "compress-image",
-        toolName: "Image Compressor",
-        category: "image",
-        type: "photo",
-        route: "/creative/compress-image",
-        files: items.map((it) => ({ id: it.id, file: it.file })),
-        state: {
-          mode,
-          qualityPercent,
-          targetSizeKB,
-          format,
-          maxDimension,
-        },
-      });
-    }, 150);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "compress-image",
+      toolName: "Image Compressor",
+      category: "image",
+      type: "photo",
+      route: "/creative/compress-image",
+      files: items.map((it) => ({ id: it.id, file: it.file })),
+      state: {
+        mode,
+        qualityPercent,
+        targetSizeKB,
+        format,
+        maxDimension,
+      },
+    });
+    return () => {
+      flushToolWorkspaceSave("compress-image");
+    };
   }, [itemsSignature, mode, qualityPercent, targetSizeKB, format, maxDimension, items]);
 
   const settingsKey = `${mode}|${qualityPercent}|${targetSizeKB}|${format}|${maxDimension}`;

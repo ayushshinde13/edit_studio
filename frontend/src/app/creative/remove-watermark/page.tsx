@@ -23,7 +23,11 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
 import { analytics } from "@/lib/analytics/tracker";
-import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
+import {
+  scheduleToolWorkspaceSave,
+  flushToolWorkspaceSave,
+  loadToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 type ToolMode = "brush" | "clone" | "circle_stamp" | "box";
 
@@ -97,18 +101,18 @@ export default function RemoveWatermarkPage() {
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
     const f = uploadedFileRef.current;
-    const timer = setTimeout(() => {
-      void saveToolWorkspace({
-        toolId: "remove-watermark",
-        toolName: "Watermark Remover",
-        category: "image",
-        type: "photo",
-        route: "/creative/remove-watermark",
-        files: [{ file: f }],
-        state: { brushSize, toolMode },
-      });
-    }, 180);
-    return () => clearTimeout(timer);
+    scheduleToolWorkspaceSave({
+      toolId: "remove-watermark",
+      toolName: "Watermark Remover",
+      category: "image",
+      type: "photo",
+      route: "/creative/remove-watermark",
+      files: [{ file: f }],
+      state: { brushSize, toolMode },
+    });
+    return () => {
+      flushToolWorkspaceSave("remove-watermark");
+    };
   }, [imageSrc, brushSize, toolMode]);
 
   // Load image onto canvases

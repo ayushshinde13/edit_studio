@@ -1,4 +1,17 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import {
+  SESSION_TOKEN_KEY,
+  ACTIVE_PROJECT_KEY,
+  ACTIVE_TOOL_KEY,
+  STUDIO_DB_NAME,
+  STUDIO_DB_VERSION,
+  initSessionStorage,
+  consumePendingColdStartWipe,
+  clearPendingColdStartWipe,
+  getActiveProjectId,
+  setActiveProjectId,
+  endSessionAndWipeData,
+} from "./sessionManager";
 
 export interface StoredMediaFile {
   id?: string;
@@ -75,16 +88,6 @@ interface EditoDB extends DBSchema {
   };
 }
 
-import {
-  SESSION_TOKEN_KEY,
-  ACTIVE_PROJECT_KEY,
-  ACTIVE_TOOL_KEY,
-  initSessionStorage,
-  getActiveProjectId,
-  setActiveProjectId,
-  endSessionAndWipeData,
-} from "./sessionManager";
-
 export {
   SESSION_TOKEN_KEY,
   ACTIVE_PROJECT_KEY,
@@ -95,18 +98,43 @@ export {
   endSessionAndWipeData,
 };
 
-const DB_NAME = "edito_studio_db";
-const DB_VERSION = 1;
 const TOOL_PROJECT_KEY_PREFIX = "edito_tool_proj_";
+const MAX_BUFFER_COPY_BYTES = 25 * 1024 * 1024;
 
 let dbPromise: Promise<IDBPDatabase<EditoDB>> | null = null;
+const activeSavePromises = new Set<Promise<void>>();
+const scheduledWorkspaceSaves = new Map<
+  string,
+  { timer: ReturnType<typeof setTimeout>; opts: SaveToolWorkspaceOptions }
+>();
+const deletedToolIds = new Set<string>();
 
-function getDB(): Promise<IDBPDatabase<EditoDB>> {
+function trackSavePromise(promise: Promise<void>): Promise<void> {
+  activeSavePromises.add(promise);
+  void promise.finally(() => {
+    activeSavePromises.delete(promise);
+  });
+  return promise;
+}
+
+export async function awaitPendingProjectSaves(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const pendingTools = Array.from(scheduledWorkspaceSaves.keys());
+  for (const toolId of pendingTools) {
+    flushToolWorkspaceSave(toolId);
+  }
+  while (activeSavePromises.size > 0) {
+    await Promise.allSettled(Array.from(activeSavePromises));
+  }
+}
+
+async function getDB(): Promise<IDBPDatabase<EditoDB>> {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("IndexedDB is only available in browser"));
   }
+  initSessionStorage();
   if (!dbPromise) {
-    dbPromise = openDB<EditoDB>(DB_NAME, DB_VERSION, {
+    dbPromise = openDB<EditoDB>(STUDIO_DB_NAME, STUDIO_DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains("projects")) {
           const projectStore = db.createObjectStore("projects", { keyPath: "id" });
@@ -117,9 +145,30 @@ function getDB(): Promise<IDBPDatabase<EditoDB>> {
           db.createObjectStore("cachedModels", { keyPath: "modelId" });
         }
       },
+      blocked() {
+        dbPromise = null;
+      },
+      blocking() {
+        dbPromise = null;
+      },
+      terminated() {
+        dbPromise = null;
+      },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
-  return dbPromise;
+
+  const db = await dbPromise;
+  if (consumePendingColdStartWipe()) {
+    try {
+      await db.clear("projects");
+    } catch (err) {
+      console.warn("Cold-start project wipe notice:", err);
+    }
+  }
+  return db;
 }
 
 export function getToolActiveProjectId(toolId: string): string | null {
@@ -146,7 +195,7 @@ export function clearToolActiveProjectId(toolId: string): void {
 }
 
 async function materializeBlob(blob: Blob, fallbackType: string): Promise<Blob> {
-  if (!blob || blob.size === 0) return blob;
+  if (!blob || blob.size === 0 || blob.size > MAX_BUFFER_COPY_BYTES) return blob;
   try {
     const bytes = await blob.arrayBuffer();
     return new Blob([bytes], { type: blob.type || fallbackType });
@@ -160,60 +209,71 @@ async function materializeBlob(blob: Blob, fallbackType: string): Promise<Blob> 
  * Keeps active workspaces across all tools (Audio, Photo, Video) simultaneously so
  * switching between tools and Local Projects never loses in-progress media.
  */
-export async function saveProject(project: StoredProject): Promise<void> {
-  try {
-    initSessionStorage();
-    const safeProject: StoredProject = { ...project };
+export function saveProject(project: StoredProject): Promise<void> {
+  return trackSavePromise(
+    (async () => {
+      try {
+        initSessionStorage();
+        const safeProject: StoredProject = { ...project };
+        const toolId =
+          typeof safeProject.state?.toolId === "string"
+            ? safeProject.state.toolId
+            : safeProject.type;
+        if (toolId) deletedToolIds.delete(toolId);
 
-    if (safeProject.audioBlob && safeProject.audioBlob.size > 0) {
-      safeProject.audioBlob = await materializeBlob(
-        safeProject.audioBlob,
-        safeProject.audioFileType || "audio/mpeg"
-      );
-    }
+        if (safeProject.audioBlob && safeProject.audioBlob.size > 0) {
+          safeProject.audioBlob = await materializeBlob(
+            safeProject.audioBlob,
+            safeProject.audioFileType || "audio/mpeg"
+          );
+        }
 
-    if (safeProject.audioBlobs) {
-      const nextAudioBlobs: Record<string, Blob> = {};
-      for (const [k, b] of Object.entries(safeProject.audioBlobs)) {
-        if (b) nextAudioBlobs[k] = await materializeBlob(b, "audio/wav");
+        if (safeProject.audioBlobs) {
+          const nextAudioBlobs: Record<string, Blob> = {};
+          for (const [k, b] of Object.entries(safeProject.audioBlobs)) {
+            if (b) nextAudioBlobs[k] = await materializeBlob(b, "audio/wav");
+          }
+          safeProject.audioBlobs = nextAudioBlobs;
+        }
+
+        if (Array.isArray(safeProject.mediaFiles) && safeProject.mediaFiles.length > 0) {
+          const nextMedia: StoredMediaFile[] = [];
+          for (const mf of safeProject.mediaFiles) {
+            if (!mf?.blob) continue;
+            nextMedia.push({
+              ...mf,
+              blob: await materializeBlob(mf.blob, mf.type || "application/octet-stream"),
+            });
+          }
+          safeProject.mediaFiles = nextMedia;
+        }
+
+        if (!safeProject.sizeBytes || safeProject.sizeBytes <= 0) {
+          const mediaSum = (safeProject.mediaFiles || []).reduce(
+            (acc, m) => acc + (m.blob?.size || 0),
+            0
+          );
+          const audioSize = safeProject.audioBlob?.size || 0;
+          safeProject.sizeBytes = mediaSum + audioSize;
+        }
+
+        const db = await getDB();
+        await db.put("projects", safeProject);
+
+        setActiveProjectId(safeProject.id, toolId);
+        if (toolId) {
+          setToolActiveProjectId(toolId, safeProject.id);
+        }
+      } catch (err) {
+        console.error("Failed to save project to IndexedDB:", err);
       }
-      safeProject.audioBlobs = nextAudioBlobs;
-    }
-
-    if (Array.isArray(safeProject.mediaFiles) && safeProject.mediaFiles.length > 0) {
-      const nextMedia: StoredMediaFile[] = [];
-      for (const mf of safeProject.mediaFiles) {
-        if (!mf?.blob) continue;
-        nextMedia.push({
-          ...mf,
-          blob: await materializeBlob(mf.blob, mf.type || "application/octet-stream"),
-        });
-      }
-      safeProject.mediaFiles = nextMedia;
-    }
-
-    if (!safeProject.sizeBytes || safeProject.sizeBytes <= 0) {
-      const mediaSum = (safeProject.mediaFiles || []).reduce((acc, m) => acc + (m.blob?.size || 0), 0);
-      const audioSize = safeProject.audioBlob?.size || 0;
-      safeProject.sizeBytes = mediaSum + audioSize;
-    }
-
-    const db = await getDB();
-    await db.put("projects", safeProject);
-
-    const toolId = typeof safeProject.state?.toolId === "string" ? safeProject.state.toolId : safeProject.type;
-    setActiveProjectId(safeProject.id, toolId);
-    if (toolId) {
-      setToolActiveProjectId(toolId, safeProject.id);
-    }
-  } catch (err) {
-    console.error("Failed to save project to IndexedDB:", err);
-  }
+    })()
+  );
 }
 
 export async function getProject(id: string): Promise<StoredProject | undefined> {
   try {
-    initSessionStorage();
+    await awaitPendingProjectSaves();
     const db = await getDB();
     return await db.get("projects", id);
   } catch (err) {
@@ -224,11 +284,13 @@ export async function getProject(id: string): Promise<StoredProject | undefined>
 
 /**
  * Lists all active session projects sorted newest-first.
+ * Waits for any in-flight or debounced saves before reading so navigating immediately
+ * from a tool to Local Projects always displays the latest media.
  */
 export async function listProjects(): Promise<StoredProject[]> {
   try {
     if (typeof window === "undefined") return [];
-    initSessionStorage();
+    await awaitPendingProjectSaves();
     const db = await getDB();
     const all = await db.getAll("projects");
     return all.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -240,8 +302,13 @@ export async function listProjects(): Promise<StoredProject[]> {
 
 export async function deleteProject(id: string): Promise<void> {
   try {
-    const existing = await getProject(id);
+    if (id.startsWith("tool_")) {
+      const tid = id.slice(5);
+      deletedToolIds.add(tid);
+      cancelScheduledToolWorkspaceSave(tid);
+    }
     const db = await getDB();
+    const existing = await db.get("projects", id);
     await db.delete("projects", id);
     if (typeof window !== "undefined") {
       if (sessionStorage.getItem(ACTIVE_PROJECT_KEY) === id) {
@@ -269,6 +336,11 @@ export async function deleteProject(id: string): Promise<void> {
  */
 export async function clearAllProjects(): Promise<void> {
   try {
+    for (const [tid, entry] of scheduledWorkspaceSaves.entries()) {
+      clearTimeout(entry.timer);
+      scheduledWorkspaceSaves.delete(tid);
+    }
+    clearPendingColdStartWipe();
     const db = await getDB();
     await db.clear("projects");
     if (typeof window !== "undefined") {
@@ -292,18 +364,25 @@ export async function createImageThumbnailDataUrl(
   maxDim = 240
 ): Promise<string | undefined> {
   if (typeof document === "undefined") return undefined;
+  let revokeUrl: string | null = null;
   try {
     let drawable: HTMLImageElement | HTMLCanvasElement;
     let srcW = 0;
     let srcH = 0;
-    let revokeUrl: string | null = null;
 
     if (source instanceof Blob) {
       revokeUrl = URL.createObjectURL(source);
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error("Thumbnail image load failed"));
+        const timer = setTimeout(() => reject(new Error("Thumbnail timeout")), 800);
+        img.onload = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        img.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error("Thumbnail image load failed"));
+        };
         img.src = revokeUrl!;
       });
       drawable = img;
@@ -319,7 +398,6 @@ export async function createImageThumbnailDataUrl(
       srcH = source.height;
     }
 
-    if (revokeUrl) URL.revokeObjectURL(revokeUrl);
     if (!srcW || !srcH) return undefined;
 
     const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
@@ -334,6 +412,8 @@ export async function createImageThumbnailDataUrl(
     return c.toDataURL("image/jpeg", 0.72);
   } catch {
     return undefined;
+  } finally {
+    if (revokeUrl) URL.revokeObjectURL(revokeUrl);
   }
 }
 
@@ -352,7 +432,7 @@ export async function createVideoThumbnailDataUrl(
     v.src = url;
 
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 2500);
+      const timer = setTimeout(resolve, 900);
       v.addEventListener(
         "loadeddata",
         () => {
@@ -395,63 +475,105 @@ export interface SaveToolWorkspaceOptions {
   category: "audio" | "image" | "video";
   type: StoredProject["type"];
   route: string;
-  files: Array<{ id?: string; file: File | Blob; name?: string; type?: string; meta?: Record<string, unknown> }>;
+  files: Array<{
+    id?: string;
+    file: File | Blob;
+    name?: string;
+    type?: string;
+    meta?: Record<string, unknown>;
+  }>;
   title?: string;
   thumbnailDataUrl?: string;
   state?: Record<string, unknown>;
 }
 
-export async function saveToolWorkspace(opts: SaveToolWorkspaceOptions): Promise<void> {
-  if (typeof window === "undefined") return;
-  if (!opts.files || opts.files.length === 0) return;
+export function saveToolWorkspace(opts: SaveToolWorkspaceOptions): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (!opts.files || opts.files.length === 0) return Promise.resolve();
+  deletedToolIds.delete(opts.toolId);
 
-  const projectId = `tool_${opts.toolId}`;
-  const mediaFiles: StoredMediaFile[] = opts.files.map((item, idx) => {
-    const fallbackName =
-      item.file instanceof File ? item.file.name : item.name || `media_${idx + 1}`;
-    const mime =
-      item.file.type || item.type || (opts.category === "video" ? "video/mp4" : "image/png");
-    return {
-      id: item.id || `file_${idx}`,
-      name: item.name || fallbackName,
-      type: mime,
-      blob: item.file,
-      meta: item.meta,
-    };
-  });
+  return trackSavePromise(
+    (async () => {
+      const projectId = `tool_${opts.toolId}`;
+      const mediaFiles: StoredMediaFile[] = opts.files.map((item, idx) => {
+        const fallbackName =
+          item.file instanceof File ? item.file.name : item.name || `media_${idx + 1}`;
+        const mime =
+          item.file.type || item.type || (opts.category === "video" ? "video/mp4" : "image/png");
+        return {
+          id: item.id || `file_${idx}`,
+          name: item.name || fallbackName,
+          type: mime,
+          blob: item.file,
+          meta: item.meta,
+        };
+      });
 
-  const totalBytes = mediaFiles.reduce((acc, m) => acc + (m.blob?.size || 0), 0);
-  const firstName = mediaFiles[0]?.name?.replace(/\.[^/.]+$/, "") || opts.toolName;
-  const computedTitle =
-    opts.title ||
-    (mediaFiles.length > 1 ? `${firstName} (+${mediaFiles.length - 1} more)` : firstName);
+      const totalBytes = mediaFiles.reduce((acc, m) => acc + (m.blob?.size || 0), 0);
+      const firstName = mediaFiles[0]?.name?.replace(/\.[^/.]+$/, "") || opts.toolName;
+      const computedTitle =
+        opts.title ||
+        (mediaFiles.length > 1 ? `${firstName} (+${mediaFiles.length - 1} more)` : firstName);
 
-  let thumb = opts.thumbnailDataUrl;
-  if (!thumb && mediaFiles[0]?.blob) {
-    if (opts.category === "image" || mediaFiles[0].type.startsWith("image/")) {
-      thumb = await createImageThumbnailDataUrl(mediaFiles[0].blob);
-    } else if (opts.category === "video" || mediaFiles[0].type.startsWith("video/")) {
-      thumb = await createVideoThumbnailDataUrl(mediaFiles[0].blob);
-    }
-  }
+      let thumb = opts.thumbnailDataUrl;
+      if (!thumb && mediaFiles[0]?.blob) {
+        if (opts.category === "image" || mediaFiles[0].type.startsWith("image/")) {
+          thumb = await createImageThumbnailDataUrl(mediaFiles[0].blob);
+        } else if (opts.category === "video" || mediaFiles[0].type.startsWith("video/")) {
+          thumb = await createVideoThumbnailDataUrl(mediaFiles[0].blob);
+        }
+      }
 
-  await saveProject({
-    id: projectId,
-    type: opts.type,
-    category: opts.category,
-    toolName: opts.toolName,
-    route: opts.route,
-    title: computedTitle,
-    updatedAt: Date.now(),
-    sizeBytes: totalBytes,
-    thumbnailDataUrl: thumb,
-    mediaFiles,
-    state: {
-      ...(opts.state || {}),
-      toolId: opts.toolId,
-      fileCount: mediaFiles.length,
-    },
-  });
+      if (deletedToolIds.has(opts.toolId)) return;
+
+      await saveProject({
+        id: projectId,
+        type: opts.type,
+        category: opts.category,
+        toolName: opts.toolName,
+        route: opts.route,
+        title: computedTitle,
+        updatedAt: Date.now(),
+        sizeBytes: totalBytes,
+        thumbnailDataUrl: thumb,
+        mediaFiles,
+        state: {
+          ...(opts.state || {}),
+          toolId: opts.toolId,
+          fileCount: mediaFiles.length,
+        },
+      });
+    })()
+  );
+}
+
+export function scheduleToolWorkspaceSave(
+  opts: SaveToolWorkspaceOptions,
+  delayMs = 180
+): void {
+  if (typeof window === "undefined" || !opts.files || opts.files.length === 0) return;
+  const existing = scheduledWorkspaceSaves.get(opts.toolId);
+  if (existing) clearTimeout(existing.timer);
+  const timer = setTimeout(() => {
+    scheduledWorkspaceSaves.delete(opts.toolId);
+    void saveToolWorkspace(opts);
+  }, delayMs);
+  scheduledWorkspaceSaves.set(opts.toolId, { timer, opts });
+}
+
+export function flushToolWorkspaceSave(toolId: string): void {
+  const entry = scheduledWorkspaceSaves.get(toolId);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  scheduledWorkspaceSaves.delete(toolId);
+  void saveToolWorkspace(entry.opts);
+}
+
+export function cancelScheduledToolWorkspaceSave(toolId: string): void {
+  const entry = scheduledWorkspaceSaves.get(toolId);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  scheduledWorkspaceSaves.delete(toolId);
 }
 
 export async function loadToolWorkspace(
@@ -462,6 +584,7 @@ export async function loadToolWorkspace(
   files: Array<{ id?: string; file: File; meta?: Record<string, unknown> }>;
 } | null> {
   if (typeof window === "undefined") return null;
+  await awaitPendingProjectSaves();
   const candidateId = explicitProjectId || getToolActiveProjectId(toolId) || `tool_${toolId}`;
   const project = await getProject(candidateId);
   if (!project) return null;
@@ -495,7 +618,11 @@ export async function clearToolWorkspace(toolId: string): Promise<void> {
   await deleteProject(`tool_${toolId}`);
 }
 
-export async function cacheModelBuffer(modelId: string, version: string, data: ArrayBuffer): Promise<void> {
+export async function cacheModelBuffer(
+  modelId: string,
+  version: string,
+  data: ArrayBuffer
+): Promise<void> {
   const db = await getDB();
   await db.put("cachedModels", {
     modelId,
