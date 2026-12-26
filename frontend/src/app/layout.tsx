@@ -8,8 +8,8 @@ import { ResponsiveShell } from "@/design-system/layouts/responsive-shell";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Edito — Free In-Browser Music & Creative Studio",
-    template: "Edito | %s",
+    default: "EditsHub — Free In-Browser Music & Creative Studio",
+    template: "EditsHub | %s",
   },
   description:
     "100% client-side, zero-upload media suite. Stem separator, precision waveform cutter, watermark inpainting, photo canvas, and bulk image resizer.",
@@ -21,9 +21,9 @@ export const metadata: Metadata = {
     "bulk image resizer",
     "client-side video editor",
   ],
-  authors: [{ name: "Edito Team" }],
-  creator: "Edito",
-  publisher: "Edito",
+  authors: [{ name: "EditsHub Team" }],
+  creator: "EditsHub",
+  publisher: "EditsHub",
   formatDetection: {
     email: false,
     address: false,
@@ -33,18 +33,18 @@ export const metadata: Metadata = {
     canonical: SITE_URL,
   },
   openGraph: {
-    title: "Edito - Browser-Based Audio, Image & Video Studio",
+    title: "EditsHub - Browser-Based Audio, Image & Video Studio",
     description: "100% private in-browser stem separation, audio toolbox, and photo editor. Zero server uploads.",
     url: SITE_URL,
-    siteName: "Edito",
+    siteName: "EditsHub",
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Edito - Browser-Based Audio, Image & Video Studio",
+    title: "EditsHub - Browser-Based Audio, Image & Video Studio",
     description: "100% private in-browser media editing suite. No uploads.",
-    creator: "@editostudio",
+    creator: "@editshub",
   },
   manifest: "/manifest.json",
   icons: {

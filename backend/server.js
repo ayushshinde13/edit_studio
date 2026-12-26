@@ -57,7 +57,7 @@ app.use(anonymizeMiddleware);
 app.get("/health", (req, res) => {
   res.json({
     status: "ok",
-    service: "edito-backend",
+    service: "editshub-backend",
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
   });
@@ -84,7 +84,7 @@ let server = null;
 if (process.env.NODE_ENV !== "test") {
   server = app.listen(config.port, () => {
     console.log(`\n======================================================`);
-    console.log(`  Edito Express.js Backend running on port ${config.port}`);
+    console.log(`  EditsHub Express.js Backend running on port ${config.port}`);
     console.log(`  Environment: ${config.nodeEnv}`);
     console.log(`  Health Check: http://localhost:${config.port}/health`);
     console.log(`  API Base URL: http://localhost:${config.port}/api/v1/`);

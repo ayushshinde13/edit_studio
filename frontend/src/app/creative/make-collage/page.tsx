@@ -621,7 +621,7 @@ export default function MakeCollagePage() {
     const dataUrl = exportCanvas.toDataURL(mime, 0.95);
     const a = document.createElement("a");
     a.href = dataUrl;
-    a.download = `edito_collage_${activeAspect.id.replace(":", "x")}_${Date.now()}.${
+    a.download = `editshub_collage_${activeAspect.id.replace(":", "x")}_${Date.now()}.${
       exportFormat === "png" ? "png" : "jpg"
     }`;
     a.click();

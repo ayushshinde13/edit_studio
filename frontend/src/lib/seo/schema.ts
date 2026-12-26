@@ -7,14 +7,14 @@ export function generateOrganizationSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "Edito Studio",
+    name: "EditsHub",
     url: SITE_URL,
     logo: `${SITE_URL}/icon.png`,
     description:
       "Free client-side music & visual creative studio. Private stem separation, audio toolbox, and photo canvas powered by WebAssembly and WebGPU.",
     sameAs: [
       "https://github.com/ayushshinde13/edit_studio",
-      "https://twitter.com/editostudio",
+      "https://twitter.com/editshub",
     ],
     contactPoint: {
       "@type": "ContactPoint",
@@ -31,7 +31,7 @@ export function generateWebSiteSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "Edito",
+    name: "EditsHub",
     url: SITE_URL,
     description: "Free in-browser creative studio for audio, images, and videos.",
     potentialAction: {
@@ -55,7 +55,7 @@ export function generateSoftwareApplicationSchema(tool: {
   return {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: `${tool.name} - Edito`,
+    name: `${tool.name} - EditsHub`,
     url: `${SITE_URL}${tool.route}`,
     description: tool.description,
     applicationCategory: tool.applicationCategory || "MultimediaApplication",
@@ -96,53 +96,6 @@ export function generateBreadcrumbSchema(
       position: idx + 1,
       name: item.name,
       item: `${SITE_URL}${item.path.startsWith("/") ? item.path : `/${item.path}`}`,
-    })),
-  };
-}
-
-/**
- * FAQPage Schema for Answer Engine Optimization (PAA & Featured Snippets)
- */
-export function generateFAQSchema(faqs: { q: string; a: string }[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqs.map((faq) => ({
-      "@type": "Question",
-      name: faq.q,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: faq.a,
-      },
-    })),
-  };
-}
-
-/**
- * Legacy HowTo schema generator (maintained for compatibility; preferred: WebApplication + Breadcrumbs)
- */
-export function generateHowToSchema({
-  title,
-  description,
-  steps,
-  totalTime = "PT1M",
-}: {
-  title: string;
-  description: string;
-  steps: string[];
-  totalTime?: string;
-}) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "HowTo",
-    name: title,
-    description: description,
-    totalTime: totalTime,
-    step: steps.map((step, idx) => ({
-      "@type": "HowToStep",
-      position: idx + 1,
-      name: `Step ${idx + 1}`,
-      text: step,
     })),
   };
 }

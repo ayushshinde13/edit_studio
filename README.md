@@ -1,4 +1,4 @@
-# 🎨 Edito (Edit Studio)
+# 🎨 EditsHub
 
 > **100% Client-Side Private Audio, Video & Creative Web Studio**  
 > Edit, convert, trim, separate stems, and remove watermarks directly in your browser — your files never leave your device.
@@ -14,9 +14,9 @@
 
 ## 🌟 Overview
 
-**Edito** is an all-in-one web creative suite built for speed, simplicity, and uncompromising privacy. Traditional web media tools force users to upload gigabytes of personal video, audio, and photos to remote cloud servers, incurring privacy risks, bandwidth costs, and queue delays. 
+**EditsHub** is an all-in-one web creative suite built for speed, simplicity, and uncompromising privacy. Traditional web media tools force users to upload gigabytes of personal video, audio, and photos to remote cloud servers, incurring privacy risks, bandwidth costs, and queue delays. 
 
-Edito handles audio processing, neural stem separation, canvas manipulation, and video inpainting **100% locally** using cutting-edge Web APIs (**Web Audio API**, **WebAssembly**, **WebGPU**, **Canvas 2D**, and **MediaStream/WebCodecs**).
+EditsHub handles audio processing, neural stem separation, canvas manipulation, and video inpainting **100% locally** using cutting-edge Web APIs (**Web Audio API**, **WebAssembly**, **WebGPU**, **Canvas 2D**, and **MediaStream/WebCodecs**).
 
 ---
 
@@ -69,7 +69,7 @@ Edito handles audio processing, neural stem separation, canvas manipulation, and
 
 ```mermaid
 flowchart LR
-    A[Your Media Files\nMP4, MP3, WAV, PNG] -->|Loaded into Browser Memory| B(Edito Web App)
+    A[Your Media Files\nMP4, MP3, WAV, PNG] -->|Loaded into Browser Memory| B(EditsHub Web App)
     B -->|Web Audio API & WebAssembly| C[Local Audio Engine]
     B -->|Canvas 2D & WebGL| D[Local Image Engine]
     B -->|MediaRecorder & WebCodecs| E[Local Video Engine]

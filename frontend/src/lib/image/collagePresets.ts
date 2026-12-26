@@ -728,5 +728,5 @@ export const COLLAGE_BG_PALETTE: ReadonlyArray<{ hex: string; label: string }> =
   { hex: "#fde2e4", label: "Blush Pastel" },
   { hex: "#d8e2dc", label: "Sage Mist" },
   { hex: "#faf7f2", label: "Ivory Silk" },
-  { hex: "#fb6b6a", label: "Edito Coral" },
+  { hex: "#fb6b6a", label: "EditsHub Coral" },
 ];

@@ -91,14 +91,14 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             <Link href="/overview" className="flex items-center gap-2.5 group">
               <Image
                 src="/logo1.png"
-                alt="Edito Logo"
+                alt="EditsHub Logo"
                 width={38}
                 height={24}
                 className="h-6 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
                 priority
               />
               <span className="font-bold text-base tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5] leading-none select-none">
-                Edito
+                EditsHub
               </span>
             </Link>
           </div>

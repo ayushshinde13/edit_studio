@@ -1400,7 +1400,7 @@ export default function VideoStudioPage() {
       objectUrlsRef.current.push(outUrl);
       setExportedVideo({
         url: outUrl,
-        fileName: `edito_video_studio_${Date.now()}.${finalExt}`,
+        fileName: `editshub_video_studio_${Date.now()}.${finalExt}`,
         sizeBytes: finalBlob.size,
       });
       setExportProgress(100);

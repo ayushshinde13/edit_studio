@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Metadata } from "next";
-import Link from "next/navigation";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import AudioToolbox from "@/features/audio-tools/AudioToolbox";
 import { AUDIO_TOOLS } from "@/config/tools";
@@ -8,7 +8,6 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import {
   generateSoftwareApplicationSchema,
   generateBreadcrumbSchema,
-  generateFAQSchema,
 } from "@/lib/seo/schema";
 import { Card } from "@/design-system/primitives/card";
 import { ShieldCheck, Zap, Lock, ChevronRight, HelpCircle } from "lucide-react";
@@ -49,8 +48,8 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
 
   const defaultFaqs = [
     {
-      q: `Is Edito's ${tool.name} completely free to use?`,
-      a: `Yes, ${tool.name} on Edito is 100% free with no subscription, no watermark, and no artificial file size restrictions.`,
+      q: `Is EditsHub's ${tool.name} completely free to use?`,
+      a: `Yes, ${tool.name} on EditsHub is 100% free with no subscription, no watermark, and no artificial file size restrictions.`,
     },
     {
       q: "Are my audio files uploaded or stored on any server?",
@@ -58,11 +57,10 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
     },
     {
       q: `What audio formats are supported by ${tool.name}?`,
-      a: "Edito supports all standard audio formats including MP3, WAV, AAC, M4A, FLAC, OGG, and WebM, as well as MP4 video extracts.",
+      a: "EditsHub supports all standard audio formats including MP3, WAV, AAC, M4A, FLAC, OGG, and WebM, as well as MP4 video extracts.",
     },
   ];
   const activeFaqs = tool.faqs && tool.faqs.length > 0 ? tool.faqs : defaultFaqs;
-  const faqSchema = generateFAQSchema(activeFaqs);
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8 space-y-6">
@@ -74,16 +72,12 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
 
       {/* Visual Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
-        <a href="/" className="hover:text-[#fb6b6a] transition-colors">Home</a>
+        <Link href="/" className="hover:text-[#fb6b6a] transition-colors">Home</Link>
         <ChevronRight className="h-3 w-3" />
-        <a href="/audio" className="hover:text-[#fb6b6a] transition-colors">Audio Tools</a>
+        <Link href="/audio" className="hover:text-[#fb6b6a] transition-colors">Audio Tools</Link>
         <ChevronRight className="h-3 w-3" />
         <span className="text-[#111827] dark:text-[#f4f4f5] font-medium">{tool.name}</span>
       </nav>

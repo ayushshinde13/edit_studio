@@ -79,7 +79,7 @@ export default function ApplyEffectsPage() {
     if (!canvas) return;
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/jpeg", 0.95);
-    a.download = `edito_effect_${activeShader}_${Date.now()}.jpg`;
+    a.download = `editshub_effect_${activeShader}_${Date.now()}.jpg`;
     a.click();
     analytics.track({
       action: "tool_export",

@@ -64,11 +64,11 @@ export default function PrivacyPolicyPage() {
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-white">
-          Edito Privacy Policy & Security Architecture
+          EditsHub Privacy Policy & Security Architecture
         </h1>
 
         <p className="text-sm text-[#4b5563] dark:text-[#a1a1aa] leading-relaxed max-w-3xl">
-          At Edito, privacy is not an afterthought—it is the foundational architecture of everything we build.
+          At EditsHub, privacy is not an afterthought—it is the foundational architecture of everything we build.
           All audio, video, and image processing is executed entirely client-side on your own device.
         </p>
 
@@ -91,7 +91,7 @@ export default function PrivacyPolicyPage() {
               <strong>English:</strong> We do not keep, store, harvest, or transmit any user data. Your songs, videos, recordings, and images are processed strictly in your computer or phone’s temporary memory (RAM) and are NEVER sent to our servers.
             </p>
             <p className="text-xs text-[#374151] dark:text-[#d4d4d8] leading-relaxed font-mono">
-              <strong>हिंग्लिश / हिंदी:</strong> Edito 100% सुरक्षित है। हम किसी का कोई भी डेटा या मीडिया फाइल्स (ऑडियो, वीडियो, फोटो) अपने सर्वर पर नहीं रखते हैं। सब कुछ सीधे आपके ब्राउज़र में लोकली प्रोसेस होता है।
+              <strong>हिंग्लिश / हिंदी:</strong> EditsHub 100% सुरक्षित है। हम किसी का कोई भी डेटा या मीडिया फाइल्स (ऑडियो, वीडियो, फोटो) अपने सर्वर पर नहीं रखते हैं। सब कुछ सीधे आपके ब्राउज़र में लोकली प्रोसेस होता है।
             </p>
           </div>
         </div>
@@ -127,7 +127,7 @@ export default function PrivacyPolicyPage() {
             1. How Media Processing Works (Client-Side DSP & WebGPU)
           </h3>
           <p>
-            Unlike traditional cloud SaaS tools that force you to upload gigabytes of audio and video to remote data centers, Edito utilizes the modern WebAssembly (WASM), WebGPU, and Web Audio APIs. Neural models (Demucs v4, Spleeter, LaMa, and U2-Net) run as local weights directly within your browser’s execution sandbox.
+            Unlike traditional cloud SaaS tools that force you to upload gigabytes of audio and video to remote data centers, EditsHub utilizes the modern WebAssembly (WASM), WebGPU, and Web Audio APIs. Neural models (Demucs v4, Spleeter, LaMa, and U2-Net) run as local weights directly within your browser’s execution sandbox.
           </p>
         </section>
 
@@ -183,14 +183,14 @@ export default function PrivacyPolicyPage() {
           </h3>
           <p>
             If you have questions about our zero-data architecture or client-side privacy model, reach out via the in-app feedback modal or at{" "}
-            <span className="font-mono text-[#111827] dark:text-white">privacy@edito.studio</span>.
+            <span className="font-mono text-[#111827] dark:text-white">privacy@editshub.studio</span>.
           </p>
         </section>
       </div>
 
       <div className="pt-6 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between">
         <Link href="/" className="text-xs text-[#fb6b6a] hover:underline font-medium">
-          ← Return to Edito Studio
+          ← Return to EditsHub
         </Link>
         <Button
           onClick={() => {

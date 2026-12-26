@@ -412,7 +412,7 @@ export default function RemoveWatermarkPage() {
     if (!canvas) return;
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `edito_clean_${Date.now()}.png`;
+    a.download = `editshub_clean_${Date.now()}.png`;
     a.click();
     analytics.track({
       action: "tool_export",

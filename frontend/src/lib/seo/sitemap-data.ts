@@ -7,21 +7,15 @@ export interface SitemapEntry {
   priority?: number;
 }
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://edito.studio";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://editshub.studio";
 
 export function getSitemapRoutes(): SitemapEntry[] {
   const routes: SitemapEntry[] = [
     {
-      url: `${SITE_URL}`,
+      url: `${SITE_URL}/overview`,
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 1.0,
-    },
-    {
-      url: `${SITE_URL}/overview`,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 0.95,
     },
     {
       url: `${SITE_URL}/overview/audio-hub`,

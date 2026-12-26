@@ -35,7 +35,7 @@ export default async function Image({ params }: { params: Promise<{ tool: string
             fontFamily: "monospace",
           }}
         >
-          Free Online Audio Toolbox • Edito
+          Free Online Audio Toolbox • EditsHub
         </div>
 
         <h1

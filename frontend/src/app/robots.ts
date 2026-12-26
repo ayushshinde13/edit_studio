@@ -12,8 +12,10 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: [
           "/",
+          "/overview",
           "/stems",
           "/audio/",
+          "/video",
           "/creative/",
           "/studio",
           "/settings",
@@ -26,37 +28,43 @@ export default function robots(): MetadataRoute.Robots {
       // Allow OpenAI / ChatGPT search crawler
       {
         userAgent: "GPTBot",
-        allow: ["/", "/stems", "/audio/", "/creative/", "/llms.txt", "/llms-full.txt"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
         disallow: ["/admin/", "/api/"],
       },
       // Allow Anthropic Claude search crawler
       {
         userAgent: "ClaudeBot",
-        allow: ["/", "/stems", "/audio/", "/creative/", "/llms.txt", "/llms-full.txt"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
         disallow: ["/admin/", "/api/"],
       },
       // Allow Perplexity AI search crawler
       {
         userAgent: "PerplexityBot",
-        allow: ["/", "/stems", "/audio/", "/creative/", "/llms.txt", "/llms-full.txt"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
         disallow: ["/admin/", "/api/"],
       },
       // Allow Google Gemini & Vertex AI crawler
       {
         userAgent: "Google-Extended",
-        allow: ["/", "/stems", "/audio/", "/creative/", "/llms.txt", "/llms-full.txt"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
         disallow: ["/admin/", "/api/"],
       },
       // Allow Apple Intelligence crawler
       {
         userAgent: "Applebot-Extended",
-        allow: ["/", "/stems", "/audio/", "/creative/", "/llms.txt", "/llms-full.txt"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
+        disallow: ["/admin/", "/api/"],
+      },
+      // Allow ByteDance AI crawler
+      {
+        userAgent: "Bytespider",
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
         disallow: ["/admin/", "/api/"],
       },
       // Allow Common Crawl
       {
         userAgent: "CCBot",
-        allow: ["/", "/stems", "/audio/", "/creative/"],
+        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/"],
         disallow: ["/admin/", "/api/"],
       },
     ],

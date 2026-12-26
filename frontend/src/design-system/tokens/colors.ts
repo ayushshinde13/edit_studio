@@ -1,5 +1,5 @@
 /**
- * Edito Solid Color Tokens
+ * EditsHub Solid Color Tokens
  * Strict Neo-Minimalist SaaS palette inspired by Linear, Raycast, and Vercel.
  * STRICT RULE: No gradients, no blurs, no glowing halos. Pure solid colors.
  */

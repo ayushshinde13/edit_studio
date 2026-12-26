@@ -45,7 +45,7 @@ export function exportLogs(req, res) {
 
   if (format === "json") {
     res.setHeader("Content-Type", "application/json");
-    res.setHeader("Content-Disposition", `attachment; filename="edito_analytics_logs.json"`);
+    res.setHeader("Content-Disposition", `attachment; filename="editshub_analytics_logs.json"`);
     return res.status(200).send(JSON.stringify(items, null, 2));
   }
 
@@ -59,7 +59,7 @@ export function exportLogs(req, res) {
     .join("\n");
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="edito_logs_${Date.now()}.csv"`);
+  res.setHeader("Content-Disposition", `attachment; filename="editshub_logs_${Date.now()}.csv"`);
   res.status(200).send(headers + rows);
 }
 

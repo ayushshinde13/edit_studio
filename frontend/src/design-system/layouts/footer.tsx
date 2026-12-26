@@ -81,13 +81,13 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
             <Link href="/overview" className="flex items-center gap-2.5 group inline-flex">
               <Image
                 src="/logo1.png"
-                alt="Edito Logo"
+                alt="EditsHub Logo"
                 width={40}
                 height={25}
                 className="h-6.5 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
               />
               <span className="font-bold text-lg tracking-tight text-[var(--text-primary)] dark:text-white leading-none select-none">
-                Edito
+                EditsHub
               </span>
             </Link>
 
@@ -223,7 +223,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
       <div className="border-t border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b] py-4 px-4">
         <div className="container mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-muted)] dark:text-[#a1a1aa]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>© {new Date().getFullYear()} <strong className="text-[var(--text-primary)] dark:text-white font-medium">Edito</strong> Studio. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} <strong className="text-[var(--text-primary)] dark:text-white font-medium">EditsHub</strong>. All rights reserved.</span>
             <span>•</span>
             <Link href="/privacy" className="hover:text-[var(--accent-text)] dark:hover:text-[#fb6b6a] transition-colors font-medium">
               Privacy Policy (100% Zero-Data)

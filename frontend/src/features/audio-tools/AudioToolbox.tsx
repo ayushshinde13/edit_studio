@@ -1218,7 +1218,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         setExportProgress(5);
         try {
           const blob = await exportAudioBlobAsync(merged, effectiveExt, effectiveKbps, setExportProgress);
-          triggerBlobDownload(blob, `edito_merged_tracks_${Date.now()}.${effectiveExt}`);
+          triggerBlobDownload(blob, `editshub_merged_tracks_${Date.now()}.${effectiveExt}`);
         } finally {
           setIsExporting(false);
           setExportProgress(0);
@@ -1467,7 +1467,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         }
       });
 
-      let filename = `edito_${toolId}_${Date.now()}.${effectiveExt}`;
+      let filename = `editshub_${toolId}_${Date.now()}.${effectiveExt}`;
       if (toolId === "vocal-remover") {
         if (customStem === "instrumental" || vocalMuted || vocalVolume === 0) {
           filename = `${file?.name.replace(/\.[^/.]+$/, "") || "song"}_Karaoke_Instrumental.${exportExt}`;
@@ -1483,11 +1483,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } else if (toolId === "converter") {
         filename = `${file?.name.replace(/\.[^/.]+$/, "") || "audio"}_converted.${exportExt}`;
       } else if (toolId === "merger") {
-        filename = `edito_merged_tracks_${Date.now()}.${exportExt}`;
+        filename = `editshub_merged_tracks_${Date.now()}.${exportExt}`;
       } else if (toolId === "compress") {
         filename = `${file?.name.replace(/\.[^/.]+$/, "") || "audio"}_compressed.${exportExt}`;
       } else if (toolId === "mix") {
-        filename = `edito_multitrack_mix_${Date.now()}.${exportExt}`;
+        filename = `editshub_multitrack_mix_${Date.now()}.${exportExt}`;
       }
 
       triggerBlobDownload(blob, filename);

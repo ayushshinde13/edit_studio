@@ -97,14 +97,14 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
             <div className="flex items-center gap-2.5">
               <Image
                 src="/logo1.png"
-                alt="Edito Logo"
+                alt="EditsHub Logo"
                 width={34}
                 height={22}
                 className="h-5 w-auto object-contain"
                 priority
               />
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                Edito Admin
+                EditsHub Admin
                 <span className="text-[9px] font-mono px-1 rounded bg-[#fb6b6a]/10 text-[#fb6b6a] border border-[#fb6b6a]/30">
                   Staff
                 </span>
@@ -145,7 +145,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
           >
             <Image
               src="/logo1.png"
-              alt="Edito Logo"
+              alt="EditsHub Logo"
               width={34}
               height={22}
               className="h-5 w-auto object-contain shrink-0"
@@ -153,7 +153,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
             />
             {showLabels && (
               <span className="text-xs font-bold text-white flex items-center gap-1.5 whitespace-nowrap">
-                Edito Admin
+                EditsHub Admin
                 <span className="text-[9px] font-mono px-1 rounded bg-[#fb6b6a]/10 text-[#fb6b6a] border border-[#fb6b6a]/30">
                   Staff
                 </span>
@@ -332,7 +332,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs text-[#71717a] hidden sm:inline">Edito Admin /</span>
+              <span className="text-xs text-[#71717a] hidden sm:inline">EditsHub Admin /</span>
               <span className="text-xs sm:text-sm font-semibold text-white truncate">
                 {activeTitle}
               </span>

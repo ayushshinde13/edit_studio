@@ -3,9 +3,9 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import { AudioHubManual } from "@/components/AudioHubManual";
 
 export const metadata: Metadata = constructMetadata({
-  title: "Audio Hub User Manual & Guide — Edito Studio",
+  title: "Audio Hub User Manual & Guide — EditsHub",
   description:
-    "Step-by-step user manual for Edito's Audio Hub: Stem Separator, Vocal Remover, Audio Merger, Split Audio, Waveform Cutter, Mix, Speed, Volume & Format Converter.",
+    "Step-by-step user manual for EditsHub's Audio Hub: Stem Separator, Vocal Remover, Audio Merger, Split Audio, Waveform Cutter, Mix, Speed, Volume & Format Converter.",
   path: "/overview/audio-hub",
 });
 

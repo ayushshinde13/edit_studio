@@ -1,5 +1,5 @@
 /**
- * Edito Spacing Grid (4px base)
+ * EditsHub Spacing Grid (4px base)
  */
 
 export const spacing = {

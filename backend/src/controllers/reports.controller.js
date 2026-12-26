@@ -31,7 +31,7 @@ export async function createReport(req, res) {
   res.status(201).json({
     status: "received",
     reportId,
-    message: "Thank you for helping keep Edito safe. Our moderation system will review this report promptly.",
+    message: "Thank you for helping keep EditsHub safe. Our moderation system will review this report promptly.",
   });
 }
 

@@ -1,7 +1,7 @@
 {
-  "name": "edito-backend",
+  "name": "editshub-backend",
   "version": "1.0.0",
-  "description": "Express.js backend service for Edito Browser Studio",
+  "description": "Express.js backend service for EditsHub Browser Studio",
   "main": "server.js",
   "type": "module",
   "scripts": {

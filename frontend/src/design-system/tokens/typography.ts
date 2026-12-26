@@ -1,5 +1,5 @@
 /**
- * Edito Typography System
+ * EditsHub Typography System
  * High legibility sans-serif scales exceeding WCAG AAA (> 4.5:1 text-to-background contrast).
  */
 

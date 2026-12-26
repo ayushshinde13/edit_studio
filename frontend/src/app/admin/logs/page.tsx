@@ -135,7 +135,7 @@ export default function AdminLogsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `edito_analytics_logs_${Date.now()}.${format}`;
+      a.download = `editshub_analytics_logs_${Date.now()}.${format}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -360,7 +360,7 @@ export default function AdminLogsPage() {
               {logs.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-xs text-[#a1a1aa]">
-                    No activity logs recorded yet. Events will appear here in real time as visitors use Edito tools.
+                    No activity logs recorded yet. Events will appear here in real time as visitors use EditsHub tools.
                   </td>
                 </tr>
               ) : (

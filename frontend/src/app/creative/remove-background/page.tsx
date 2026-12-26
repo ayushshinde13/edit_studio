@@ -321,7 +321,7 @@ export default function BackgroundRemoverPage() {
     if (!canvas) return;
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `edito_${activeImage?.name?.replace(/\.[^/.]+$/, "") || "cutout"}_nobg.png`;
+    a.download = `editshub_${activeImage?.name?.replace(/\.[^/.]+$/, "") || "cutout"}_nobg.png`;
     a.click();
     analytics.track({
       action: "tool_export",

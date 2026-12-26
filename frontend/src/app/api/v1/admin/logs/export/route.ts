@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
         headers: {
           "Content-Type":
             format === "json" ? "application/json" : "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="edito_analytics_logs.${format === "json" ? "json" : "csv"}"`,
+          "Content-Disposition": `attachment; filename="editshub_analytics_logs.${format === "json" ? "json" : "csv"}"`,
         },
       });
     }
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(JSON.stringify(items, null, 2), {
       headers: {
         "Content-Type": "application/json",
-        "Content-Disposition": 'attachment; filename="edito_analytics_logs.json"',
+        "Content-Disposition": 'attachment; filename="editshub_analytics_logs.json"',
       },
     });
   }
@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="edito_analytics_logs.csv"',
+      "Content-Disposition": 'attachment; filename="editshub_analytics_logs.csv"',
     },
   });
 }

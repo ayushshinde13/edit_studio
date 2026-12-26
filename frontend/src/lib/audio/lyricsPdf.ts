@@ -171,10 +171,10 @@ export async function downloadLyricsPdf({
       ctx.fillStyle = "#fb6b6a";
       ctx.fillRect(marginX, marginTop, 36 * scale, 3 * scale);
 
-      // Edito branding label
+      // EditsHub branding label
       ctx.fillStyle = "#fb6b6a";
       ctx.font = `bold ${9 * scale}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-      ctx.fillText("EDITO STUDIO  •  OFFICIAL LYRICS SHEET", marginX + 44 * scale, marginTop + 4 * scale);
+      ctx.fillText("EDITSHUB  •  OFFICIAL LYRICS SHEET", marginX + 44 * scale, marginTop + 4 * scale);
 
       // Title
       ctx.fillStyle = "#111827";
@@ -247,7 +247,7 @@ export async function downloadLyricsPdf({
 
     ctx.fillStyle = "#9ca3af";
     ctx.font = `${9 * scale}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-    ctx.fillText("Generated with Edito — Free In-Browser Music & Creative Suite", marginX, footerY);
+    ctx.fillText("Generated with EditsHub — Free In-Browser Music & Creative Suite", marginX, footerY);
 
     const pageStr = `Page ${pageIdx + 1} of ${totalPages}`;
     const pageMetrics = ctx.measureText(pageStr);

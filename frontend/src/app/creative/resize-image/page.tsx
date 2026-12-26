@@ -213,7 +213,7 @@ export default function ResizeImagePage() {
 
       const zipped = zipSync(zipData);
       const zipBlob = new Blob([zipped as unknown as BlobPart], { type: "application/zip" });
-      triggerBlobDownload(zipBlob, `edito_resized_batch_${Date.now()}.zip`);
+      triggerBlobDownload(zipBlob, `editshub_resized_batch_${Date.now()}.zip`);
       analytics.track({ action: "tool_export", tool: "resize-image", category: "image" });
     } catch (e) {
       console.error(e);

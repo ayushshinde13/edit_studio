@@ -1,6 +1,6 @@
-# Edito Express.js Backend Service
+# EditsHub Express.js Backend Service
 
-A high-performance, decoupled Express.js backend for the **Edito Browser Studio** media platform, built strictly in JavaScript (ES Modules).
+A high-performance, decoupled Express.js backend for the **EditsHub Browser Studio** media platform, built strictly in JavaScript (ES Modules).
 
 ---
 

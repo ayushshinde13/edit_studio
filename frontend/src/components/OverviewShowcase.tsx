@@ -109,7 +109,7 @@ export function OverviewShowcase() {
     {
       step: "02",
       title: "Process in Real Time",
-      desc: "Edito runs Web Audio DSP, ONNX WASM models, Canvas 2D shaders, and FFmpeg/WebCodecs hardware-accelerated pipelines locally.",
+      desc: "EditsHub runs Web Audio DSP, ONNX WASM models, Canvas 2D shaders, and FFmpeg/WebCodecs hardware-accelerated pipelines locally.",
       icon: Cpu,
     },
     {
@@ -146,7 +146,7 @@ export function OverviewShowcase() {
         />
 
         <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Left Hero Copy & About Edito */}
+          {/* Left Hero Copy & About EditsHub */}
           <div className="lg:col-span-7 space-y-5">
             <div className="animate-fade-up inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] border border-[var(--border)] dark:border-[#27272a] bg-[#F1EDE4] dark:bg-[#18181c] text-[11px] font-mono text-[var(--text-body)] dark:text-[#a1a1aa]">
               <span className="relative flex h-2 w-2">
@@ -163,7 +163,7 @@ export function OverviewShowcase() {
 
             <div className="animate-fade-up animate-delay-2 space-y-2.5 max-w-xl">
               <p className="text-sm sm:text-base text-[var(--text-body)] dark:text-[#f4f4f5] font-medium leading-relaxed">
-                <strong className="text-[var(--text-primary)] dark:text-[#f4f4f5]">Edito</strong> is a fast, privacy-first web creative suite built for musicians, podcasters, designers, and video editors — combining 20+ studio utilities in one clean workspace without queues, watermarks, or paywalls.
+                <strong className="text-[var(--text-primary)] dark:text-[#f4f4f5]">EditsHub</strong> is a fast, privacy-first web creative suite built for musicians, podcasters, designers, and video editors — combining 20+ studio utilities in one clean workspace without queues, watermarks, or paywalls.
               </p>
               <p className="text-xs sm:text-sm text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
                 Separate song stems, isolate karaoke vocals, merge or split audio tracks, remove photo and video watermarks, cut out image backgrounds, and batch-resize media right on your own device using Web Audio, WebAssembly, and WebGPU — with zero sign-up and zero data ever leaving your browser.
@@ -223,7 +223,7 @@ export function OverviewShowcase() {
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] dark:bg-[#fb6b6a]" />
                   <span className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
-                    Edito Studio Workspace
+                    EditsHub Workspace
                   </span>
                 </div>
                 <Badge
@@ -359,20 +359,20 @@ export function OverviewShowcase() {
       </ScrollReveal>
 
       {/* ===================================================================== */}
-      {/* ABOUT EDITO & HOW IT WORKS (3-STEP ANIMATED WORKFLOW)                 */}
+      {/* ABOUT EDITSHUB & HOW IT WORKS (3-STEP ANIMATED WORKFLOW)              */}
       {/* ===================================================================== */}
       <section className="space-y-5">
         <ScrollReveal direction="left">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[var(--accent-text)] dark:text-[#fb6b6a] uppercase tracking-wider mb-1">
               <Sliders className="h-3.5 w-3.5" />
-              <span>About Edito • How It Works</span>
+              <span>About EditsHub • How It Works</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5]">
               Built to Replace Slow, Upload-Heavy Cloud Editors
             </h2>
             <p className="text-xs sm:text-sm text-[var(--text-muted)] dark:text-[#a1a1aa] mt-1 leading-relaxed">
-              Most online editors force you to upload personal songs, family photos, and raw video clips to remote servers just to trim a track or remove a background. Edito runs the entire studio directly inside your browser for instant speed and total privacy.
+              Most online editors force you to upload personal songs, family photos, and raw video clips to remote servers just to trim a track or remove a background. EditsHub runs the entire studio directly inside your browser for instant speed and total privacy.
             </p>
           </div>
         </ScrollReveal>
@@ -497,14 +497,14 @@ export function OverviewShowcase() {
       </section>
 
       {/* ===================================================================== */}
-      {/* EDITO VS CLOUD EDITORS COMPARISON                                     */}
+      {/* EDITSHUB VS CLOUD EDITORS COMPARISON                                  */}
       {/* ===================================================================== */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ScrollReveal direction="left" delayMs={60}>
           <Card className="h-full p-5 border-[#9ED9B5] dark:border-[#10b981]/30 bg-[#E6F6EC] dark:bg-[#10b981]/10 space-y-3 hover:-translate-y-0.5 transition-transform duration-300">
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-[var(--text-primary)] dark:text-[#f4f4f5]">
-                Edito Browser Studio
+                EditsHub Browser Studio
               </span>
               <Badge className="bg-[#0F6B3F] dark:bg-[#10b981] text-white text-[10px]">Client-Side</Badge>
             </div>

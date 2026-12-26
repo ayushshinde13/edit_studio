@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
-export const alt = "Edito - Free In-Browser Music & Creative Studio";
+export const alt = "EditsHub - Free In-Browser Music & Creative Studio";
 export const size = {
   width: 1200,
   height: 630,

@@ -3,7 +3,7 @@
 export async function getProfile(req, res) {
   const user = req.user || {
     id: "user_guest",
-    email: "guest@edito.local",
+    email: "guest@editshub.local",
     displayName: "Guest Creator",
   };
 

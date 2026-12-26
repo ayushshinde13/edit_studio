@@ -31,7 +31,7 @@ export async function signUpload(req, res) {
   const uploadToken = crypto.randomBytes(16).toString("hex");
 
   // In production, this would be a presigned S3/R2/Supabase Storage PUT URL
-  const signedUploadUrl = `https://storage.edito.local/uploads/${assetId}?token=${uploadToken}&expires=3600`;
+  const signedUploadUrl = `https://storage.editshub.local/uploads/${assetId}?token=${uploadToken}&expires=3600`;
 
   res.json({
     assetId,

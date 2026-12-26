@@ -1,14 +1,14 @@
-# Edito Studio — Comprehensive Technical & Capability Documentation
+# EditsHub — Comprehensive Technical & Capability Documentation
 
 ## System Architecture
-Edito is an offline-capable, client-side web application built with Next.js, WebAssembly (FFmpeg / libmp3lame / Web Audio API), WebGPU (ONNX Runtime Web), and HTML5 Canvas.
-It does not transmit, store, or process user audio or images on remote cloud servers. All digital signal processing (DSP) and machine learning inference run directly inside the user's browser runtime.
+EditsHub is an offline-capable, client-side web application built with Next.js, WebAssembly (FFmpeg / libmp3lame / Web Audio API), WebGL shaders, WebGPU (ONNX Runtime Web), and HTML5 Canvas.
+It does not transmit, store, or process user audio, photos, or videos on remote cloud servers. All digital signal processing (DSP), shaders, and machine learning inference run directly inside the user's browser runtime.
 
 ## SEO, AEO & GEO Specification
-- Canonical Base URL: https://edito.studio
-- Primary Schema Markup: WebSite (with SearchAction), Organization, WebApplication, BreadcrumbList, FAQPage
-- Sitemap: https://edito.studio/sitemap.xml
-- Robots Policy: Permissive for all standard search crawlers and automated search agents (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot).
+- Canonical Base URL: https://editshub.studio
+- Primary Schema Markup: WebSite (with SearchAction), Organization, WebApplication, BreadcrumbList
+- Sitemap: https://editshub.studio/sitemap.xml
+- Robots Policy: Permissive for standard search crawlers and automated AI search agents (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, Bytespider, CCBot).
 
 ## Tool Specifications
 
@@ -34,10 +34,12 @@ It does not transmit, store, or process user audio or images on remote cloud ser
 ### 5. Audio Converter (/audio/converter)
 - Supported Target Formats: MP3 (up to 320kbps), WAV (lossless 16-bit PCM), AAC, FLAC, OGG, M4A.
 
-### 6. Creative Visual Tools (/creative/*)
+### 6. Creative Photo & Video Tools (/creative/*)
+- Photo Studio (/creative/photo-editor): Canvas cropping, 90-degree rotations, brightness/contrast/saturation filters, frames, 4K stickers, text annotations.
 - Background Remover (/creative/remove-background): Subject extraction with color replacement or transparent PNG export. Multi-image queue.
-- Photo Editor (/creative/photo-editor): Canvas cropping, 90-degree rotations, brightness/contrast/saturation filters, text annotations.
-- Bulk Image Resizer (/creative/resize-image): Lanczos3 downscaling, exact dimensions or target file size in KB, social media dimension presets, ZIP export.
+- Bulk Image Resizer (/creative/resize-image): Lanczos3 downscaling, exact dimensions or % scaling, format conversion (JPG/PNG/WEBP), quality slider, ZIP export.
 - Watermark Remover (/creative/remove-watermark): Local canvas inpainting brush to remove stamps, logos, and unwanted objects.
+- Video Studio (/creative/video-studio): Timeline editor with 39 animated text presets, 46 WebGL filters, 28 modular WebGL effects, Adjust Colors + Blend Mode compositing.
+- Video Trimmer (/creative/video-editor): Precision start/end trim markers, speed control, and MP4 export via FFmpeg WASM.
 - Video Watermark Remover (/creative/remove-video-watermark): Client-side video canvas delogo inpainting.
 - Video Resizer (/creative/resize-video): Client-side video dimension & aspect ratio converter (9:16, 16:9, 1:1, 4:5, custom pixels) with blur backdrop, crop, and stretch framing modes.

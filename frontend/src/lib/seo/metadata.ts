@@ -23,7 +23,7 @@ export function constructMetadata({
   const url = `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const defaultImage = imagePath ? `${SITE_URL}${imagePath}` : `${SITE_URL}/opengraph-image`;
 
-  const displayTitle = title.startsWith("Edito") ? title : `Edito | ${title}`;
+  const displayTitle = title.startsWith("EditsHub") ? title : `EditsHub | ${title}`;
 
   return {
     title: displayTitle,
@@ -44,7 +44,7 @@ export function constructMetadata({
       title,
       description,
       url,
-      siteName: "Edito Studio",
+      siteName: "EditsHub",
       images: [
         {
           url: defaultImage,
@@ -60,7 +60,7 @@ export function constructMetadata({
       title,
       description,
       images: [defaultImage],
-      creator: "@editostudio",
+      creator: "@editshub",
     },
     robots: noIndex
       ? {

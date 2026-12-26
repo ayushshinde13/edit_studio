@@ -1637,7 +1637,7 @@ export default function ImageEditorPage() {
     const a = document.createElement("a");
     a.href = targetCanvas.toDataURL(exportFormat, q);
     const base = fileName.replace(/\.[^/.]+$/, "") || "photo";
-    a.download = `edito_${base}_${Date.now()}.${ext}`;
+    a.download = `editshub_${base}_${Date.now()}.${ext}`;
     a.click();
     analytics.track({ action: "tool_export", tool: "image_editor", category: "image" });
   };

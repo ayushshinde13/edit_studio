@@ -78,7 +78,7 @@ function recomputeWeeklyMetrics(summary) {
 }
 
 /**
- * In-Memory Database Store for Edito Express Backend
+ * In-Memory Database Store for EditsHub Express Backend
  * Implements the full data model from PRD Section 16.4 & 17.10
  */
 

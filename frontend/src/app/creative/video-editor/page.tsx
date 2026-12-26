@@ -457,7 +457,7 @@ export default function VideoEditorPage() {
         return;
       }
 
-      const outputFileName = `edito_trimmed_${Date.now()}.${result.extension}`;
+      const outputFileName = `editshub_trimmed_${Date.now()}.${result.extension}`;
       const downloadUrl = URL.createObjectURL(result.blob);
       exportedUrlRef.current = downloadUrl;
       setExportedClip({

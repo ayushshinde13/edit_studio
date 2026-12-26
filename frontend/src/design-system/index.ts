@@ -1,5 +1,5 @@
 /**
- * Centralized Edito Design System Barrel
+ * Centralized EditsHub Design System Barrel
  */
 
 export * from "./tokens/colors";

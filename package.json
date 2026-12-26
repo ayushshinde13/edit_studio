@@ -1,8 +1,8 @@
 {
-  "name": "edit_studio",
+  "name": "editshub",
   "version": "1.0.0",
   "private": true,
-  "description": "Edito - Decoupled Monorepo with Client-Side Frontend and Express Backend",
+  "description": "EditsHub - Decoupled Monorepo with Client-Side Frontend and Express Backend",
   "scripts": {
     "install:frontend": "npm --prefix frontend install",
     "install:backend": "npm --prefix backend install",

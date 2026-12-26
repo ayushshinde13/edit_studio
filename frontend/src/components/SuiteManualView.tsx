@@ -87,7 +87,7 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
     titlePrefix: "Audio Hub",
     titleAccent: "User Manual & Guide",
     description:
-      "Complete guide to every category inside Edito's Audio Engineering Suite — covering how to use each tool step by step, how the browser DSP & neural separation engines work under the hood, and supported export formats.",
+      "Complete guide to every category inside EditsHub's Audio Engineering Suite — covering how to use each tool step by step, how the browser DSP & neural separation engines work under the hood, and supported export formats.",
     primaryCta: { label: "Open Audio Hub Toolbox", href: "/audio", icon: Waves },
     secondaryCta: { label: "Launch Stem Separator", href: "/stems", icon: AudioLines },
     sidebarPrivacyTitle: "100% Client-Side Audio",
@@ -330,7 +330,7 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
         title: "Studio Practice & Workspace Features",
         subtitle: "Metronome • Lead-In Count-In • Chords • Synced Lyrics • Local Projects",
         description:
-          "Built-in rehearsal, musician practice, and project management features inside Edito's Stem Studio, Vocal Remover, and Local Projects workspace.",
+          "Built-in rehearsal, musician practice, and project management features inside EditsHub's Stem Studio, Vocal Remover, and Local Projects workspace.",
         tools: [
           {
             id: "multitrack-metronome",
@@ -372,7 +372,7 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
             tagline: "Sing with auto-synced karaoke lyrics (Hinglish/Hindi), custom notes & 1-click backing tracks.",
             icon: FileText,
             howToUse: [
-              "Upload a track in Vocal Remover or Stem Separator — Edito automatically fetches synced lyrics when available.",
+              "Upload a track in Vocal Remover or Stem Separator — EditsHub automatically fetches synced lyrics when available.",
               "Switch cleanly between Hinglish and Hindi script views, edit personal Song Notes, or export a formatted Lyrics PDF.",
               "Use 1-Click Backing Track presets to instantly mute lead singing and sing along.",
             ],
@@ -406,7 +406,7 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
     titlePrefix: "Creative Photo",
     titleAccent: "User Manual & Guide",
     description:
-      "Step-by-step documentation for every photo tool in Edito's Creative Studio — from subject background extraction and touch-up brushes to watermark inpainting, bulk Lanczos3 resizing, collages, shaders, and portrait retouch.",
+      "Step-by-step documentation for every photo tool in EditsHub's Creative Studio — from subject background extraction and touch-up brushes to watermark inpainting, bulk Lanczos3 resizing, collages, shaders, and portrait retouch.",
     primaryCta: { label: "Open Creative Studio", href: "/creative", icon: Sparkles },
     secondaryCta: { label: "Launch BG Remover", href: "/creative/remove-background", icon: Wand2 },
     sidebarPrivacyTitle: "100% Client-Side Images",
@@ -605,7 +605,7 @@ const MANUAL_CONFIGS: Record<SuiteManualKind, SuiteManualConfig> = {
     titlePrefix: "Video Editing Suite",
     titleAccent: "User Manual & Guide",
     description:
-      "Complete guide to Edito's browser-based Video Studio — covering logo & watermark delogo cloning, social aspect ratio resizing (9:16, 16:9, 1:1), clip trimming & speed control, and MP3/WAV audio extraction.",
+      "Complete guide to EditsHub's browser-based Video Studio — covering logo & watermark delogo cloning, social aspect ratio resizing (9:16, 16:9, 1:1), clip trimming & speed control, and MP3/WAV audio extraction.",
     primaryCta: { label: "Open Video Studio", href: "/video", icon: Video },
     secondaryCta: { label: "Video Resizer", href: "/creative/resize-video", icon: Maximize },
     sidebarPrivacyTitle: "100% Client-Side Video",

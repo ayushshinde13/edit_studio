@@ -5,7 +5,6 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import {
   generateSoftwareApplicationSchema,
   generateBreadcrumbSchema,
-  generateFAQSchema,
 } from "@/lib/seo/schema";
 import { TOOLS } from "@/config/tools";
 import { Sparkles, Shield, Cpu, Zap } from "lucide-react";
@@ -26,7 +25,6 @@ export default function StemSeparatorPage() {
     { name: "Home", path: "/" },
     { name: "Stem Separator", path: "/stems" },
   ]);
-  const faqSchema = generateFAQSchema(stemTool.faqs || []);
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
@@ -37,10 +35,6 @@ export default function StemSeparatorPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
 
       {/* Header Banner */}
@@ -71,7 +65,7 @@ export default function StemSeparatorPage() {
               Zero File Uploads
             </h3>
             <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-normal">
-              Unlike cloud-based stem separators that store your private tracks on third-party servers, Edito runs ONNX models directly inside your browser memory.
+              Unlike cloud-based stem separators that store your private tracks on third-party servers, EditsHub runs ONNX models directly inside your browser memory.
             </p>
           </Card>
 
