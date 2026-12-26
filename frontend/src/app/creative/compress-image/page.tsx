@@ -71,6 +71,8 @@ export default function CompressImagePage() {
   const [format, setFormat] = React.useState<"image/webp" | "image/jpeg" | "image/png">("image/webp");
   const [maxDimension, setMaxDimension] = React.useState<number>(0);
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
+  const [progressCount, setProgressCount] = React.useState<{ done: number; total: number } | null>(null);
   const [isDone, setIsDone] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [compareItemId, setCompareItemId] = React.useState<string | null>(null);
@@ -159,89 +161,88 @@ export default function CompressImagePage() {
 
   const settingsKey = `${mode}|${qualityPercent}|${targetSizeKB}|${format}|${maxDimension}`;
 
-  // Debounced live compression preview across queued images
+  // Debounced cooperative live compression preview across queued images
   React.useEffect(() => {
     const snapshot = itemsRef.current;
-    if (snapshot.length === 0) return;
-    let cancelled = false;
+    if (snapshot.length === 0) {
+      setIsProcessing(false);
+      setProgressCount(null);
+      return;
+    }
+
+    const signal = { cancelled: false };
     setIsDone(false);
+    setStatusMessage(null);
 
     const timer = setTimeout(async () => {
       setIsProcessing(true);
+      setProgressCount({ done: 0, total: snapshot.length });
       try {
-        const resultsById = new Map<
-          string,
-          {
-            compressedBlob: Blob;
-            compressedUrl: string;
-            compressedWidth: number;
-            compressedHeight: number;
-            compressedBytes: number;
-            usedQuality: number;
-            keptOriginal?: boolean;
-            compressedKey: string;
-          }
-        >();
+        for (let i = 0; i < snapshot.length; i++) {
+          if (signal.cancelled) break;
+          const item = snapshot[i];
+          try {
+            const img = await loadImage(item.previewUrl);
+            if (signal.cancelled) break;
+            const res = await compressImage(img, {
+              mode,
+              format,
+              quality: qualityPercent / 100,
+              targetSizeKB: mode === "targetSize" ? Math.max(1, targetSizeKB) : undefined,
+              maxDimension: maxDimension > 0 ? maxDimension : undefined,
+              originalBlob: item.file,
+              originalType: item.file.type,
+              signal,
+            });
+            if (signal.cancelled) break;
 
-        await Promise.all(
-          snapshot.map(async (item) => {
-            try {
-              const img = await loadImage(item.previewUrl);
-              const res = await compressImage(img, {
-                mode,
-                format,
-                quality: qualityPercent / 100,
-                targetSizeKB: mode === "targetSize" ? Math.max(1, targetSizeKB) : undefined,
-                maxDimension: maxDimension > 0 ? maxDimension : undefined,
-                originalBlob: item.file,
-                originalType: item.file.type,
-              });
-              if (cancelled) return;
-              const compressedUrl = URL.createObjectURL(res.blob);
-              resultsById.set(item.id, {
-                compressedBlob: res.blob,
-                compressedUrl,
-                compressedWidth: res.width,
-                compressedHeight: res.height,
-                compressedBytes: res.blob.size,
-                usedQuality: res.usedQuality,
-                keptOriginal: res.keptOriginal,
-                compressedKey: settingsKey,
-              });
-            } catch {
-              // Keep existing item data on individual failure
-            }
-          })
-        );
-
-        if (cancelled) {
-          for (const res of resultsById.values()) {
-            URL.revokeObjectURL(res.compressedUrl);
+            const compressedUrl = URL.createObjectURL(res.blob);
+            setItems((prev) =>
+              prev.map((curr) => {
+                if (curr.id !== item.id) return curr;
+                if (curr.compressedUrl) URL.revokeObjectURL(curr.compressedUrl);
+                return {
+                  ...curr,
+                  compressedBlob: res.blob,
+                  compressedUrl,
+                  compressedWidth: res.width,
+                  compressedHeight: res.height,
+                  compressedBytes: res.blob.size,
+                  usedQuality: res.usedQuality,
+                  keptOriginal: res.keptOriginal,
+                  compressedKey: settingsKey,
+                };
+              })
+            );
+          } catch {
+            // Keep existing item state on cancellation or individual error
           }
-          return;
+          if (!signal.cancelled) {
+            setProgressCount({ done: i + 1, total: snapshot.length });
+            await new Promise((r) => setTimeout(r, 0));
+          }
         }
-
-        setItems((prev) =>
-          prev.map((item) => {
-            const next = resultsById.get(item.id);
-            if (!next) return item;
-            if (item.compressedUrl) URL.revokeObjectURL(item.compressedUrl);
-            return { ...item, ...next };
-          })
-        );
-        setIsDone(true);
+        if (!signal.cancelled) {
+          setIsDone(true);
+        }
       } finally {
-        if (!cancelled) setIsProcessing(false);
+        if (!signal.cancelled) {
+          setIsProcessing(false);
+          setProgressCount(null);
+        }
       }
-    }, 220);
+    }, 180);
 
     return () => {
-      cancelled = true;
+      signal.cancelled = true;
       clearTimeout(timer);
     };
   }, [itemsSignature, mode, qualityPercent, targetSizeKB, format, maxDimension, settingsKey]);
 
-  const getExt = () => (format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png");
+  const getExtFor = (fmt: "image/webp" | "image/jpeg" | "image/png") =>
+    fmt === "image/jpeg" ? "jpg" : fmt === "image/webp" ? "webp" : "png";
+
+  const getExt = () => getExtFor(format);
 
   const triggerDownloadBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -254,11 +255,14 @@ export default function CompressImagePage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const compressItemFresh = async (item: CompressImageItem) => {
+  const compressItemFresh = async (
+    item: CompressImageItem,
+    targetFormat: "image/webp" | "image/jpeg" | "image/png" = format
+  ) => {
     const img = await loadImage(item.previewUrl);
     return compressImage(img, {
       mode,
-      format,
+      format: targetFormat,
       quality: qualityPercent / 100,
       targetSizeKB: mode === "targetSize" ? Math.max(1, targetSizeKB) : undefined,
       maxDimension: maxDimension > 0 ? maxDimension : undefined,
@@ -267,41 +271,92 @@ export default function CompressImagePage() {
     });
   };
 
-  const handleDownloadSingle = async (item: CompressImageItem) => {
-    const baseName = item.file.name.replace(/\.[^/.]+$/, "");
-    const ext = getExt();
-    if (item.compressedBlob && item.compressedKey === settingsKey) {
-      triggerDownloadBlob(item.compressedBlob, `${baseName}_compressed.${ext}`);
-      analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
-      return;
+  const getItemBlobForFormat = async (
+    item: CompressImageItem,
+    targetFormat: "image/webp" | "image/jpeg" | "image/png"
+  ): Promise<Blob> => {
+    if (targetFormat === format && item.compressedBlob && item.compressedKey === settingsKey) {
+      return item.compressedBlob;
     }
-    const res = await compressItemFresh(item);
-    triggerDownloadBlob(res.blob, `${baseName}_compressed.${ext}`);
-    analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
+    const res = await compressItemFresh(item, targetFormat);
+    return res.blob;
   };
 
-  const handleDownloadAll = async () => {
-    if (items.length === 0) return;
-    setIsProcessing(true);
+  const handleDownloadSingle = async (
+    item: CompressImageItem,
+    targetFormat: "image/webp" | "image/jpeg" | "image/png" = format
+  ) => {
+    setIsExporting(true);
     try {
-      const ext = getExt();
-      if (items.length === 1) {
-        await handleDownloadSingle(items[0]);
-        setStatusMessage("Compressed image downloaded!");
-        return;
+      const baseName = item.file.name.replace(/\.[^/.]+$/, "");
+      const ext = getExtFor(targetFormat);
+      const blob = await getItemBlobForFormat(item, targetFormat);
+      triggerDownloadBlob(blob, `${baseName}_compressed.${ext}`);
+      analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
+      setStatusMessage(`Downloaded ${ext.toUpperCase()} image!`);
+    } catch (err) {
+      console.error(err);
+      setStatusMessage("Failed to download compressed image");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleDownloadAsFormat = async (
+    targetFormat: "image/webp" | "image/jpeg" | "image/png" = format
+  ) => {
+    if (items.length === 0) return;
+    setIsExporting(true);
+    const ext = getExtFor(targetFormat);
+    setStatusMessage(
+      items.length > 1
+        ? `Preparing ${items.length} ${ext.toUpperCase()} downloads...`
+        : `Preparing ${ext.toUpperCase()} download...`
+    );
+    try {
+      const prepared: Array<{ blob: Blob; filename: string }> = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const blob = await getItemBlobForFormat(item, targetFormat);
+        const baseName = item.file.name.replace(/\.[^/.]+$/, "");
+        prepared.push({
+          blob,
+          filename: `${baseName}_compressed.${ext}`,
+        });
       }
 
+      for (let i = 0; i < prepared.length; i++) {
+        if (i > 0) {
+          await new Promise((r) => setTimeout(r, 140));
+        }
+        triggerDownloadBlob(prepared[i].blob, prepared[i].filename);
+      }
+      analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
+      setStatusMessage(
+        items.length > 1
+          ? `Downloaded ${items.length} compressed ${ext.toUpperCase()} images!`
+          : `Downloaded ${ext.toUpperCase()} image!`
+      );
+    } catch (err) {
+      console.error(err);
+      setStatusMessage("Failed to download compressed images");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleDownloadZip = async (
+    targetFormat: "image/webp" | "image/jpeg" | "image/png" = format
+  ) => {
+    if (items.length === 0) return;
+    setIsExporting(true);
+    const ext = getExtFor(targetFormat);
+    setStatusMessage(`Creating ZIP (${ext.toUpperCase()}) for ${items.length} ${items.length === 1 ? "photo" : "photos"}...`);
+    try {
       const filesMap: Record<string, Uint8Array> = {};
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        let blob =
-          item.compressedBlob && item.compressedKey === settingsKey
-            ? item.compressedBlob
-            : undefined;
-        if (!blob) {
-          const res = await compressItemFresh(item);
-          blob = res.blob;
-        }
+        const blob = await getItemBlobForFormat(item, targetFormat);
         const baseName = item.file.name.replace(/\.[^/.]+$/, "");
         const uniqueName = filesMap[`${baseName}.${ext}`]
           ? `${baseName}_${i + 1}.${ext}`
@@ -316,15 +371,15 @@ export default function CompressImagePage() {
       ) as ArrayBuffer;
       triggerDownloadBlob(
         new Blob([zipBuffer], { type: "application/zip" }),
-        `compressed_images_${items.length}.zip`
+        `compressed_images_${items.length}_${ext}.zip`
       );
       analytics.track({ action: "tool_export", tool: "compress_image", category: "image" });
-      setStatusMessage(`Downloaded ZIP of ${items.length} compressed images!`);
+      setStatusMessage(`Downloaded ZIP of ${items.length} ${ext.toUpperCase()} ${items.length === 1 ? "image" : "images"}!`);
     } catch (err) {
       console.error(err);
-      setStatusMessage("Failed to export compressed images");
+      setStatusMessage("Failed to export ZIP archive");
     } finally {
-      setIsProcessing(false);
+      setIsExporting(false);
     }
   };
 
@@ -360,7 +415,7 @@ export default function CompressImagePage() {
         </div>
 
         {items.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -370,22 +425,25 @@ export default function CompressImagePage() {
               Clear All
             </Button>
             <Button
-              onClick={handleDownloadAll}
-              disabled={isProcessing}
+              variant="outline"
+              onClick={() => handleDownloadAsFormat(format)}
+              disabled={isExporting}
+              size="sm"
+              className="text-xs h-8 border-[#e5e7eb] dark:border-[#27272a]"
+            >
+              <Download className="h-3.5 w-3.5 mr-1.5" />
+              {items.length > 1
+                ? `Download All (${getExt().toUpperCase()})`
+                : `Download ${getExt().toUpperCase()}`}
+            </Button>
+            <Button
+              onClick={() => handleDownloadZip(format)}
+              disabled={isExporting}
               size="sm"
               className="text-xs h-8 bg-[#fb6b6a] hover:bg-[#e55352] text-white"
             >
-              {items.length > 1 ? (
-                <>
-                  <FolderArchive className="h-3.5 w-3.5 mr-1.5" />
-                  Download ZIP ({items.length})
-                </>
-              ) : (
-                <>
-                  <Download className="h-3.5 w-3.5 mr-1.5" />
-                  Download Compressed
-                </>
-              )}
+              <FolderArchive className="h-3.5 w-3.5 mr-1.5" />
+              {isExporting ? "Creating ZIP..." : `Download ZIP (${items.length})`}
             </Button>
           </div>
         )}
@@ -426,7 +484,13 @@ export default function CompressImagePage() {
                 <div>
                   <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
                     {items.length} {items.length === 1 ? "Photo" : "Photos"} Ready
-                    {isProcessing ? " • Compressing..." : isDone ? " • Compressed" : ""}
+                    {isProcessing
+                      ? progressCount
+                        ? ` • Compressing ${progressCount.done}/${progressCount.total}...`
+                        : " • Compressing..."
+                      : isDone
+                      ? " • Compressed"
+                      : ""}
                   </div>
                   <div className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
                     {formatBytes(totalOriginalBytes)} &rarr;{" "}
@@ -534,7 +598,7 @@ export default function CompressImagePage() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleDownloadSingle(item)}
-                        disabled={isProcessing}
+                        disabled={isExporting}
                         className="h-7 px-2.5 text-[11px] border-[#e5e7eb] dark:border-[#27272a]"
                         title="Download Compressed File"
                       >
@@ -651,13 +715,13 @@ export default function CompressImagePage() {
                     <Input
                       type="number"
                       min={1}
-                      max={10240}
+                      max={51200}
                       value={targetSizeInput}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setTargetSizeInput(raw);
                         const parsed = Math.round(Number(raw));
-                        if (raw !== "" && Number.isFinite(parsed) && parsed >= 1 && parsed <= 10240) {
+                        if (raw !== "" && Number.isFinite(parsed) && parsed >= 1 && parsed <= 51200) {
                           setTargetSizeKB(parsed);
                         }
                       }}
@@ -665,7 +729,7 @@ export default function CompressImagePage() {
                         const parsed = Math.round(Number(targetSizeInput));
                         const clamped =
                           Number.isFinite(parsed) && parsed >= 1
-                            ? Math.min(10240, parsed)
+                            ? Math.min(51200, parsed)
                             : targetSizeKB;
                         setTargetSizeKB(clamped);
                         setTargetSizeInput(String(clamped));
@@ -757,24 +821,49 @@ export default function CompressImagePage() {
                 </div>
               </div>
 
-              {/* Export CTA */}
-              <Button
-                onClick={handleDownloadAll}
-                disabled={isProcessing || items.length === 0}
-                className="w-full h-9 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e55352] text-white"
-              >
-                {items.length > 1 ? (
-                  <>
-                    <FolderArchive className="h-4 w-4 mr-1.5" />
-                    Download All Compressed (ZIP)
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4 mr-1.5" />
-                    Download Compressed Photo
-                  </>
-                )}
-              </Button>
+              {/* Export CTAs */}
+              <div className="space-y-2 pt-1">
+                <Button
+                  onClick={() => handleDownloadZip(format)}
+                  disabled={isExporting || items.length === 0}
+                  className="w-full h-9 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e55352] text-white"
+                >
+                  <FolderArchive className="h-4 w-4 mr-1.5" />
+                  {isExporting
+                    ? "Preparing Export..."
+                    : items.length > 1
+                    ? `Download All as ZIP (${items.length})`
+                    : "Download as ZIP"}
+                </Button>
+
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    Or download {items.length > 1 ? `all (${items.length}) directly` : "directly"} as:
+                  </Label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: "image/webp", label: "WebP" },
+                        { id: "image/jpeg", label: "JPEG" },
+                        { id: "image/png", label: "PNG" },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isExporting || items.length === 0}
+                        onClick={() => handleDownloadAsFormat(opt.id)}
+                        className="h-8 text-[11px] font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]/60 hover:text-[#fb6b6a]"
+                      >
+                        <Download className="h-3 w-3 mr-1" />
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
               {statusMessage && (
                 <div className="text-[11px] font-mono text-center text-[#10b981] bg-[#10b981]/10 border border-[#10b981]/20 rounded-[4px] py-1.5 px-2">
                   {statusMessage}

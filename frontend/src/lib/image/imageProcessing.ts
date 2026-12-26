@@ -85,6 +85,7 @@ export interface CompressOptions {
   fillBackground?: string; // background fill when saving JPEG
   originalBlob?: Blob; // used to avoid size bloat on same-format unresized compression
   originalType?: string;
+  signal?: { cancelled: boolean };
 }
 
 export interface CompressResult {
@@ -138,7 +139,11 @@ interface ColorEntry {
   count: number;
 }
 
-function encodeIndexedPng8(canvas: HTMLCanvasElement, maxColors: number): Blob {
+function encodeIndexedPng8(
+  canvas: HTMLCanvasElement,
+  maxColors: number,
+  zlibLevel: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 = 6
+): Blob {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not create 2D canvas");
 
@@ -436,7 +441,7 @@ function encodeIndexedPng8(canvas: HTMLCanvasElement, maxColors: number): Blob {
     chunks.push(makePngChunk("tRNS", trnsData));
   }
 
-  const compressedIdat = zlibSync(rawScanlines, { level: 9 });
+  const compressedIdat = zlibSync(rawScanlines, { level: zlibLevel });
   chunks.push(makePngChunk("IDAT", compressedIdat));
   chunks.push(makePngChunk("IEND", new Uint8Array(0)));
 
@@ -576,28 +581,154 @@ export async function compressImage(
     };
   }
 
-  // Two-pass target size search:
-  // Pass 1 preserves crisp visual quality (JPEG/WebP q >= 0.58, PNG >= 128 colors) across mild scaling;
-  // Pass 2 only relaxes further if an extreme target KB cannot be met otherwise.
-  const passes = [
-    {
-      scales: [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.32, 0.25],
-      minQuality: 0.58,
-      pngColors: [256, 192, 128],
-    },
-    {
-      scales: [1, 0.85, 0.7, 0.55, 0.42, 0.3, 0.2, 0.13, 0.08, 0.05],
-      minQuality: 0.28,
-      pngColors: [128, 80, 48],
-    },
-  ];
+  // Two-pass adaptive target size search:
+  // Pass 1 preserves crisp visual quality (JPEG/WebP q >= 0.58, PNG >= 128 colors) and uses
+  // area-ratio scale jumping so large images reach tight targets in ~3-5 probes instead of freezing.
+  const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const checkCancelled = () => {
+    if (options.signal?.cancelled) throw new Error("Compression cancelled");
+  };
+
+  // Scale floor dynamically adapts so even 4K/8K images can reach tiny target KB sizes (~16px min side)
+  // while tiny icons/thumbnails never break.
+  const minScaleFactor = Math.max(
+    0.004,
+    Math.min(1, 16 / Math.max(1, Math.max(baseW, baseH)))
+  );
 
   let smallestOverall: CompressResult | null = null;
 
-  for (const pass of passes) {
-    for (const factor of pass.scales) {
-      const w = Math.min(baseW, Math.max(8, Math.round(baseW * factor)));
-      const h = Math.min(baseH, Math.max(8, Math.round(baseH * factor)));
+  if (options.format === "image/png") {
+    const passes = [
+      { pngColors: [256, 192, 128] as const },
+      { pngColors: [96, 48] as const },
+    ];
+
+    const totalBasePixels = baseW * baseH;
+    // Avoid freezing/OOMing on massive >1.5MP PNGs when targetBytes is physically tiny
+    const initialPngFactor =
+      totalBasePixels > 1_500_000 && targetBytes < totalBasePixels * 0.003
+        ? Math.max(
+            minScaleFactor,
+            Math.min(1, Number(Math.sqrt((targetBytes * 12) / totalBasePixels).toFixed(3)))
+          )
+        : 1;
+
+    for (let passIdx = 0; passIdx < passes.length; passIdx++) {
+      const passColors = passes[passIdx].pngColors;
+      let factor = initialPngFactor;
+      let bestFactorThisPass = factor;
+
+      if (passIdx === 1 && smallestOverall && smallestOverall.scaleApplied > 0) {
+        // Start Pass 2 near the smallest scale tested in Pass 1
+        factor = Math.max(minScaleFactor, Math.min(1, smallestOverall.scaleApplied / baseScale));
+      }
+
+      for (let step = 0; step < 10; step++) {
+        checkCancelled();
+        if (step > 0) await yieldFrame();
+        checkCancelled();
+
+        const w = Math.max(1, Math.min(baseW, Math.round(baseW * factor)));
+        const h = Math.max(1, Math.min(baseH, Math.round(baseH * factor)));
+        const totalScale = baseScale * factor;
+        bestFactorThisPass = factor;
+
+        const canvas = drawForCompression(imgSource, w, h, "image/png");
+        const colorCounts =
+          factor === 1 && originalBytes && targetBytes > originalBytes
+            ? [256]
+            : [...passColors];
+
+        // Probe the leanest color count first to decide quickly if this scale can meet goal/target
+        const minColorProbe = colorCounts[colorCounts.length - 1];
+        const goalBytes =
+          factor === 1 && originalBytes && targetBytes > originalBytes
+            ? originalBytes
+            : targetBytes;
+
+        const probeBlob = encodeIndexedPng8(
+          canvas,
+          minColorProbe,
+          colorCounts.length === 1 ? 6 : 4
+        );
+        const probeCandidate: CompressResult = {
+          blob: probeBlob,
+          width: w,
+          height: h,
+          usedQuality: Number((minColorProbe / 256).toFixed(2)),
+          scaleApplied: totalScale,
+          format: "image/png",
+        };
+        if (!smallestOverall || probeBlob.size < smallestOverall.blob.size) {
+          smallestOverall = probeCandidate;
+        }
+
+        if (probeBlob.size <= targetBytes) {
+          // Fits under targetBytes! Try higher color fidelity in this pass from richest downward.
+          let bestOverGoal: CompressResult | null = probeCandidate;
+          for (const colors of colorCounts) {
+            if (colors === minColorProbe && colorCounts.length === 1) {
+              return probeCandidate;
+            }
+            const blob = encodeIndexedPng8(canvas, colors, 6);
+            const candidate: CompressResult = {
+              blob,
+              width: w,
+              height: h,
+              usedQuality: Number((colors / 256).toFixed(2)),
+              scaleApplied: totalScale,
+              format: "image/png",
+            };
+            if (!smallestOverall || blob.size < smallestOverall.blob.size) {
+              smallestOverall = candidate;
+            }
+            if (blob.size <= goalBytes) {
+              return candidate;
+            }
+            if (blob.size <= targetBytes) {
+              bestOverGoal = candidate;
+              break;
+            }
+          }
+          if (bestOverGoal) return bestOverGoal;
+        }
+
+        if (factor <= minScaleFactor) break;
+
+        // Jump scale proportionally to sqrt(target / actual)
+        const ratio = Math.sqrt((targetBytes * 0.88) / Math.max(1, probeBlob.size));
+        const clampedStep = Math.min(0.84, Math.max(0.18, ratio));
+        const nextFactor = Math.max(minScaleFactor, Number((factor * clampedStep).toFixed(3)));
+        if (nextFactor >= bestFactorThisPass - 0.003) break;
+        factor = nextFactor;
+      }
+    }
+
+    if (smallestOverall) return smallestOverall;
+    throw new Error("Unable to compress image");
+  }
+
+  // JPEG / WebP two-pass search with quality floor + adaptive scale jump
+  const qualityPasses = [
+    { minQuality: 0.58 },
+    { minQuality: 0.28 },
+  ];
+
+  for (let passIdx = 0; passIdx < qualityPasses.length; passIdx++) {
+    const passMinQ = qualityPasses[passIdx].minQuality;
+    let factor = 1;
+    if (passIdx === 1 && smallestOverall && smallestOverall.scaleApplied > 0) {
+      factor = Math.max(minScaleFactor, Math.min(1, smallestOverall.scaleApplied / baseScale));
+    }
+
+    for (let step = 0; step < 10; step++) {
+      checkCancelled();
+      if (step > 0) await yieldFrame();
+      checkCancelled();
+
+      const w = Math.max(1, Math.min(baseW, Math.round(baseW * factor)));
+      const h = Math.max(1, Math.min(baseH, Math.round(baseH * factor)));
       const totalScale = baseScale * factor;
 
       const canvas = drawForCompression(
@@ -608,47 +739,6 @@ export async function compressImage(
         options.fillBackground
       );
 
-      if (options.format === "image/png") {
-        // When converting a smaller original under a larger targetBytes at factor=1, keep rich 256-color PNG
-        const colorCounts =
-          factor === 1 && originalBytes && targetBytes > originalBytes
-            ? [256]
-            : pass.pngColors;
-
-        let bestOverGoalUnderTarget: CompressResult | null = null;
-        const goalBytes =
-          factor === 1 && originalBytes && targetBytes > originalBytes
-            ? originalBytes
-            : targetBytes;
-
-        for (const colors of colorCounts) {
-          const blob = encodeIndexedPng8(canvas, colors);
-          const candidate: CompressResult = {
-            blob,
-            width: w,
-            height: h,
-            usedQuality: Number((colors / 256).toFixed(2)),
-            scaleApplied: totalScale,
-            format: "image/png",
-          };
-          if (!smallestOverall || blob.size < smallestOverall.blob.size) {
-            smallestOverall = candidate;
-          }
-          if (blob.size <= goalBytes) {
-            return candidate;
-          }
-          if (blob.size <= targetBytes && !bestOverGoalUnderTarget) {
-            bestOverGoalUnderTarget = candidate;
-          }
-        }
-
-        if (bestOverGoalUnderTarget) {
-          return bestOverGoalUnderTarget;
-        }
-        continue;
-      }
-
-      // JPEG / WebP: keep high quality (min 0.72) when targetBytes exceeds originalBytes at factor = 1
       const goalBytes =
         factor === 1 && originalBytes && targetBytes > originalBytes
           ? Math.max(1024, Math.floor(originalBytes * 0.98))
@@ -680,7 +770,7 @@ export async function compressImage(
       const minSearchQ =
         factor === 1 && originalBytes && targetBytes > originalBytes
           ? 0.72
-          : pass.minQuality;
+          : passMinQ;
       const minBlob = await encodeCanvasBlob(canvas, options.format, minSearchQ);
       if (!smallestOverall || minBlob.size < smallestOverall.blob.size) {
         smallestOverall = {
@@ -694,29 +784,46 @@ export async function compressImage(
       }
 
       if (minBlob.size > goalBytes) {
-        if (factor === 1 && originalBytes && targetBytes > originalBytes) {
-          if (highBlob.size <= targetBytes) {
-            return {
-              blob: highBlob,
-              width: w,
-              height: h,
-              usedQuality: 0.94,
-              scaleApplied: totalScale,
-              format: options.format,
-            };
-          }
-        } else {
-          continue;
+        if (factor === 1 && originalBytes && targetBytes > originalBytes && highBlob.size <= targetBytes) {
+          return {
+            blob: highBlob,
+            width: w,
+            height: h,
+            usedQuality: 0.94,
+            scaleApplied: totalScale,
+            format: options.format,
+          };
         }
+        if (factor <= minScaleFactor) {
+          if (passIdx === 1) {
+            const emergencyBlob = await encodeCanvasBlob(canvas, options.format, 0.12);
+            if (emergencyBlob.size < smallestOverall.blob.size) {
+              smallestOverall = {
+                blob: emergencyBlob,
+                width: w,
+                height: h,
+                usedQuality: 0.12,
+                scaleApplied: totalScale,
+                format: options.format,
+              };
+            }
+          }
+          break;
+        }
+        const ratio = Math.sqrt((goalBytes * 0.9) / Math.max(1, minBlob.size));
+        const clampedStep = Math.min(0.84, Math.max(0.18, ratio));
+        const nextFactor = Math.max(minScaleFactor, Number((factor * clampedStep).toFixed(3)));
+        if (nextFactor >= factor - 0.003) break;
+        factor = nextFactor;
+        continue;
       }
 
-      const searchTarget = minBlob.size <= goalBytes ? goalBytes : targetBytes;
       let minQ = minSearchQ;
       let maxQ = 0.94;
-      let bestUnder: { blob: Blob; q: number } | null =
-        minBlob.size <= searchTarget ? { blob: minBlob, q: minSearchQ } : null;
+      let bestUnder: { blob: Blob; q: number } = { blob: minBlob, q: minSearchQ };
 
-      for (let iter = 0; iter < 8; iter++) {
+      for (let iter = 0; iter < 7; iter++) {
+        checkCancelled();
         const midQ = (minQ + maxQ) / 2;
         const b = await encodeCanvasBlob(canvas, options.format, midQ);
         if (!smallestOverall || b.size < smallestOverall.blob.size) {
@@ -729,7 +836,7 @@ export async function compressImage(
             format: options.format,
           };
         }
-        if (b.size <= searchTarget) {
+        if (b.size <= goalBytes) {
           bestUnder = { blob: b, q: midQ };
           minQ = midQ;
         } else {
@@ -737,16 +844,14 @@ export async function compressImage(
         }
       }
 
-      if (bestUnder) {
-        return {
-          blob: bestUnder.blob,
-          width: w,
-          height: h,
-          usedQuality: bestUnder.q,
-          scaleApplied: totalScale,
-          format: options.format,
-        };
-      }
+      return {
+        blob: bestUnder.blob,
+        width: w,
+        height: h,
+        usedQuality: bestUnder.q,
+        scaleApplied: totalScale,
+        format: options.format,
+      };
     }
   }
 
