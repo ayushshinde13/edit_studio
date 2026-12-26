@@ -9,26 +9,21 @@ import {
   Sun,
   Moon,
   Search,
-  Command,
-  ShieldCheck,
-  SlidersHorizontal,
   Home,
   Music2,
   Palette,
+  Video,
   FolderHeart,
-  Settings,
+  Menu,
   X,
   ArrowRight,
   Plus,
 } from "lucide-react";
 import { Button } from "../primitives/button";
-import { Badge } from "../primitives/badge";
 import { TOOLS } from "@/config/tools";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 
 interface NavigationBarProps {
@@ -39,31 +34,47 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
-  // Command palette state
+  // Command palette & mobile/tablet drawer state
   const [commandOpen, setCommandOpen] = React.useState(false);
+  const [openForPath, setOpenForPath] = React.useState<string | null>(null);
+  const mobileMenuOpen = openForPath === pathname;
+  const headerRef = React.useRef<HTMLElement>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
 
   React.useEffect(() => {
-    setMounted(true);
-    // Keyboard shortcut for Cmd+K / Ctrl+K
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         setCommandOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setOpenForPath(null);
+      }
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenForPath(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("pointerdown", handlePointerDown);
+    };
   }, []);
 
   const navTabs = [
-    { label: "Overview", href: "/overview" },
-    { label: "Audio Hub", href: "/audio" },
-    { label: "Photo Studio", href: "/creative" },
-    { label: "Video Studio", href: "/video" },
-    { label: "Local Projects", href: "/studio" },
+    { label: "Overview", href: "/overview", icon: Home },
+    { label: "Audio Hub", href: "/audio", icon: Music2 },
+    { label: "Photo Studio", href: "/creative", icon: Palette },
+    { label: "Video Studio", href: "/video", icon: Video },
+    { label: "Local Projects", href: "/studio", icon: FolderHeart },
   ];
 
   const videoRoutePrefixes = [
@@ -84,7 +95,10 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full border-b border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b]">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 w-full border-b border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b]"
+      >
         <div className="container mx-auto flex h-13 max-w-7xl items-center justify-between px-4">
           {/* Left: Brand mark */}
           <div className="flex items-center gap-4">
@@ -103,8 +117,8 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             </Link>
           </div>
 
-          {/* Center: Hub tabs */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Center: Hub tabs (Desktop >= 1024px) */}
+          <nav className="hidden lg:flex items-center gap-1">
             {navTabs.map((tab) => {
               const isActive =
                 tab.href === "/video"
@@ -128,7 +142,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             })}
           </nav>
 
-          {/* Right: Command bar, Perf Mode, Theme Toggler, Support */}
+          {/* Right: Command bar, Theme Toggler, Mobile/Tablet Hamburger */}
           <div className="flex items-center gap-2">
             {/* Quick Create (+) button (PRD Section 4.2) */}
             {onOpenQuickCreate && (
@@ -157,6 +171,16 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
               </kbd>
             </Button>
 
+            {/* Mobile search trigger (< 640px) */}
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="sm:hidden h-7 w-7 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-transparent flex items-center justify-center text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] transition-colors"
+              aria-label="Quick search"
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+
             {/* Theme Toggler (Zero Layout Shift) */}
             {mounted && (
               <button
@@ -172,8 +196,85 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                 )}
               </button>
             )}
+
+            {/* Mobile & Tablet Hamburger Menu Button (< 1024px) */}
+            <button
+              type="button"
+              onClick={() => setOpenForPath((prev) => (prev === pathname ? null : pathname))}
+              className="lg:hidden h-7 w-7 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-transparent flex items-center justify-center text-[var(--text-primary)] dark:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-[#18181c] dark:hover:border-[#fb6b6a] transition-colors"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Menu className="h-4 w-4" />
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Mobile & Tablet Slide-down Navigation Menu (< 1024px) */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b] px-4 py-3 space-y-1.5 shadow-lg">
+            <nav className="grid grid-cols-1 sm:grid-cols-2 gap-1.5" aria-label="Mobile and tablet navigation">
+              {navTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive =
+                  tab.href === "/video"
+                    ? isVideoRoute
+                    : tab.href === "/creative"
+                      ? pathname.startsWith("/creative") && !isVideoRoute
+                      : pathname.startsWith(tab.href);
+                return (
+                  <Link
+                    key={tab.href}
+                    href={tab.href}
+                    onClick={() => setOpenForPath(null)}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium rounded-[6px] transition-colors ${
+                      isActive
+                        ? "text-[var(--accent-text)] bg-[var(--accent-soft)] dark:text-[#fb6b6a] dark:bg-[#fb6b6a]/10 font-semibold border border-[var(--accent-text)]/20 dark:border-[#fb6b6a]/25"
+                        : "text-[#4A5060] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] hover:bg-[rgba(20,22,31,0.05)] dark:hover:bg-[#18181c] border border-transparent"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{tab.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Mobile-only quick actions row (< 640px) */}
+            <div className="sm:hidden pt-2 mt-2 border-t border-[var(--border)] dark:border-[#27272a] flex items-center gap-2">
+              {onOpenQuickCreate && (
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    setOpenForPath(null);
+                    onOpenQuickCreate();
+                  }}
+                  className="flex-1 h-8 text-xs bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                  Create Project
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOpenForPath(null);
+                  setCommandOpen(true);
+                }}
+                className="flex-1 h-8 text-xs border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-muted)] dark:text-[#a1a1aa]"
+              >
+                <Search className="h-3.5 w-3.5 mr-1.5" />
+                Quick Search
+              </Button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Command Palette Dialog Modal */}
