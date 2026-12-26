@@ -183,7 +183,7 @@ export default function PrivacyPolicyPage() {
           </h3>
           <p>
             If you have questions about our zero-data architecture or client-side privacy model, reach out via the in-app feedback modal or at{" "}
-            <span className="font-mono text-[#111827] dark:text-white">privacy@editshub.studio</span>.
+            <span className="font-mono text-[#111827] dark:text-white">privacy@editshub.in</span>.
           </p>
         </section>
       </div>

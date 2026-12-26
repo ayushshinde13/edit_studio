@@ -34,7 +34,13 @@ app.use(
 // CORS
 app.use(
   cors({
-    origin: [config.frontendUrl, "http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: [
+      config.frontendUrl,
+      "https://www.editshub.in",
+      "https://editshub.in",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+    ],
     credentials: true,
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "x-admin-key"],

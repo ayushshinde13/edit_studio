@@ -13,6 +13,7 @@ import {
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
 import { constructMetadata } from "@/lib/seo/metadata";
+import { generateCollectionSchema, generateBreadcrumbSchema } from "@/lib/seo/schema";
 
 export const metadata: Metadata = constructMetadata({
   title: "Video Studio Hub — Watermark Remover, Resizer & Trimmer",
@@ -62,6 +63,31 @@ export default function VideoHubPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateCollectionSchema({
+              name: "EditsHub Video Editing Studio",
+              description:
+                "Free client-side browser video tools: Video Editor Studio, Video Watermark Remover, Video Resizer, Video Trimmer, and Video to Audio Extractor.",
+              path: "/video",
+              items: tools.map((t) => ({ name: t.title, path: t.href, description: t.desc })),
+            })
+          ),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateBreadcrumbSchema([
+              { name: "Home", path: "/overview" },
+              { name: "Video Studio", path: "/video" },
+            ])
+          ),
+        }}
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="max-w-2xl">
@@ -106,9 +132,9 @@ export default function VideoHubPage() {
                       {tool.badge}
                     </Badge>
                   </div>
-                  <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                  <h2 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
                     {tool.title}
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-normal">
                     {tool.desc}
                   </p>
@@ -123,6 +149,31 @@ export default function VideoHubPage() {
           );
         })}
       </div>
+
+      {/* AEO Direct Answers */}
+      <section className="mt-10 pt-8 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-4">
+        <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#f4f4f5]">
+          Video Studio Quick Answers
+        </h2>
+        <dl className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+            <dt className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              Can I edit, trim, and filter videos without uploading large files?
+            </dt>
+            <dd className="text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+              Yes. Video Editor Studio and Video Trimmer use WebGL shaders, Canvas, and client-side FFmpeg WebAssembly so videos process directly on your machine.
+            </dd>
+          </div>
+          <div className="p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+            <dt className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              What aspect ratios and effects are supported?
+            </dt>
+            <dd className="text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+              Convert videos to 9:16 Reels/Shorts, 16:9 YouTube, 1:1, or custom pixels, and apply 46 WebGL filters, 28 effects, color grading, and 39 animated text presets.
+            </dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 }

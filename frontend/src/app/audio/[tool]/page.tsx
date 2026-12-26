@@ -75,7 +75,7 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
 
       {/* Visual Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
-        <Link href="/" className="hover:text-[#fb6b6a] transition-colors">Home</Link>
+        <Link href="/overview" className="hover:text-[#fb6b6a] transition-colors">Home</Link>
         <ChevronRight className="h-3 w-3" />
         <Link href="/audio" className="hover:text-[#fb6b6a] transition-colors">Audio Tools</Link>
         <ChevronRight className="h-3 w-3" />

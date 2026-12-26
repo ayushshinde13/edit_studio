@@ -595,6 +595,53 @@ export function OverviewShowcase() {
           </div>
         </ScrollReveal>
       </section>
+
+      {/* ===================================================================== */}
+      {/* QUICK ANSWERS (AEO & AIO DIRECT ANSWER SUMMARY)                       */}
+      {/* ===================================================================== */}
+      <section className="space-y-4 pt-6 border-t border-[var(--border)] dark:border-[#27272a]">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5]">
+            Quick Answers About EditsHub
+          </h2>
+          <p className="text-xs text-[var(--text-muted)] dark:text-[#a1a1aa] mt-0.5">
+            Key facts about privacy, supported formats, and browser processing performance.
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {[
+            {
+              q: "What is EditsHub?",
+              a: "EditsHub is a free, all-in-one browser creative suite offering 20+ audio, photo, and video tools — including stem separation, vocal removal, image & video watermark removal, background cutout, resizing, collage, and timeline video editing.",
+            },
+            {
+              q: "Does EditsHub upload my files to a cloud server?",
+              a: "No. Every audio track, image, and video clip stays inside your browser's local RAM and executes on your device via Web Audio API, WebAssembly, WebGL2, and WebGPU.",
+            },
+            {
+              q: "Are there paywalls, watermarks, or account walls?",
+              a: "No. EditsHub requires zero sign-up and exports clean, unwatermarked MP3, WAV, PNG, JPG, WebP, MP4, WebM, ZIP, and Lyrics PDF files.",
+            },
+            {
+              q: "Which browsers and devices work best?",
+              a: "EditsHub works on desktop and mobile in modern Chrome, Edge, Firefox, and Safari, with hardware WebGPU acceleration automatically enabled on supported browsers.",
+            },
+          ].map((item) => (
+            <div
+              key={item.q}
+              className="p-4 rounded-[8px] border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215]"
+            >
+              <dt className="text-xs font-semibold text-[var(--text-primary)] dark:text-[#f4f4f5]">
+                {item.q}
+              </dt>
+              <dd className="text-[11px] text-[var(--text-muted)] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+                {item.a}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }

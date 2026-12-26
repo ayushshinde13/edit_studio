@@ -17,6 +17,7 @@ import {
 import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
 import { constructMetadata } from "@/lib/seo/metadata";
+import { generateCollectionSchema, generateBreadcrumbSchema } from "@/lib/seo/schema";
 
 export const metadata: Metadata = constructMetadata({
   title: "Photo Studio Hub — Free Browser Image & Retouch Tools",
@@ -94,6 +95,31 @@ export default function CreativeHubPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateCollectionSchema({
+              name: "EditsHub Creative Photo Studio",
+              description:
+                "Free client-side photo tools: Photo Editor, Bulk Image Resizer, Watermark Remover, Background Remover, Collage Maker, Shaders & Portrait Retouch.",
+              path: "/creative",
+              items: tools.map((t) => ({ name: t.title, path: t.href, description: t.desc })),
+            })
+          ),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateBreadcrumbSchema([
+              { name: "Home", path: "/overview" },
+              { name: "Photo Studio", path: "/creative" },
+            ])
+          ),
+        }}
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="max-w-2xl">
@@ -138,9 +164,9 @@ export default function CreativeHubPage() {
                       {tool.badge}
                     </Badge>
                   </div>
-                  <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                  <h2 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
                     {tool.title}
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-normal">
                     {tool.desc}
                   </p>
@@ -155,6 +181,31 @@ export default function CreativeHubPage() {
           );
         })}
       </div>
+
+      {/* AEO Direct Answers */}
+      <section className="mt-10 pt-8 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-4">
+        <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#f4f4f5]">
+          Photo Studio Quick Answers
+        </h2>
+        <dl className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+            <dt className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              How do I remove a background or watermark without uploading photos?
+            </dt>
+            <dd className="text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+              Open Background Remover or Watermark Remover in EditsHub — all neural masking and canvas inpainting run locally in your browser memory.
+            </dd>
+          </div>
+          <div className="p-4 rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+            <dt className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              Which image formats can I resize and export?
+            </dt>
+            <dd className="text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-relaxed">
+              Upload JPG, PNG, WebP, AVIF, or GIF files and export crisp JPG, PNG, WebP, or batch ZIP archives with custom quality control.
+            </dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 }

@@ -23,10 +23,13 @@ export function constructMetadata({
   const url = `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const defaultImage = imagePath ? `${SITE_URL}${imagePath}` : `${SITE_URL}/opengraph-image`;
 
-  const displayTitle = title.startsWith("EditsHub") ? title : `EditsHub | ${title}`;
+  const cleanTitle = title.replace(/^EditsHub\s*[|—-]\s*/i, "").trim();
+  const hasBrandInTitle = /\bEditsHub\b/i.test(cleanTitle);
+  const resolvedTitle = hasBrandInTitle ? { absolute: cleanTitle } : cleanTitle;
+  const ogTitle = hasBrandInTitle ? cleanTitle : `EditsHub | ${cleanTitle}`;
 
   return {
-    title: displayTitle,
+    title: resolvedTitle,
     description,
     keywords: [
       "free online audio editor",
@@ -41,7 +44,7 @@ export function constructMetadata({
       canonical: url,
     },
     openGraph: {
-      title,
+      title: ogTitle,
       description,
       url,
       siteName: "EditsHub",
@@ -57,7 +60,7 @@ export function constructMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title,
+      title: ogTitle,
       description,
       images: [defaultImage],
       creator: "@editshub",

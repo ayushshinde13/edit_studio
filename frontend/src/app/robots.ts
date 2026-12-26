@@ -3,71 +3,125 @@ import { SITE_URL } from "@/lib/seo/sitemap-data";
 
 /**
  * Next.js Robots.txt generation
- * Fully optimized for Search Engines (Google, Bing) and AI / GEO Crawlers (GPTBot, ClaudeBot, Perplexity, etc.)
+ * Optimized for Search Engines (Google, Bing) and AI / AEO / AIO / GEO Crawlers.
  */
 export default function robots(): MetadataRoute.Robots {
+  const publicPaths = [
+    "/",
+    "/overview",
+    "/overview/",
+    "/stems",
+    "/audio/",
+    "/video",
+    "/creative/",
+    "/studio",
+    "/settings",
+    "/privacy",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/sitemap.xml",
+  ];
+  const aiPublicPaths = [
+    "/",
+    "/overview",
+    "/overview/",
+    "/stems",
+    "/audio/",
+    "/video",
+    "/creative/",
+    "/privacy",
+    "/llms.txt",
+    "/llms-full.txt",
+  ];
+  const disallowedPaths = ["/admin/", "/api/"];
+
   return {
     rules: [
       {
         userAgent: "*",
-        allow: [
-          "/",
-          "/overview",
-          "/stems",
-          "/audio/",
-          "/video",
-          "/creative/",
-          "/studio",
-          "/settings",
-          "/privacy",
-          "/llms.txt",
-          "/llms-full.txt",
-        ],
-        disallow: ["/admin/", "/api/"],
+        allow: publicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow OpenAI / ChatGPT search crawler
+      {
+        userAgent: "Googlebot",
+        allow: publicPaths,
+        disallow: disallowedPaths,
+      },
+      {
+        userAgent: "Bingbot",
+        allow: publicPaths,
+        disallow: disallowedPaths,
+      },
+      // OpenAI Search & ChatGPT crawlers
       {
         userAgent: "GPTBot",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow Anthropic Claude search crawler
+      {
+        userAgent: "OAI-SearchBot",
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
+      },
+      {
+        userAgent: "ChatGPT-User",
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
+      },
+      // Anthropic Claude crawlers
       {
         userAgent: "ClaudeBot",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow Perplexity AI search crawler
+      {
+        userAgent: "Claude-Web",
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
+      },
+      // Perplexity AI crawler
       {
         userAgent: "PerplexityBot",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow Google Gemini & Vertex AI crawler
+      // Google Gemini & Vertex AI crawler
       {
         userAgent: "Google-Extended",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow Apple Intelligence crawler
+      // Apple Intelligence crawler
       {
         userAgent: "Applebot-Extended",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow ByteDance AI crawler
+      // ByteDance AI crawler
       {
         userAgent: "Bytespider",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
-      // Allow Common Crawl
+      // Meta AI & Amazon crawlers
+      {
+        userAgent: "meta-externalagent",
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
+      },
+      {
+        userAgent: "Amazonbot",
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
+      },
+      // Common Crawl
       {
         userAgent: "CCBot",
-        allow: ["/", "/overview", "/stems", "/audio/", "/video", "/creative/"],
-        disallow: ["/admin/", "/api/"],
+        allow: aiPublicPaths,
+        disallow: disallowedPaths,
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }

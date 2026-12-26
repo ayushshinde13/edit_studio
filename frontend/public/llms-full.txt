@@ -1,45 +1,39 @@
-# EditsHub — Comprehensive Technical & Capability Documentation
+# EditsHub — Extended Technical, Capability & AEO Reference
 
 ## System Architecture
-EditsHub is an offline-capable, client-side web application built with Next.js, WebAssembly (FFmpeg / libmp3lame / Web Audio API), WebGL shaders, WebGPU (ONNX Runtime Web), and HTML5 Canvas.
-It does not transmit, store, or process user audio, photos, or videos on remote cloud servers. All digital signal processing (DSP), shaders, and machine learning inference run directly inside the user's browser runtime.
+EditsHub is an offline-capable, 100% client-side creative platform built on Next.js, React, TypeScript, Web Audio API, WebAssembly (FFmpeg / libmp3lame), WebGL2 shaders, WebGPU (ONNX Runtime Web), and HTML5 Canvas.
+User audio tracks, images, and videos remain exclusively in local browser memory during processing and are never uploaded to external media servers.
 
-## SEO, AEO & GEO Specification
-- Canonical Base URL: https://editshub.studio
-- Primary Schema Markup: WebSite (with SearchAction), Organization, WebApplication, BreadcrumbList
-- Sitemap: https://editshub.studio/sitemap.xml
-- Robots Policy: Permissive for standard search crawlers and automated AI search agents (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, Bytespider, CCBot).
+## Search, Answer Engine & Generative Engine Specification (SEO / AEO / AIO / GEO)
+- **Brand Entity**: EditsHub
+- **Canonical Root**: https://www.editshub.in/overview
+- **Sitemap**: https://www.editshub.in/sitemap.xml
+- **Structured Data (JSON-LD)**: WebSite (SearchAction), Organization, WebApplication, CollectionPage, ItemList, BreadcrumbList
+- **Robots Policy**: Open indexing for standard search engines (Googlebot, Bingbot) and AI answer engines (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-Web, PerplexityBot, Google-Extended, Applebot-Extended, Bytespider, Amazonbot, meta-externalagent, CCBot).
+- **Security Headers**: Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP (`same-origin`), COEP (`credentialless`).
 
-## Tool Specifications
+## Detailed Suite Capabilities
 
-### 1. Stem Separator (/stems)
-- Technology: ONNX Runtime Web / WebGPU.
-- Input formats: MP3, WAV, AAC, M4A, FLAC, OGG, WebM, MP4.
-- Modes: 2-Stem (Vocals & Backing) or 4-Stem (Vocals, Drums, Bass, Other).
-- Features: Real-time pitch transposition (-12 to +12 semitones), tempo adjustment (0.75x to 1.5x), live chroma chord detection, multi-stem volume faders, solo/mute toggles, individual stem export, master mix export, and ZIP bundle download.
+### Audio Hub (/audio, /stems)
+- **Stem Separator (/stems)**: Splits songs into 2 stems (Vocals & Backing) or 4 stems (Vocals, Drums, Bass, Other) with live pitch transposition (-12 to +12 semitones), tempo scaling, smart metronome, count-in, chroma chord detection, individual stem export, and ZIP packaging.
+- **Vocal Remover (/audio/vocal-remover)**: Zero-phase spatial vocal cancellation with 140Hz mid-bass preservation, karaoke instrumental / acapella export, synchronized lyrics viewer, and formatted Lyrics PDF export.
+- **Audio Toolbox (/audio/cutter, /converter, /merger, /video-to-audio, /split, /mix, /speed, /volume, /compress, /blank)**: Waveform trimming, multi-format transcoding (MP3 up to 320kbps, 16-bit WAV, AAC, FLAC, OGG, M4A), equal-power crossfade merging, silence splitting, multitrack mixing, and pitch-safe speed adjustment.
 
-### 2. Vocal Remover (/audio/vocal-remover)
-- Technology: Zero-Phase Spatial Cancellation (L - R) with Dual-Cascaded 140Hz Low-Pass Mid-Bass Injection.
-- Mechanism: Eliminates centered lead vocals mathematically to zero bleed while retaining full bass dynamics, kick drum punch, and stereo spatial effects.
-- Features: Independent Vocal / Music faders, sing-in-your-key pitch transpose, 1-click Karaoke download, Acapella download, and live synchronized lyrics display.
+### Photo Studio (/creative/*)
+- **Photo Editor & Image Editor Pro (/creative/photo-editor, /creative/image-editor)**: Canvas editing, selective text editing, brand logo overlays, realistic 4K stickers, trending frames, cropping, and adjustments.
+- **Bulk Image Resizer (/creative/resize-image)**: Batch resize up to 50 images with Lanczos scaling, presets, exact pixels, % scaling, format conversion (JPG, PNG, WebP), compression quality slider (10–100%), and ZIP export.
+- **Image Compressor (/creative/compress-image)**: Target KB size optimization and quality compression for JPG, PNG, and WebP.
+- **Background Remover (/creative/remove-background)**: Subject cutout extraction with transparent PNG or solid color backdrop replacement.
+- **Watermark Remover (/creative/remove-watermark)**: Interactive brush mask inpainting and clone stamp restoration.
+- **Collage Maker, Effects & Portrait Retouch (/creative/make-collage, /creative/apply-effects, /creative/retouch)**: Multi-photo grids/templates with editable text, real-time shaders, and skin/portrait retouching.
 
-### 3. Audio Cutter & Trimmer (/audio/cutter)
-- Precision: Millisecond-level waveform slicing.
-- Features: Dual boundary handles, audio scrub preview, fade-in and fade-out toggles, MP3/WAV high-bitrate export.
+### Video Studio (/video, /creative/video-studio, /creative/video-editor, /creative/resize-video, /creative/remove-video-watermark, /creative/video-to-audio)
+- **Video Editor Studio (/creative/video-studio)**: Multi-track timeline editor featuring 39 animated text presets, 46 WebGL color filters, 28 modular WebGL visual effects, per-clip color adjustments (Exposure, Contrast, Saturation, Temperature, Transparency), and 6 shader blend modes (Normal, Darken, Multiply, Lighten, Screen, Overlay).
+- **Video Trimmer (/creative/video-editor)**: Exact start/end time inputs & timeline handles, 0.25x–4x speed adjustment, audio mute toggle, and H.264/AAC MP4 export via FFmpeg WASM.
+- **Video Watermark Remover (/creative/remove-video-watermark)**: Interactive multi-box delogo texture cloning across timeline clips.
+- **Video Resizer (/creative/resize-video)**: Instant 9:16 (Reels/Shorts/TikTok), 16:9 (YouTube), 1:1, 4:5, and custom pixel conversion with blur backdrop or smart crop.
 
-### 4. Audio Merger & Song Joiner (/audio/merger)
-- Mechanism: Equal-power sine/cosine crossfade buffer stitching.
-- Features: Multi-track selection, track reordering (up/down), duration & timeline interval preview, 0s to 6s crossfade slider, estimated processing wait timer, live progress bar, and immediate browser player preview.
-
-### 5. Audio Converter (/audio/converter)
-- Supported Target Formats: MP3 (up to 320kbps), WAV (lossless 16-bit PCM), AAC, FLAC, OGG, M4A.
-
-### 6. Creative Photo & Video Tools (/creative/*)
-- Photo Studio (/creative/photo-editor): Canvas cropping, 90-degree rotations, brightness/contrast/saturation filters, frames, 4K stickers, text annotations.
-- Background Remover (/creative/remove-background): Subject extraction with color replacement or transparent PNG export. Multi-image queue.
-- Bulk Image Resizer (/creative/resize-image): Lanczos3 downscaling, exact dimensions or % scaling, format conversion (JPG/PNG/WEBP), quality slider, ZIP export.
-- Watermark Remover (/creative/remove-watermark): Local canvas inpainting brush to remove stamps, logos, and unwanted objects.
-- Video Studio (/creative/video-studio): Timeline editor with 39 animated text presets, 46 WebGL filters, 28 modular WebGL effects, Adjust Colors + Blend Mode compositing.
-- Video Trimmer (/creative/video-editor): Precision start/end trim markers, speed control, and MP4 export via FFmpeg WASM.
-- Video Watermark Remover (/creative/remove-video-watermark): Client-side video canvas delogo inpainting.
-- Video Resizer (/creative/resize-video): Client-side video dimension & aspect ratio converter (9:16, 16:9, 1:1, 4:5, custom pixels) with blur backdrop, crop, and stretch framing modes.
+## Frequently Asked Questions (Canonical Facts)
+1. **How does EditsHub keep files private?** Media stays in local browser RAM and uses client-side WebAssembly, WebGL, and WebGPU engines; files are never sent to remote servers.
+2. **Are there limits or watermarks on exports?** No. EditsHub requires no login, imposes no cloud render queues, and adds no watermarks.
+3. **Which browsers work best?** Latest Chrome, Edge, Firefox, and Safari with WebAssembly enabled (WebGPU supported on Chromium browsers for accelerated inference).

@@ -24,6 +24,7 @@ import { Card } from "@/design-system/primitives/card";
 import { Badge } from "@/design-system/primitives/badge";
 import { Button } from "@/design-system/primitives/button";
 import { constructMetadata } from "@/lib/seo/metadata";
+import { generateCollectionSchema, generateBreadcrumbSchema } from "@/lib/seo/schema";
 
 export const metadata: Metadata = constructMetadata({
   title: "Audio Utility Suite & Music Tools Hub",
@@ -185,6 +186,31 @@ export default function AudioHubPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateCollectionSchema({
+              name: "EditsHub Audio Engineering Toolbox",
+              description:
+                "Free client-side audio tools: Stem Separator, Vocal Remover, Waveform Cutter, Format Converter, Audio Merger, Mixer, Speed & Pitch, and Volume Booster.",
+              path: "/audio",
+              items: tools.map((t) => ({ name: t.title, path: t.href, description: t.desc })),
+            })
+          ),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            generateBreadcrumbSchema([
+              { name: "Home", path: "/overview" },
+              { name: "Audio Hub", path: "/audio" },
+            ])
+          ),
+        }}
+      />
       {/* Header */}
       <div className="max-w-2xl mb-8">
         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-3">
@@ -251,9 +277,9 @@ export default function AudioHubPage() {
                       {tool.badge}
                     </Badge>
                   </div>
-                  <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                  <h2 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
                     {tool.title}
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1 leading-normal">
                     {tool.desc}
                   </p>

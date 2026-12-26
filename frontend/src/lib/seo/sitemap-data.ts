@@ -7,7 +7,11 @@ export interface SitemapEntry {
   priority?: number;
 }
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://editshub.studio";
+const rawEnvSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+export const SITE_URL =
+  rawEnvSiteUrl && !rawEnvSiteUrl.includes("onrender.com")
+    ? rawEnvSiteUrl
+    : "https://www.editshub.in";
 
 export function getSitemapRoutes(): SitemapEntry[] {
   const routes: SitemapEntry[] = [
@@ -76,6 +80,12 @@ export function getSitemapRoutes(): SitemapEntry[] {
       lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 0.6,
+    },
+    {
+      url: `${SITE_URL}/creative/video-to-audio`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.85,
     },
   ];
 
