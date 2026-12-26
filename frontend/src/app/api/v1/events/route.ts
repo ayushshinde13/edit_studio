@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maskIP, hashIP } from "@/lib/privacy/anonymize";
+import { resolveStateInfo } from "@/lib/privacy/stateLookup";
 import { getAdminSettings, recordEvents, type StoredEvent } from "@/lib/supabase/server";
 import { getBackendApiUrl } from "@/lib/api/backendUrl";
 
@@ -60,9 +61,21 @@ async function resolveGeoInfo(
   headerCity: string,
   headerRegion: string,
   clientTimezone?: string
-): Promise<{ country: string; city: string; region: string }> {
-  if (headerCountry && headerCountry !== "UNKNOWN" && headerCity && headerCity !== "Unknown") {
-    return { country: headerCountry, city: headerCity, region: headerRegion };
+): Promise<{ country: string; city: string; region: string; stateCode: string }> {
+  if (
+    headerCountry &&
+    headerCountry !== "UNKNOWN" &&
+    headerCity &&
+    headerCity !== "Unknown" &&
+    headerRegion
+  ) {
+    const state = resolveStateInfo(headerCountry, headerRegion);
+    return {
+      country: headerCountry,
+      city: headerCity,
+      region: state.stateName,
+      stateCode: state.stateCode,
+    };
   }
 
   const normalizedIp = ip.replace(/^::ffff:/, "").trim();
@@ -70,10 +83,14 @@ async function resolveGeoInfo(
   const cacheKey = isLocal ? "__local_isp__" : normalizedIp;
   const cached = geoCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
+    const finalCountry =
+      headerCountry && headerCountry !== "UNKNOWN" ? headerCountry : cached.country;
+    const state = resolveStateInfo(finalCountry, headerRegion || cached.region);
     return {
-      country: headerCountry && headerCountry !== "UNKNOWN" ? headerCountry : cached.country,
+      country: finalCountry,
       city: headerCity && headerCity !== "Unknown" ? headerCity : cached.city,
-      region: headerRegion || cached.region,
+      region: state.stateName,
+      stateCode: state.stateCode,
     };
   }
 
@@ -88,16 +105,23 @@ async function resolveGeoInfo(
     if (res.ok) {
       const data = await res.json();
       if (data?.success && (data.country_code || data.city)) {
+        const finalCountry = data.country_code || headerCountry || "UNKNOWN";
+        const rawState =
+          headerRegion || data.region || data.region_code || "";
+        const state = resolveStateInfo(finalCountry, rawState);
         const resolved = {
-          country: data.country_code || headerCountry || "UNKNOWN",
-          city: data.city || headerCity || "Unknown",
-          region: data.region || headerRegion || "",
+          country: finalCountry,
+          city: (headerCity && headerCity !== "Unknown" ? headerCity : data.city) || "Unknown",
+          region: state.stateName,
         };
         geoCache.set(cacheKey, {
           ...resolved,
           expiresAt: Date.now() + (isLocal ? 60 * 60 * 1000 : 12 * 60 * 60 * 1000),
         });
-        return resolved;
+        return {
+          ...resolved,
+          stateCode: state.stateCode,
+        };
       }
     }
   } catch {
@@ -105,11 +129,14 @@ async function resolveGeoInfo(
   }
 
   const tzGuess = guessFromTimezone(clientTimezone);
+  const fallbackCountry =
+    (headerCountry && headerCountry !== "UNKNOWN" ? headerCountry : tzGuess?.country) || "UNKNOWN";
+  const fallbackState = resolveStateInfo(fallbackCountry, headerRegion);
   return {
-    country:
-      (headerCountry && headerCountry !== "UNKNOWN" ? headerCountry : tzGuess?.country) || "UNKNOWN",
+    country: fallbackCountry,
     city: (headerCity && headerCity !== "Unknown" ? headerCity : tzGuess?.city) || "Unknown",
-    region: headerRegion || "",
+    region: fallbackState.stateName,
+    stateCode: fallbackState.stateCode,
   };
 }
 
@@ -145,9 +172,12 @@ export async function POST(req: NextRequest) {
       "";
     const headerRegion =
       safeDecodeHeader(req.headers.get("cf-region")) ||
+      safeDecodeHeader(req.headers.get("cf-region-code")) ||
       safeDecodeHeader(req.headers.get("x-vercel-ip-country-region")) ||
       "";
-    const firstTimezone = rawEvents.find((e: any) => e?.metadata?.timezone)?.metadata?.timezone;
+    const firstTimezone = rawEvents.find(
+      (e: { metadata?: { timezone?: string } }) => e?.metadata?.timezone
+    )?.metadata?.timezone;
     const geo = await resolveGeoInfo(ip, headerCountry, headerCity, headerRegion, firstTimezone);
 
     const ua = req.headers.get("user-agent") || "";
@@ -175,13 +205,26 @@ export async function POST(req: NextRequest) {
     else if (/firefox|fxios/i.test(ua)) browser = "Firefox";
     else if (/edg/i.test(ua)) browser = "Edge";
 
-    const mappedEvents: StoredEvent[] = rawEvents.map((e: any, index: number) => ({
+    interface IncomingEventPayload {
+      session_hash?: string;
+      category?: string;
+      tool?: string;
+      action?: string;
+      ok?: boolean;
+      error_type?: string;
+      backend_used?: string;
+      metadata?: Record<string, unknown>;
+    }
+    const mappedEvents: StoredEvent[] = (rawEvents as IncomingEventPayload[]).map(
+      (e, index: number) => ({
       id: `evt-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 6)}`,
       ts: new Date().toISOString(),
       session_hash: e.session_hash || "anon_sess",
       ip_hash,
       ip_masked,
       country_code: geo.country,
+      region: geo.region,
+      state_code: geo.stateCode,
       city: geo.city,
       category: e.category || "general",
       tool: e.tool || "Studio",
@@ -200,6 +243,7 @@ export async function POST(req: NextRequest) {
       metadata: {
         ...(e.metadata || {}),
         ...(geo.region ? { region: geo.region } : {}),
+        ...(geo.stateCode ? { stateCode: geo.stateCode } : {}),
       },
     }));
 
@@ -221,9 +265,10 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true, count: mappedEvents.length });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Invalid event payload";
     return NextResponse.json(
-      { error: { code: "BAD_REQUEST", message: error?.message || "Invalid event payload" } },
+      { error: { code: "BAD_REQUEST", message } },
       { status: 400 }
     );
   }

@@ -9,6 +9,8 @@ const EventSchema = new mongoose.Schema(
     ipHash: { type: String, required: true, index: true },
     ipMasked: { type: String, required: true },
     countryCode: { type: String, default: "UNKNOWN", index: true },
+    region: { type: String, default: "", index: true },
+    stateCode: { type: String, default: "" },
     city: { type: String, default: "Unknown" },
     category: { type: String, required: true, enum: ["audio", "image", "video", "general"], index: true },
     tool: { type: String, required: true, index: true },

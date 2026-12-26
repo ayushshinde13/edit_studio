@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   ListOrdered,
   Search,
-  Filter,
   Download,
   Pause,
   Play,
@@ -26,8 +25,28 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
+interface AdminLogItem {
+  id: string;
+  ts: string;
+  ip_masked: string;
+  country_code: string;
+  region?: string;
+  state_code?: string;
+  city: string;
+  category: string;
+  tool: string;
+  action: string;
+  ok: boolean;
+  error_type?: string;
+  device_class?: string;
+  os?: string;
+  browser?: string;
+  backend_used?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export default function AdminLogsPage() {
-  const [logs, setLogs] = React.useState<any[]>([]);
+  const [logs, setLogs] = React.useState<AdminLogItem[]>([]);
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(1);
@@ -43,61 +62,101 @@ export default function AdminLogsPage() {
   const [countryFilter, setCountryFilter] = React.useState("all");
   const [ipSearch, setIpSearch] = React.useState("");
 
-  const [selectedRow, setSelectedRow] = React.useState<any | null>(null);
+  const [selectedRow, setSelectedRow] = React.useState<AdminLogItem | null>(null);
 
-  const fetchLogs = React.useCallback(async (force = false) => {
-    if (isPaused && !force) return;
-    if (force) setIsRefreshing(true);
-    try {
-      const q = new URLSearchParams({
-        page: page.toString(),
-        pageSize: "50",
-        tool: toolFilter,
-        category: categoryFilter,
-        action: actionFilter,
-        country: countryFilter,
-        ipSearch,
-      });
+  const buildLogsQuery = React.useCallback(() => {
+    return new URLSearchParams({
+      page: page.toString(),
+      pageSize: "50",
+      tool: toolFilter,
+      category: categoryFilter,
+      action: actionFilter,
+      country: countryFilter,
+      ipSearch,
+    });
+  }, [page, toolFilter, categoryFilter, actionFilter, countryFilter, ipSearch]);
 
-      const res = await fetch(`/api/v1/admin/logs?${q.toString()}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        if (res.status === 401) {
-          throw new Error("Session expired. Please sign in again.");
-        }
-        throw new Error(`Server returned ${res.status}`);
-      }
-      const data = await res.json();
-      setLogs(data.items || []);
-      setTotal(data.total || 0);
-      setTotalPages(data.totalPages || 1);
-      if (force) {
-        const syncedAt = new Date().toLocaleTimeString("en-IN", {
-          timeZone: "Asia/Kolkata",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
+  const fetchLogs = React.useCallback(
+    async (force = false) => {
+      if (isPaused && !force) return;
+      if (force) setIsRefreshing(true);
+      try {
+        const q = buildLogsQuery();
+        const res = await fetch(`/api/v1/admin/logs?${q.toString()}`, {
+          cache: "no-store",
         });
-        setStatusMessage(`Logs synced at ${syncedAt} IST.`);
-      } else {
-        setStatusMessage(null);
+        if (!res.ok) {
+          if (res.status === 401) {
+            throw new Error("Session expired. Please sign in again.");
+          }
+          throw new Error(`Server returned ${res.status}`);
+        }
+        const data = await res.json();
+        setLogs(data.items || []);
+        setTotal(data.total || 0);
+        setTotalPages(data.totalPages || 1);
+        if (force) {
+          const syncedAt = new Date().toLocaleTimeString("en-IN", {
+            timeZone: "Asia/Kolkata",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          });
+          setStatusMessage(`Logs synced at ${syncedAt} IST.`);
+        } else {
+          setStatusMessage(null);
+        }
+      } catch (e) {
+        console.error(e);
+        const msg = e instanceof Error ? e.message : "Network error";
+        setStatusMessage(`Could not refresh logs (${msg}).`);
+      } finally {
+        setIsRefreshing(false);
       }
-    } catch (e) {
-      console.error(e);
-      const msg = e instanceof Error ? e.message : "Network error";
-      setStatusMessage(`Could not refresh logs (${msg}).`);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [page, toolFilter, categoryFilter, actionFilter, countryFilter, ipSearch, isPaused]);
+    },
+    [buildLogsQuery, isPaused]
+  );
 
   React.useEffect(() => {
-    fetchLogs();
-    const interval = setInterval(() => fetchLogs(), 8000);
-    return () => clearInterval(interval);
-  }, [fetchLogs]);
+    if (isPaused) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const q = buildLogsQuery();
+        const res = await fetch(`/api/v1/admin/logs?${q.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (res.status === 401) {
+            throw new Error("Session expired. Please sign in again.");
+          }
+          throw new Error(`Server returned ${res.status}`);
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          setLogs(data.items || []);
+          setTotal(data.total || 0);
+          setTotalPages(data.totalPages || 1);
+          setStatusMessage(null);
+        }
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) {
+          const msg = e instanceof Error ? e.message : "Network error";
+          setStatusMessage(`Could not refresh logs (${msg}).`);
+        }
+      }
+    };
+    void poll();
+    const interval = setInterval(() => {
+      void poll();
+    }, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [buildLogsQuery, isPaused]);
 
   const formatTimestamp = (isoString: string) => {
     const d = new Date(isoString);
@@ -377,7 +436,11 @@ export default function AdminLogsPage() {
                     {log.ip_masked}
                   </td>
                   <td className="p-2.5 whitespace-nowrap">
-                    {log.city}{log.metadata?.region ? `, ${log.metadata.region}` : ""} ({log.country_code})
+                    {log.city}
+                    {log.region || log.metadata?.region
+                      ? `, ${log.region || log.metadata?.region}`
+                      : ""}{" "}
+                    ({log.country_code})
                   </td>
                   <td className="p-2.5 capitalize">{log.category}</td>
                   <td className="p-2.5 font-semibold text-white whitespace-nowrap">

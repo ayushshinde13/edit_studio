@@ -1,5 +1,6 @@
 // Server-side backend store for events, metrics, admin, and feedback.
 // Zero mock data: all numbers, charts, and logs reflect 100% real live events.
+import { resolveStateInfo } from "@/lib/privacy/stateLookup";
 
 export interface StoredEvent {
   id: string;
@@ -8,6 +9,8 @@ export interface StoredEvent {
   ip_hash: string;
   ip_masked: string;
   country_code: string;
+  region?: string;
+  state_code?: string;
   city: string;
   category: string;
   tool: string;
@@ -114,7 +117,22 @@ export async function recordEvents(events: StoredEvent[]): Promise<void> {
       });
       if (duplicateToday) continue;
     }
-    memoryEvents.unshift(ev);
+    const rawState =
+      ev.region ||
+      (typeof ev.metadata?.region === "string" ? ev.metadata.region : "") ||
+      ev.state_code ||
+      "";
+    const stateInfo = resolveStateInfo(ev.country_code, rawState);
+    memoryEvents.unshift({
+      ...ev,
+      region: stateInfo.stateName,
+      state_code: stateInfo.stateCode,
+      metadata: {
+        ...(ev.metadata || {}),
+        ...(stateInfo.stateName ? { region: stateInfo.stateName } : {}),
+        ...(stateInfo.stateCode ? { stateCode: stateInfo.stateCode } : {}),
+      },
+    });
   }
   // Cap in-memory size to prevent leaks
   if (memoryEvents.length > 10000) {
@@ -383,21 +401,28 @@ export async function getChartsData(range = "7d") {
     }
   }
   const recentActivity = Array.from(bestEventByIp.entries())
-    .map(([ipKey, e]) => ({
-      id: e.id,
-      ts: e.ts,
-      ip_masked: e.ip_masked,
-      country_code: e.country_code,
-      city: e.city,
-      region: typeof e.metadata?.region === "string" ? e.metadata.region : "",
-      category: e.category,
-      tool: normalizeToolSlug(e.tool),
-      action: e.action,
-      ok: e.ok,
-      exportCount: ipExportCounts.get(ipKey) || 0,
-      device_class: e.device_class,
-      browser: e.browser,
-    }))
+    .map(([ipKey, e]) => {
+      const stateInfo = resolveStateInfo(
+        e.country_code,
+        e.region || (typeof e.metadata?.region === "string" ? e.metadata.region : "") || e.state_code || ""
+      );
+      return {
+        id: e.id,
+        ts: e.ts,
+        ip_masked: e.ip_masked,
+        country_code: e.country_code,
+        city: e.city,
+        region: stateInfo.stateName,
+        state_code: stateInfo.stateCode,
+        category: e.category,
+        tool: normalizeToolSlug(e.tool),
+        action: e.action,
+        ok: e.ok,
+        exportCount: ipExportCounts.get(ipKey) || 0,
+        device_class: e.device_class,
+        browser: e.browser,
+      };
+    })
     .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
     .slice(0, 30);
 

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { config } from "../config/env.js";
+import { resolveStateInfo } from "../utils/stateLookup.js";
 
 /**
  * Creates a salted SHA-256 hash of an IP address.
@@ -52,10 +53,24 @@ export function anonymizeMiddleware(req, res, next) {
     req.headers["x-country-code"] ||
     "US";
 
-  const city =
+  const rawCity =
     req.headers["cf-ipcity"] ||
     req.headers["x-vercel-ip-city"] ||
     "Localhost";
+
+  let city = String(rawCity);
+  try {
+    city = decodeURIComponent(city).trim();
+  } catch {
+    city = city.trim();
+  }
+
+  const rawRegion =
+    req.headers["cf-region"] ||
+    req.headers["cf-region-code"] ||
+    req.headers["x-vercel-ip-country-region"] ||
+    "";
+  const resolvedState = resolveStateInfo(countryCode, rawRegion);
 
   // Parse simple device class from user-agent
   const ua = req.headers["user-agent"] || "";
@@ -83,6 +98,8 @@ export function anonymizeMiddleware(req, res, next) {
     ipHash: hashIp(rawIp),
     ipMasked: maskIp(rawIp),
     countryCode: String(countryCode).toUpperCase(),
+    region: resolvedState.stateName,
+    stateCode: resolvedState.stateCode,
     city,
     deviceClass,
     browser,

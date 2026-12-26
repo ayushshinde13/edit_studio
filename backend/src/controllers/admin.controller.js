@@ -50,11 +50,11 @@ export function exportLogs(req, res) {
   }
 
   const headers =
-    "Timestamp,IP_Masked,Country,City,Category,Tool,Action,Status,Device,OS,Browser,Backend\n";
+    "Timestamp,IP_Masked,Country,State,StateCode,City,Category,Tool,Action,Status,Device,OS,Browser,Backend\n";
   const rows = items
     .map(
       (e) =>
-        `"${e.ts}","${e.ip_masked}","${e.country_code}","${e.city || "Unknown"}","${e.category}","${e.tool}","${e.action}","${e.ok ? "Success" : e.error_type || "Failed"}","${e.device_class}","${e.os}","${e.browser}","${e.backend_used || "wasm"}"`
+        `"${e.ts}","${e.ip_masked}","${e.country_code}","${e.region || e.metadata?.region || ""}","${e.state_code || e.metadata?.stateCode || ""}","${e.city || "Unknown"}","${e.category}","${e.tool}","${e.action}","${e.ok ? "Success" : e.error_type || "Failed"}","${e.device_class}","${e.os}","${e.browser}","${e.backend_used || "wasm"}"`
     )
     .join("\n");
 

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { isDbConnected } from "../config/db.js";
 import { Event } from "../models/Event.model.js";
 import { WeeklySummary } from "../models/WeeklySummary.model.js";
+import { resolveStateInfo } from "../utils/stateLookup.js";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -278,26 +279,38 @@ class MemoryStore {
         .sort({ ts: -1 })
         .limit(10000)
         .lean();
-      this.events = docs.map((d) => ({
-        id: d.eventId || String(d._id),
-        ts: (d.ts instanceof Date ? d.ts : new Date(d.ts || Date.now())).toISOString(),
-        session_hash: d.sessionHash,
-        ip_hash: d.ipHash,
-        ip_masked: d.ipMasked,
-        country_code: d.countryCode,
-        city: d.city,
-        category: d.category,
-        tool: d.tool,
-        action: d.action,
-        ok: d.ok !== false,
-        error_type: d.errorType || null,
-        device_class: d.deviceClass,
-        os: d.os,
-        browser: d.browser,
-        webgpu_supported: Boolean(d.webgpuSupported),
-        backend_used: d.backendUsed || "wasm",
-        metadata: d.metadata || {},
-      }));
+      this.events = docs.map((d) => {
+        const stateInfo = resolveStateInfo(
+          d.countryCode,
+          d.region || d.metadata?.region || d.stateCode || ""
+        );
+        return {
+          id: d.eventId || String(d._id),
+          ts: (d.ts instanceof Date ? d.ts : new Date(d.ts || Date.now())).toISOString(),
+          session_hash: d.sessionHash,
+          ip_hash: d.ipHash,
+          ip_masked: d.ipMasked,
+          country_code: d.countryCode,
+          region: stateInfo.stateName,
+          state_code: stateInfo.stateCode,
+          city: d.city,
+          category: d.category,
+          tool: d.tool,
+          action: d.action,
+          ok: d.ok !== false,
+          error_type: d.errorType || null,
+          device_class: d.deviceClass,
+          os: d.os,
+          browser: d.browser,
+          webgpu_supported: Boolean(d.webgpuSupported),
+          backend_used: d.backendUsed || "wasm",
+          metadata: {
+            ...(d.metadata || {}),
+            ...(stateInfo.stateName ? { region: stateInfo.stateName } : {}),
+            ...(stateInfo.stateCode ? { stateCode: stateInfo.stateCode } : {}),
+          },
+        };
+      });
       console.log(`[MongoDB] Hydrated ${this.events.length} historical events into store.`);
       return this.events.length;
     } catch (err) {
@@ -634,21 +647,28 @@ class MemoryStore {
       }
     }
     const recentActivity = Array.from(bestEventByIp.entries())
-      .map(([ipKey, e]) => ({
-        id: e.id,
-        ts: e.ts,
-        ip_masked: e.ip_masked,
-        country_code: e.country_code,
-        city: e.city,
-        region: e.metadata?.region || "",
-        category: e.category,
-        tool: normalizeToolSlug(e.tool),
-        action: e.action,
-        ok: e.ok,
-        exportCount: ipExportCounts.get(ipKey) || 0,
-        device_class: e.device_class,
-        browser: e.browser,
-      }))
+      .map(([ipKey, e]) => {
+        const stateInfo = resolveStateInfo(
+          e.country_code,
+          e.region || e.metadata?.region || e.state_code || ""
+        );
+        return {
+          id: e.id,
+          ts: e.ts,
+          ip_masked: e.ip_masked,
+          country_code: e.country_code,
+          city: e.city,
+          region: stateInfo.stateName,
+          state_code: stateInfo.stateCode,
+          category: e.category,
+          tool: normalizeToolSlug(e.tool),
+          action: e.action,
+          ok: e.ok,
+          exportCount: ipExportCounts.get(ipKey) || 0,
+          device_class: e.device_class,
+          browser: e.browser,
+        };
+      })
       .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
       .slice(0, 30);
 
