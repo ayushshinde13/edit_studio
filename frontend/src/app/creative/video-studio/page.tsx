@@ -42,6 +42,7 @@ import { formatTime } from "@/lib/utils";
 import { resolveVideoDuration, triggerVideoDownload } from "@/lib/video/videoMedia";
 import { convertBlobToMp4WithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 import { TextPresetPanel } from "@/components/video-studio/TextPresetPanel";
 import { TextOverlayInspector } from "@/components/video-studio/TextOverlayInspector";
 import { FiltersPanel } from "@/components/video-studio/FiltersPanel";
@@ -289,6 +290,8 @@ export default function VideoStudioPage() {
   const stageClipBufferRef = React.useRef<HTMLCanvasElement | null>(null);
   const stageLowerBufferRef = React.useRef<HTMLCanvasElement | null>(null);
   const objectUrlsRef = React.useRef<string[]>([]);
+  const assetFileMapRef = React.useRef<Map<string, File>>(new Map());
+  const hasRestoredRef = React.useRef(false);
 
   const totalDuration = React.useMemo(() => {
     const clipEnd = clips.reduce((acc, c) => Math.max(acc, c.timelineStart + c.duration), 0);
@@ -473,8 +476,10 @@ export default function VideoStudioPage() {
             );
           });
           idCounterRef.current += 1;
+          const assetId = `asset-${idCounterRef.current}`;
+          assetFileMapRef.current.set(assetId, file);
           const asset: MediaAsset = {
-            id: `asset-${idCounterRef.current}`,
+            id: assetId,
             kind: "audio",
             name: file.name,
             url,
@@ -492,8 +497,10 @@ export default function VideoStudioPage() {
             img.onerror = () => res();
           });
           idCounterRef.current += 1;
+          const assetId = `asset-${idCounterRef.current}`;
+          assetFileMapRef.current.set(assetId, file);
           const asset: MediaAsset = {
-            id: `asset-${idCounterRef.current}`,
+            id: assetId,
             kind: "image",
             name: file.name,
             url,
@@ -536,8 +543,10 @@ export default function VideoStudioPage() {
 
           const thumbs = await extractFilmstripThumbnails(url, dur, 8);
           idCounterRef.current += 1;
+          const assetId = `asset-${idCounterRef.current}`;
+          assetFileMapRef.current.set(assetId, file);
           const asset: MediaAsset = {
-            id: `asset-${idCounterRef.current}`,
+            id: assetId,
             kind: "video",
             name: file.name,
             url,
@@ -555,6 +564,128 @@ export default function VideoStudioPage() {
       setIsLoadingMedia(false);
     }
   };
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("video-studio", projectId).then(async (ws) => {
+      if (cancelled) return;
+      if (ws && ws.files.length > 0) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        const savedAssets = Array.isArray(st.assets) ? (st.assets as MediaAsset[]) : [];
+        const savedClips = Array.isArray(st.clips) ? (st.clips as VideoTimelineClip[]) : [];
+        const savedTexts = Array.isArray(st.texts) ? (st.texts as TextTimelineOverlay[]) : [];
+        const savedAudios = Array.isArray(st.audios) ? (st.audios as AudioTimelineClip[]) : [];
+
+        if (typeof st.aspectRatio === "string") setAspectRatio(st.aspectRatio as AspectRatioId);
+        if (typeof st.backdropColor === "string") setBackdropColor(st.backdropColor);
+        if (typeof st.idCounter === "number") idCounterRef.current = st.idCounter;
+
+        const fileByAssetId = new Map<string, File>();
+        ws.files.forEach((f, idx) => {
+          const aid = f.id || savedAssets[idx]?.id || `asset-${idx + 1}`;
+          fileByAssetId.set(aid, f.file);
+        });
+
+        const urlByAssetId = new Map<string, string>();
+        const restoredAssets: MediaAsset[] = [];
+
+        for (const sa of savedAssets) {
+          const file = fileByAssetId.get(sa.id);
+          if (!file) continue;
+          const url = URL.createObjectURL(file);
+          objectUrlsRef.current.push(url);
+          assetFileMapRef.current.set(sa.id, file);
+          urlByAssetId.set(sa.id, url);
+
+          let thumbs = sa.thumbnails || [];
+          if (sa.kind === "image") thumbs = [url];
+          else if (sa.kind === "video" && thumbs.length === 0) {
+            thumbs = await extractFilmstripThumbnails(url, sa.duration || 10, 8);
+          }
+
+          const asset: MediaAsset = { ...sa, url, thumbnails: thumbs };
+          registerMediaElement(asset);
+          restoredAssets.push(asset);
+        }
+
+        if (!cancelled && restoredAssets.length > 0) {
+          setAssets(restoredAssets);
+          const restoredClips = savedClips
+            .map((c) => {
+              const newUrl = urlByAssetId.get(c.assetId);
+              if (!newUrl) return null;
+              const assetThumb = restoredAssets.find((a) => a.id === c.assetId)?.thumbnails;
+              return { ...c, url: newUrl, thumbnails: assetThumb || c.thumbnails };
+            })
+            .filter((c): c is VideoTimelineClip => Boolean(c));
+          setClips(restoredClips);
+          setTexts(savedTexts);
+          setAudios(
+            savedAudios
+              .map((a) => {
+                const newUrl = urlByAssetId.get(a.assetId);
+                return newUrl ? { ...a, url: newUrl } : null;
+              })
+              .filter((a): a is AudioTimelineClip => Boolean(a))
+          );
+          if (restoredClips[0]) {
+            setSelectedClipId(restoredClips[0].id);
+            setSelectedClipIds([restoredClips[0].id]);
+          }
+        }
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || assets.length === 0) return;
+    const filesToSave = assets
+      .map((a) => {
+        const file = assetFileMapRef.current.get(a.id);
+        return file ? { id: a.id, file } : null;
+      })
+      .filter((x): x is { id: string; file: File } => Boolean(x));
+    if (filesToSave.length === 0) return;
+
+    const timer = setTimeout(() => {
+      const compactAssets = assets.map((a) => ({
+        ...a,
+        thumbnails: a.kind === "video" ? a.thumbnails.slice(0, 2) : [],
+      }));
+      const compactClips = clips.map((c) => ({
+        ...c,
+        thumbnails: [],
+      }));
+      void saveToolWorkspace({
+        toolId: "video-studio",
+        toolName: "Video Studio",
+        category: "video",
+        type: "video",
+        route: "/creative/video-studio",
+        files: filesToSave,
+        thumbnailDataUrl:
+          assets.find((a) => a.thumbnails?.[0])?.thumbnails?.[0] || undefined,
+        state: {
+          assets: compactAssets,
+          clips: compactClips,
+          texts,
+          audios,
+          aspectRatio,
+          backdropColor,
+          idCounter: idCounterRef.current,
+        },
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [assets, clips, texts, audios, aspectRatio, backdropColor]);
 
   const resolveMediaElement = React.useCallback(
     (url: string, kind: "video" | "image") => {

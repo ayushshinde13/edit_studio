@@ -35,6 +35,7 @@ import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 type InteractionTool = "select" | "replaceText" | "recolorArea" | "eyedropper";
 
@@ -644,6 +645,8 @@ export default function ImageEditorPage() {
 
   // Cache inpainted canvas per patch signature to avoid re-running ray inpaint on drag
   const inpaintCacheRef = React.useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const hasRestoredRef = React.useRef(false);
 
   React.useEffect(() => {
     return () => {
@@ -651,23 +654,26 @@ export default function ImageEditorPage() {
     };
   }, []);
 
-  const loadFile = (file: File) => {
+  const loadFile = React.useCallback((file: File, resetEdits = true) => {
     if (!file.type.startsWith("image/")) return;
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
+    uploadedFileRef.current = file;
     setFileName(file.name);
     setImageSrc(url);
-    setBrightness(100);
-    setContrast(100);
-    setSaturation(100);
-    setRotation(0);
-    setFlipH(false);
-    setOverlays([]);
-    setSelectedOverlayId(null);
-    setColorRegions([]);
-    setSelectedColorRegionId(null);
-    setActiveTool("replaceText");
+    if (resetEdits) {
+      setBrightness(100);
+      setContrast(100);
+      setSaturation(100);
+      setRotation(0);
+      setFlipH(false);
+      setOverlays([]);
+      setSelectedOverlayId(null);
+      setColorRegions([]);
+      setSelectedColorRegionId(null);
+      setActiveTool("replaceText");
+    }
     inpaintCacheRef.current.clear();
 
     const img = new Image();
@@ -676,7 +682,58 @@ export default function ImageEditorPage() {
       setImageVersion((v) => v + 1);
     };
     img.src = url;
-  };
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("image-editor", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.brightness === "number") setBrightness(st.brightness);
+        if (typeof st.contrast === "number") setContrast(st.contrast);
+        if (typeof st.saturation === "number") setSaturation(st.saturation);
+        if (typeof st.rotation === "number") setRotation(st.rotation);
+        if (typeof st.flipH === "boolean") setFlipH(st.flipH);
+        if (Array.isArray(st.overlays)) setOverlays(st.overlays as ImageOverlay[]);
+        if (Array.isArray(st.colorRegions)) setColorRegions(st.colorRegions as ColorRegionEdit[]);
+        loadFile(ws.files[0].file, false);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "image-editor",
+        toolName: "Image Editor",
+        category: "image",
+        type: "photo",
+        route: "/creative/image-editor",
+        files: [{ file: f }],
+        state: {
+          brightness,
+          contrast,
+          saturation,
+          rotation,
+          flipH,
+          overlays,
+          colorRegions,
+        },
+      });
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [imageSrc, imageVersion, brightness, contrast, saturation, rotation, flipH, overlays, colorRegions]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -909,7 +966,7 @@ export default function ImageEditorPage() {
             boxH = item.coverPatch ? Math.max(22, item.coverPatch.h * outH) : 28;
           }
         } else if (item.kind === "logo" && item.logoDataUrl) {
-          let logoImg = logoImagesRef.current.get(item.id);
+          const logoImg = logoImagesRef.current.get(item.id);
           if (!logoImg && item.logoDataUrl) {
             const imgEl = new Image();
             imgEl.onload = () => {

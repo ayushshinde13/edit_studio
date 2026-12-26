@@ -374,9 +374,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   React.useEffect(() => {
     let targetProjectId = queryProjectId;
     if (!targetProjectId && typeof window !== "undefined") {
+      const perToolProjId = sessionStorage.getItem(`edito_tool_proj_${toolId}`);
       const activeProjId = sessionStorage.getItem("edito_active_project_id");
       const activeToolId = sessionStorage.getItem("edito_active_tool_id");
-      if (activeProjId && activeToolId === toolId) {
+      if (perToolProjId) {
+        targetProjectId = perToolProjId;
+      } else if (activeProjId && activeToolId === toolId) {
         targetProjectId = activeProjId;
       }
     }
@@ -1024,12 +1027,15 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       setTrimEnd(buf.duration);
       setCurrentTime(0);
 
-      // Auto-save session to IndexedDB
+      // Auto-save session to IndexedDB (stable per-tool ID so switching tools keeps it intact)
       try {
-        const projId = `audio_${toolId}_${Date.now()}`;
+        const projId = `audio_${toolId}`;
         await saveProject({
           id: projId,
           type: "audio_tool",
+          category: "audio",
+          toolName,
+          route: `/audio/${toolId}`,
           title: `${f.name.replace(/\.[^/.]+$/, "")} (${toolName})`,
           updatedAt: Date.now(),
           sizeBytes: f.size,

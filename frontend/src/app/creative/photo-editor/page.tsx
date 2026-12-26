@@ -29,6 +29,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 import {
   CLASSIC_EMOJIS,
   REALISTIC_STICKERS,
@@ -204,6 +205,8 @@ export default function PhotoEditorPage() {
   const loadedImageRef = React.useRef<HTMLImageElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const objectUrlRef = React.useRef<string | null>(null);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const hasRestoredRef = React.useRef(false);
   const activeStrokeRef = React.useRef<PenStroke | null>(null);
   const draggingOverlayIdRef = React.useRef<string | null>(null);
   const resizingOverlayRef = React.useRef<{
@@ -237,7 +240,7 @@ export default function PhotoEditorPage() {
     };
   }, []);
 
-  const loadFile = React.useCallback((file: File) => {
+  const loadFile = React.useCallback((file: File, isRestore = false) => {
     if (!file.type.startsWith("image/") && !/\.(jpe?g|png|webp|avif|gif)$/i.test(file.name)) {
       return;
     }
@@ -246,6 +249,7 @@ export default function PhotoEditorPage() {
     }
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
+    uploadedFileRef.current = file;
     setFileName(file.name);
 
     const img = new Image();
@@ -253,10 +257,65 @@ export default function PhotoEditorPage() {
       loadedImageRef.current = img;
       setImageSrc(url);
       setImageVersion((v) => v + 1);
-      analytics.track({ action: "tool_open", tool: "photo_editor", category: "image" });
+      if (!isRestore) {
+        analytics.track({ action: "tool_open", tool: "photo_editor", category: "image" });
+      }
     };
     img.src = url;
   }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("photo-editor", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.brightness === "number") setBrightness(st.brightness);
+        if (typeof st.contrast === "number") setContrast(st.contrast);
+        if (typeof st.saturation === "number") setSaturation(st.saturation);
+        if (typeof st.rotation === "number") setRotation(st.rotation);
+        if (typeof st.flipH === "boolean") setFlipH(st.flipH);
+        if (typeof st.frameStyle === "string") setFrameStyle(st.frameStyle as FrameStyleId);
+        if (Array.isArray(st.strokes)) setStrokes(st.strokes as PenStroke[]);
+        if (Array.isArray(st.overlays)) setOverlays(st.overlays as CanvasOverlay[]);
+        loadFile(ws.files[0].file, true);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "photo-editor",
+        toolName: "Photo Editor",
+        category: "image",
+        type: "photo",
+        route: "/creative/photo-editor",
+        files: [{ file: f }],
+        state: {
+          brightness,
+          contrast,
+          saturation,
+          rotation,
+          flipH,
+          frameStyle,
+          strokes,
+          overlays,
+        },
+      });
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [imageSrc, imageVersion, brightness, contrast, saturation, rotation, flipH, frameStyle, strokes, overlays]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];

@@ -23,6 +23,11 @@ import {
   refineNeuralCutoutTolerance,
 } from "@/lib/image/aiBackgroundRemover";
 import { analytics } from "@/lib/analytics/tracker";
+import {
+  saveToolWorkspace,
+  loadToolWorkspace,
+  clearToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 interface ImageItem {
   id: string;
@@ -50,6 +55,8 @@ export default function BackgroundRemoverPage() {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const addInputRef = React.useRef<HTMLInputElement | null>(null);
   const initialInputRef = React.useRef<HTMLInputElement | null>(null);
+  const filesMapRef = React.useRef<Map<string, File>>(new Map());
+  const hasRestoredRef = React.useRef(false);
 
   const activeImage = images.find((img) => img.id === activeId) ?? null;
 
@@ -98,12 +105,16 @@ export default function BackgroundRemoverPage() {
     (files: FileList | null) => {
       if (!files || files.length === 0) return;
 
-      const newItems: ImageItem[] = Array.from(files).map((f) => ({
-        id: `img_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        src: URL.createObjectURL(f),
-        name: f.name,
-        processedCanvas: null,
-      }));
+      const newItems: ImageItem[] = Array.from(files).map((f) => {
+        const id = `img_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        filesMapRef.current.set(id, f);
+        return {
+          id,
+          src: URL.createObjectURL(f),
+          name: f.name,
+          processedCanvas: null,
+        };
+      });
 
       setImages((prev) => [...prev, ...newItems]);
 
@@ -113,6 +124,67 @@ export default function BackgroundRemoverPage() {
     },
     [bgColor, drawToCanvas]
   );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("remove-background", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files.length > 0) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.tolerance === "number") setTolerance(st.tolerance);
+        if (typeof st.bgColor === "string") setBgColor(st.bgColor);
+
+        const restored: ImageItem[] = ws.files.map((item, idx) => {
+          const id = item.id || `img_${Date.now()}_${idx}`;
+          filesMapRef.current.set(id, item.file);
+          return {
+            id,
+            src: URL.createObjectURL(item.file),
+            name: item.file.name,
+            processedCanvas: null,
+          };
+        });
+        setImages(restored);
+        if (restored[0]) {
+          setActiveId(restored[0].id);
+          const nextBg = typeof st.bgColor === "string" ? st.bgColor : bgColor;
+          drawToCanvas(restored[0].src, null, nextBg, false);
+        }
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bgColor, drawToCanvas]);
+
+  const imagesSignature = images.map((im) => im.id).join("|");
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || images.length === 0) return;
+    const filesToSave = images
+      .map((im) => {
+        const file = filesMapRef.current.get(im.id);
+        return file ? { id: im.id, file } : null;
+      })
+      .filter((x): x is { id: string; file: File } => Boolean(x));
+    if (filesToSave.length === 0) return;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "remove-background",
+        toolName: "Background Remover",
+        category: "image",
+        type: "photo",
+        route: "/creative/remove-background",
+        files: filesToSave,
+        state: { tolerance, bgColor },
+      });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [imagesSignature, tolerance, bgColor, images]);
 
   const handleInitialUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     addFiles(e.target.files);
@@ -126,6 +198,7 @@ export default function BackgroundRemoverPage() {
 
   // ── Remove image from queue ─────────────────────────────────────────────
   const removeImage = (id: string) => {
+    filesMapRef.current.delete(id);
     setImages((prev) => {
       const remaining = prev.filter((img) => img.id !== id);
       if (activeId === id && remaining.length > 0) {
@@ -134,6 +207,7 @@ export default function BackgroundRemoverPage() {
         drawToCanvas(next.src, next.processedCanvas, bgColor, false);
       } else if (remaining.length === 0) {
         setActiveId(null);
+        void clearToolWorkspace("remove-background");
       }
       return remaining;
     });

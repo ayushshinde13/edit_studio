@@ -11,6 +11,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { applyShaderEffect, type ShaderEffectId } from "@/lib/image/imageProcessing";
 import { analytics } from "@/lib/analytics/tracker";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 const SHADERS: ReadonlyArray<{ id: ShaderEffectId; name: string; desc: string }> = [
   { id: "retro", name: "Vintage 1980", desc: "Warm highlights and rich nostalgic fade" },
@@ -29,10 +30,58 @@ export default function ApplyEffectsPage() {
 
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const baseImageDataRef = React.useRef<ImageData | null>(null);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const hasRestoredRef = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("apply-effects", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.activeShader === "string") {
+          setActiveShader(st.activeShader as ShaderEffectId);
+        }
+        if (typeof st.intensity === "number") setIntensity(st.intensity);
+        const f = ws.files[0].file;
+        uploadedFileRef.current = f;
+        setImageSrc((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(f);
+        });
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "apply-effects",
+        toolName: "Photo Filters & Effects",
+        category: "image",
+        type: "photo",
+        route: "/creative/apply-effects",
+        files: [{ file: f }],
+        state: { activeShader, intensity },
+      });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [imageSrc, activeShader, intensity]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) {
+      uploadedFileRef.current = f;
       setImageSrc((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return URL.createObjectURL(f);

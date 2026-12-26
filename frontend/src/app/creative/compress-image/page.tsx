@@ -22,6 +22,11 @@ import { compressImage } from "@/lib/image/imageProcessing";
 import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
 import { analytics } from "@/lib/analytics/tracker";
+import {
+  saveToolWorkspace,
+  loadToolWorkspace,
+  clearToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 interface CompressImageItem {
   id: string;
@@ -79,10 +84,72 @@ export default function CompressImagePage() {
   const [showOriginalInCompare, setShowOriginalInCompare] = React.useState(false);
 
   const itemsRef = React.useRef<CompressImageItem[]>([]);
+  const hasRestoredRef = React.useRef(false);
+
+  const loadImage = React.useCallback((src: string): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    }), []);
 
   React.useEffect(() => {
     itemsRef.current = items;
   }, [items]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("compress-image", projectId).then(async (ws) => {
+      if (cancelled) return;
+      if (ws && ws.files.length > 0) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (st.mode === "quality" || st.mode === "targetSize") setMode(st.mode);
+        if (typeof st.qualityPercent === "number") setQualityPercent(st.qualityPercent);
+        if (typeof st.targetSizeKB === "number") {
+          setTargetSizeKB(st.targetSizeKB);
+          setTargetSizeInput(String(st.targetSizeKB));
+        }
+        if (st.format === "image/webp" || st.format === "image/jpeg" || st.format === "image/png") {
+          setFormat(st.format);
+        }
+        if (typeof st.maxDimension === "number") setMaxDimension(st.maxDimension);
+
+        const loaded: CompressImageItem[] = [];
+        for (let i = 0; i < ws.files.length; i++) {
+          const file = ws.files[i].file;
+          const url = URL.createObjectURL(file);
+          try {
+            const img = await loadImage(url);
+            if (cancelled) {
+              URL.revokeObjectURL(url);
+              return;
+            }
+            loaded.push({
+              id: `${Date.now()}-${i}-${file.name}`,
+              file,
+              previewUrl: url,
+              originalWidth: img.width,
+              originalHeight: img.height,
+            });
+          } catch {
+            URL.revokeObjectURL(url);
+          }
+        }
+        if (!cancelled && loaded.length > 0) {
+          setItems(loaded);
+        }
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadImage]);
 
   React.useEffect(() => {
     return () => {
@@ -92,14 +159,6 @@ export default function CompressImagePage() {
       }
     };
   }, []);
-
-  const loadImage = (src: string): Promise<HTMLImageElement> =>
-    new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = src;
-    });
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files) return;
@@ -139,7 +198,11 @@ export default function CompressImagePage() {
         URL.revokeObjectURL(target.previewUrl);
         if (target.compressedUrl) URL.revokeObjectURL(target.compressedUrl);
       }
-      return prev.filter((item) => item.id !== id);
+      const next = prev.filter((item) => item.id !== id);
+      if (next.length === 0) {
+        void clearToolWorkspace("compress-image");
+      }
+      return next;
     });
     if (compareItemId === id) setCompareItemId(null);
   };
@@ -152,12 +215,36 @@ export default function CompressImagePage() {
     setItems([]);
     setCompareItemId(null);
     setIsDone(false);
+    void clearToolWorkspace("compress-image");
   };
 
   const itemsSignature = React.useMemo(
     () => items.map((it) => it.id).join("|"),
     [items]
   );
+
+  // Persist active photos & compression settings for Local Projects
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || items.length === 0) return;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "compress-image",
+        toolName: "Image Compressor",
+        category: "image",
+        type: "photo",
+        route: "/creative/compress-image",
+        files: items.map((it) => ({ id: it.id, file: it.file })),
+        state: {
+          mode,
+          qualityPercent,
+          targetSizeKB,
+          format,
+          maxDimension,
+        },
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [itemsSignature, mode, qualityPercent, targetSizeKB, format, maxDimension, items]);
 
   const settingsKey = `${mode}|${qualityPercent}|${targetSizeKB}|${format}|${maxDimension}`;
 

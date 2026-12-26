@@ -40,6 +40,7 @@ import {
   triggerVideoDownload,
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 type DragMode = "none" | "draw" | "move" | "resize-nw" | "resize-ne" | "resize-se" | "resize-sw";
 
@@ -108,6 +109,8 @@ export default function RemoveVideoWatermarkPage() {
   const uploadedFileRef = React.useRef<File | null>(null);
   const playPromiseRef = React.useRef<Promise<void> | null>(null);
   const exportedUrlRef = React.useRef<string | null>(null);
+  const hasRestoredRef = React.useRef(false);
+  const pendingRestoredTrimRef = React.useRef<{ start: number; end: number } | null>(null);
 
   // DOM Refs
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
@@ -227,8 +230,16 @@ export default function RemoveVideoWatermarkPage() {
 
     setVideoDims({ width: w, height: h });
     setDuration(d);
-    setTrimStart(0);
-    setTrimEnd(d);
+    if (pendingRestoredTrimRef.current) {
+      const s = Math.max(0, Math.min(d, pendingRestoredTrimRef.current.start));
+      const e = Math.max(s, Math.min(d, pendingRestoredTrimRef.current.end || d));
+      setTrimStart(s);
+      setTrimEnd(e);
+      pendingRestoredTrimRef.current = null;
+    } else {
+      setTrimStart(0);
+      setTrimEnd(d);
+    }
     v.muted = isMuted;
     v.volume = volume;
 
@@ -248,9 +259,8 @@ export default function RemoveVideoWatermarkPage() {
     }
   }, [isMuted, volume]);
 
-  const loadVideoFile = (file: File | undefined | null) => {
+  const loadVideoFile = React.useCallback((file: File | undefined | null) => {
     if (!file) return;
-    if (videoSrc) URL.revokeObjectURL(videoSrc);
     if (exportedUrlRef.current) {
       URL.revokeObjectURL(exportedUrlRef.current);
       exportedUrlRef.current = null;
@@ -262,13 +272,61 @@ export default function RemoveVideoWatermarkPage() {
     setExportedClip(null);
     setExportError(null);
     const url = URL.createObjectURL(file);
-    setVideoSrc(url);
+    setVideoSrc((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return url;
+    });
     setFileName(file.name);
     setIsPlaying(false);
     setCurrentTime(0);
     setIsMuted(false);
     setVolume(1.0);
-  };
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("remove-video-watermark", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (Array.isArray(st.boxes) && st.boxes.length > 0) {
+          setBoxes(st.boxes as WatermarkBox[]);
+          setSelectedBoxId((st.boxes[0] as WatermarkBox).id || "box_1");
+        }
+        if (typeof st.isMuted === "boolean") setIsMuted(st.isMuted);
+        if (typeof st.volume === "number") setVolume(st.volume);
+        if (typeof st.trimStart === "number" && typeof st.trimEnd === "number") {
+          pendingRestoredTrimRef.current = { start: st.trimStart, end: st.trimEnd };
+        }
+        loadVideoFile(ws.files[0].file);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadVideoFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "remove-video-watermark",
+        toolName: "Video Watermark Remover",
+        category: "video",
+        type: "video",
+        route: "/creative/remove-video-watermark",
+        files: [{ file: f }],
+        state: { boxes, isMuted, volume, trimStart, trimEnd },
+      });
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [videoSrc, boxes, isMuted, volume, trimStart, trimEnd]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

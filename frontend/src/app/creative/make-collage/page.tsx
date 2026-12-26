@@ -21,6 +21,11 @@ import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
 import {
+  saveToolWorkspace,
+  loadToolWorkspace,
+  clearToolWorkspace,
+} from "@/lib/storage/indexeddb";
+import {
   COLLAGE_ASPECT_RATIOS,
   COLLAGE_BG_PALETTE,
   COLLAGE_GRIDS,
@@ -227,7 +232,9 @@ export default function MakeCollagePage() {
   const singleSlotInputRef = React.useRef<HTMLInputElement | null>(null);
   const pendingSlotTargetRef = React.useRef<number>(0);
   const imageCacheRef = React.useRef<Map<string, HTMLImageElement>>(new Map());
+  const fileByUrlRef = React.useRef<Map<string, File>>(new Map());
   const objectUrlsRef = React.useRef<Set<string>>(new Set());
+  const hasRestoredRef = React.useRef(false);
   const slotRectsRef = React.useRef<ComputedSlotDraw[]>([]);
   const draggingPanRef = React.useRef<{
     slotIndex: number;
@@ -274,12 +281,124 @@ export default function MakeCollagePage() {
     }
     const url = URL.createObjectURL(file);
     objectUrlsRef.current.add(url);
+    fileByUrlRef.current.set(url, file);
     const img = new Image();
     img.onload = () => setImageLoadVersion((v) => v + 1);
     img.src = url;
     imageCacheRef.current.set(url, img);
     return url;
   }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("make-collage", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files.length > 0) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (st.mode === "grid" || st.mode === "template") setMode(st.mode);
+        if (typeof st.aspectRatioId === "string") setAspectRatioId(st.aspectRatioId as AspectRatioId);
+        if (typeof st.selectedGridId === "string") setSelectedGridId(st.selectedGridId);
+        if (typeof st.selectedTemplateId === "string") setSelectedTemplateId(st.selectedTemplateId);
+        if (typeof st.templateCaption === "string") setTemplateCaption(st.templateCaption);
+        if (typeof st.templateSubCaption === "string") setTemplateSubCaption(st.templateSubCaption);
+        if (typeof st.spacing === "number") setSpacing(st.spacing);
+        if (typeof st.outerMargin === "number") setOuterMargin(st.outerMargin);
+        if (typeof st.borderRadius === "number") setBorderRadius(st.borderRadius);
+        if (typeof st.bgColor === "string") setBgColor(st.bgColor);
+
+        const nextSlots = Array.from({ length: MAX_SLOTS }, () => createEmptySlot());
+        ws.files.forEach((entry, i) => {
+          const slotIdx =
+            typeof entry.meta?.slotIndex === "number" ? entry.meta.slotIndex : i;
+          if (slotIdx >= 0 && slotIdx < MAX_SLOTS) {
+            const url = registerImageUrl(entry.file);
+            if (url) {
+              nextSlots[slotIdx] = {
+                url,
+                zoom: typeof entry.meta?.zoom === "number" ? entry.meta.zoom : 1,
+                panX: typeof entry.meta?.panX === "number" ? entry.meta.panX : 0,
+                panY: typeof entry.meta?.panY === "number" ? entry.meta.panY : 0,
+                rotateDeg: typeof entry.meta?.rotateDeg === "number" ? entry.meta.rotateDeg : 0,
+                flipX: Boolean(entry.meta?.flipX),
+              };
+            }
+          }
+        });
+        setSlots(nextSlots);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [registerImageUrl]);
+
+  const slotsSignature = slots.map((s) => `${s.url || ""}:${s.zoom}:${s.rotateDeg}:${s.flipX}`).join("|");
+  React.useEffect(() => {
+    if (!hasRestoredRef.current) return;
+    const filesToSave = slots
+      .map((s, slotIndex) => {
+        if (!s.url) return null;
+        const file = fileByUrlRef.current.get(s.url);
+        if (!file) return null;
+        return {
+          id: `slot_${slotIndex}`,
+          file,
+          meta: {
+            slotIndex,
+            zoom: s.zoom,
+            panX: s.panX,
+            panY: s.panY,
+            rotateDeg: s.rotateDeg,
+            flipX: s.flipX,
+          },
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (filesToSave.length === 0) return;
+
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "make-collage",
+        toolName: "Collage Maker",
+        category: "image",
+        type: "collage",
+        route: "/creative/make-collage",
+        files: filesToSave,
+        state: {
+          mode,
+          aspectRatioId,
+          selectedGridId,
+          selectedTemplateId,
+          templateCaption,
+          templateSubCaption,
+          spacing,
+          outerMargin,
+          borderRadius,
+          bgColor,
+        },
+      });
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [
+    slotsSignature,
+    slots,
+    mode,
+    aspectRatioId,
+    selectedGridId,
+    selectedTemplateId,
+    templateCaption,
+    templateSubCaption,
+    spacing,
+    outerMargin,
+    borderRadius,
+    bgColor,
+  ]);
 
   const handleBatchFiles = (files: FileList | File[]) => {
     const validUrls = Array.from(files)
@@ -608,10 +727,12 @@ export default function MakeCollagePage() {
   const handleClearAll = () => {
     objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     objectUrlsRef.current.clear();
+    fileByUrlRef.current.clear();
     imageCacheRef.current.clear();
     setSlots(Array.from({ length: MAX_SLOTS }, () => createEmptySlot()));
     setSelectedSlotIndex(null);
     setSwapSourceIndex(null);
+    void clearToolWorkspace("make-collage");
   };
 
   const handleExport = () => {

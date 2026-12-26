@@ -23,6 +23,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
 import { analytics } from "@/lib/analytics/tracker";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 type ToolMode = "brush" | "clone" | "circle_stamp" | "box";
 
@@ -60,6 +61,55 @@ export default function RemoveWatermarkPage() {
   const isPainting = React.useRef(false);
   const lastPoint = React.useRef<{ x: number; y: number } | null>(null);
   const boxStartPoint = React.useRef<{ x: number; y: number } | null>(null);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const hasRestoredRef = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("remove-watermark", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.brushSize === "number") setBrushSize(st.brushSize);
+        if (
+          st.toolMode === "brush" ||
+          st.toolMode === "clone" ||
+          st.toolMode === "circle_stamp" ||
+          st.toolMode === "box"
+        ) {
+          setToolMode(st.toolMode);
+        }
+        uploadedFileRef.current = ws.files[0].file;
+        setImageSrc(URL.createObjectURL(ws.files[0].file));
+        setHasInpainted(false);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "remove-watermark",
+        toolName: "Watermark Remover",
+        category: "image",
+        type: "photo",
+        route: "/creative/remove-watermark",
+        files: [{ file: f }],
+        state: { brushSize, toolMode },
+      });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [imageSrc, brushSize, toolMode]);
 
   // Load image onto canvases
   React.useEffect(() => {
@@ -91,6 +141,25 @@ export default function RemoveWatermarkPage() {
   }, [imageSrc]);
 
   // Keyboard shortcuts [ and ] to adjust circle brush size, Alt for clone pick
+  const handleUndo = React.useCallback(() => {
+    if (history.length === 0) return;
+    const main = mainCanvasRef.current;
+    if (!main) return;
+    const ctx = main.getContext("2d");
+    if (!ctx) return;
+
+    const prevHistory = [...history];
+    const previousSnapshot = prevHistory.pop();
+    if (previousSnapshot) {
+      ctx.putImageData(previousSnapshot, 0, 0);
+      setHistory(prevHistory);
+    }
+    // Also clear mask
+    const mask = maskCanvasRef.current;
+    const mCtx = mask?.getContext("2d");
+    mCtx?.clearRect(0, 0, mask?.width || 0, mask?.height || 0);
+  }, [history]);
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "[") {
@@ -115,11 +184,12 @@ export default function RemoveWatermarkPage() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [history, toolMode, isPickingSource]);
+  }, [history, toolMode, isPickingSource, handleUndo]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) {
+      uploadedFileRef.current = f;
       setImageSrc(URL.createObjectURL(f));
       setHasInpainted(false);
       setHistory([]);
@@ -160,24 +230,7 @@ export default function RemoveWatermarkPage() {
     }
   };
 
-  const handleUndo = () => {
-    if (history.length === 0) return;
-    const main = mainCanvasRef.current;
-    if (!main) return;
-    const ctx = main.getContext("2d");
-    if (!ctx) return;
 
-    const prevHistory = [...history];
-    const previousSnapshot = prevHistory.pop();
-    if (previousSnapshot) {
-      ctx.putImageData(previousSnapshot, 0, 0);
-      setHistory(prevHistory);
-    }
-    // Also clear mask
-    const mask = maskCanvasRef.current;
-    const mCtx = mask?.getContext("2d");
-    mCtx?.clearRect(0, 0, mask?.width || 0, mask?.height || 0);
-  };
 
   // Clone Stamp logic with feathered radial alpha blending (Photoshop-grade seamless blending)
   const applyCloneStamp = (targetX: number, targetY: number) => {

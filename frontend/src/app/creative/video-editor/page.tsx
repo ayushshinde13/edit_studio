@@ -30,6 +30,7 @@ import {
   transcodeVideoForBrowser,
   trimVideoWithFFmpeg,
 } from "@/lib/video/ffmpegTranscode";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 function parseTimeInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -98,6 +99,8 @@ export default function VideoEditorPage() {
   const hasAutoTranscodedRef = React.useRef(false);
   const uploadedFileRef = React.useRef<File | null>(null);
   const exportedCardRef = React.useRef<HTMLDivElement | null>(null);
+  const hasRestoredRef = React.useRef(false);
+  const pendingRestoredTrimRef = React.useRef<{ start: number; end: number } | null>(null);
 
   React.useEffect(() => {
     return () => {
@@ -175,6 +178,47 @@ export default function VideoEditorPage() {
     setVideoSrc(url);
   }, []);
 
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("video-editor", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.playbackSpeed === "number") setPlaybackSpeed(st.playbackSpeed);
+        if (typeof st.muteAudio === "boolean") setMuteAudio(st.muteAudio);
+        if (typeof st.trimStart === "number" && typeof st.trimEnd === "number") {
+          pendingRestoredTrimRef.current = { start: st.trimStart, end: st.trimEnd };
+        }
+        loadVideoFile(ws.files[0].file);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadVideoFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "video-editor",
+        toolName: "Video Trimmer",
+        category: "video",
+        type: "video",
+        route: "/creative/video-editor",
+        files: [{ file: f }],
+        state: { trimStart, trimEnd, playbackSpeed, muteAudio, duration },
+      });
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [videoSrc, trimStart, trimEnd, playbackSpeed, muteAudio, duration]);
+
   const handleUnsupportedCodec = React.useCallback(async () => {
     const rawFile = uploadedFileRef.current;
     if (!rawFile || hasAutoTranscodedRef.current || isTranscodingRef.current) {
@@ -236,8 +280,19 @@ export default function VideoEditorPage() {
     }
     const resolvedDur = await resolveVideoDuration(video, 60);
     setDuration(resolvedDur);
-    setTrimStart(0);
-    setTrimEnd(resolvedDur);
+    if (pendingRestoredTrimRef.current) {
+      const restoredStart = Math.max(0, Math.min(resolvedDur - MIN_CLIP_GAP, pendingRestoredTrimRef.current.start));
+      const restoredEnd = Math.max(
+        restoredStart + MIN_CLIP_GAP,
+        Math.min(resolvedDur, pendingRestoredTrimRef.current.end)
+      );
+      setTrimStart(restoredStart);
+      setTrimEnd(restoredEnd);
+      pendingRestoredTrimRef.current = null;
+    } else {
+      setTrimStart(0);
+      setTrimEnd(resolvedDur);
+    }
     setDraftStart(null);
     setDraftEnd(null);
   };

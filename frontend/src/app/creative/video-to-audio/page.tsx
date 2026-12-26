@@ -15,6 +15,7 @@ import { formatBytes } from "@/lib/utils";
 import { VIDEO_FILE_ACCEPT } from "@/lib/video/videoMedia";
 import { extractAudioWithFFmpeg } from "@/lib/video/ffmpegTranscode";
 import { analytics } from "@/lib/analytics/tracker";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 export default function VideoToAudioPage() {
   const [file, setFile] = React.useState<File | null>(null);
@@ -22,6 +23,43 @@ export default function VideoToAudioPage() {
   const [isExtracting, setIsExtracting] = React.useState(false);
   const [extractedUrl, setExtractedUrl] = React.useState<string | null>(null);
   const [extractError, setExtractError] = React.useState<string | null>(null);
+  const hasRestoredRef = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("video-to-audio", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (st.format === "mp3" || st.format === "wav") setFormat(st.format);
+        setFile(ws.files[0].file);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !file) return;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "video-to-audio",
+        toolName: "Video to Audio",
+        category: "video",
+        type: "video",
+        route: "/creative/video-to-audio",
+        files: [{ file }],
+        state: { format },
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [file, format]);
 
   React.useEffect(() => {
     return () => {

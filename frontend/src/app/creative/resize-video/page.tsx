@@ -31,6 +31,7 @@ import {
   triggerVideoDownload,
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 interface VideoPreset {
   label: string;
@@ -104,6 +105,7 @@ export default function ResizeVideoPage() {
   const uploadedFileRef = React.useRef<File | null>(null);
   const playPromiseRef = React.useRef<Promise<void> | null>(null);
   const exportedUrlRef = React.useRef<string | null>(null);
+  const hasRestoredRef = React.useRef(false);
 
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -230,9 +232,8 @@ export default function ResizeVideoPage() {
     };
   }, []);
 
-  const loadVideoFile = (f: File | undefined | null) => {
+  const loadVideoFile = React.useCallback((f: File | undefined | null) => {
     if (!f) return;
-    if (videoSrc) URL.revokeObjectURL(videoSrc);
     if (exportedUrlRef.current) {
       URL.revokeObjectURL(exportedUrlRef.current);
       exportedUrlRef.current = null;
@@ -243,12 +244,92 @@ export default function ResizeVideoPage() {
     setTranscodeStatus(null);
     setExportedClip(null);
     setExportError(null);
-    setVideoSrc(URL.createObjectURL(f));
+    setVideoSrc((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(f);
+    });
     setFileName(f.name);
     setFileSize(f.size);
     setIsPlaying(false);
     setCurrentTime(0);
-  };
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("resize-video", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (st.mode === "preset" || st.mode === "exact" || st.mode === "percent") setMode(st.mode);
+        if (typeof st.targetWidth === "number") setTargetWidth(st.targetWidth);
+        if (typeof st.targetHeight === "number") setTargetHeight(st.targetHeight);
+        if (typeof st.lockAspect === "boolean") setLockAspect(st.lockAspect);
+        if (typeof st.percentScale === "number") setPercentScale(st.percentScale);
+        if (st.fitMode === "contain" || st.fitMode === "cover" || st.fitMode === "stretch") {
+          setFitMode(st.fitMode);
+        }
+        if (
+          st.backdrop === "blur" ||
+          st.backdrop === "#000000" ||
+          st.backdrop === "#ffffff" ||
+          st.backdrop === "#18181b"
+        ) {
+          setBackdrop(st.backdrop);
+        }
+        if (st.quality === "high" || st.quality === "balanced" || st.quality === "compact") {
+          setQuality(st.quality);
+        }
+        if (typeof st.muteAudio === "boolean") setMuteAudio(st.muteAudio);
+        loadVideoFile(ws.files[0].file);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadVideoFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "resize-video",
+        toolName: "Video Resizer",
+        category: "video",
+        type: "video",
+        route: "/creative/resize-video",
+        files: [{ file: f }],
+        state: {
+          mode,
+          targetWidth,
+          targetHeight,
+          lockAspect,
+          percentScale,
+          fitMode,
+          backdrop,
+          quality,
+          muteAudio,
+        },
+      });
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [
+    videoSrc,
+    mode,
+    targetWidth,
+    targetHeight,
+    lockAspect,
+    percentScale,
+    fitMode,
+    backdrop,
+    quality,
+    muteAudio,
+  ]);
 
   const handleUnsupportedCodec = async () => {
     const rawFile = uploadedFileRef.current;

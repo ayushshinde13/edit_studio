@@ -18,6 +18,11 @@ import { resizeImage } from "@/lib/image/imageProcessing";
 import { zipSync } from "fflate";
 import { formatBytes } from "@/lib/utils";
 import { analytics } from "@/lib/analytics/tracker";
+import {
+  saveToolWorkspace,
+  loadToolWorkspace,
+  clearToolWorkspace,
+} from "@/lib/storage/indexeddb";
 
 interface ImageFileItem {
   id: string;
@@ -100,9 +105,84 @@ export default function ResizeImagePage() {
 
   const itemIdsKey = items.map((i) => i.id).join(",");
   const itemsRef = React.useRef<ImageFileItem[]>(items);
+  const hasRestoredRef = React.useRef(false);
   React.useEffect(() => {
     itemsRef.current = items;
   }, [items]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("resize-image", projectId).then(async (ws) => {
+      if (cancelled) return;
+      if (ws && ws.files.length > 0) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (st.mode === "preset" || st.mode === "exact" || st.mode === "percent") setMode(st.mode);
+        if (typeof st.targetWidth === "number") setTargetWidth(st.targetWidth);
+        if (typeof st.targetHeight === "number") setTargetHeight(st.targetHeight);
+        if (typeof st.percentScale === "number") setPercentScale(st.percentScale);
+        if (st.format === "image/jpeg" || st.format === "image/png" || st.format === "image/webp") {
+          setFormat(st.format);
+        }
+        if (typeof st.quality === "number") setQuality(st.quality);
+
+        const loaded: ImageFileItem[] = [];
+        for (const item of ws.files) {
+          const url = URL.createObjectURL(item.file);
+          const img = new Image();
+          img.src = url;
+          await new Promise<void>((res) => {
+            img.onload = () => res();
+            img.onerror = () => res();
+          });
+          if (cancelled) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+          loaded.push({
+            id: `img_${Date.now()}_${Math.random()}`,
+            file: item.file,
+            previewUrl: url,
+            originalWidth: img.width || 100,
+            originalHeight: img.height || 100,
+          });
+        }
+        if (!cancelled && loaded.length > 0) {
+          setItems(loaded);
+        }
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || items.length === 0) return;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "resize-image",
+        toolName: "Image Resizer",
+        category: "image",
+        type: "photo",
+        route: "/creative/resize-image",
+        files: items.map((it) => ({ id: it.id, file: it.file })),
+        state: {
+          mode,
+          targetWidth,
+          targetHeight,
+          percentScale,
+          format,
+          quality,
+        },
+      });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [itemIdsKey, mode, targetWidth, targetHeight, percentScale, format, quality, items]);
 
   // Compute live resized byte size whenever dimensions, format, or queue change
   React.useEffect(() => {
@@ -341,7 +421,10 @@ export default function ResizeImagePage() {
                   size="sm"
                   variant="ghost"
                   className="h-6 text-[10px] text-red-500 hover:text-red-400"
-                  onClick={() => setItems([])}
+                  onClick={() => {
+                    setItems([]);
+                    void clearToolWorkspace("resize-image");
+                  }}
                 >
                   <Trash2 className="h-3 w-3 mr-1" />
                   Clear All

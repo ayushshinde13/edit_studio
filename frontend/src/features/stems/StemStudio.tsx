@@ -444,6 +444,9 @@ export default function StemStudio() {
     const proj: StoredProject = {
       id,
       type: "stems",
+      category: "audio",
+      toolName: "Stem Separator",
+      route: "/stems",
       title: projectTitle,
       updatedAt: Date.now(),
       sizeBytes: targetFile?.size || (decodedBuffer ? decodedBuffer.length * 4 : 8 * 1024 * 1024),
@@ -451,6 +454,7 @@ export default function StemStudio() {
       audioFileName: targetFile?.name || `${projectTitle}.mp3`,
       audioFileType: targetFile?.type || "audio/mpeg",
       state: {
+        toolId: "stems",
         stemMode,
         bpm,
         pitch: pitchSemitones,

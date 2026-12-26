@@ -19,6 +19,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { analytics } from "@/lib/analytics/tracker";
 import { applyPortraitRetouch } from "@/lib/image/imageProcessing";
+import { saveToolWorkspace, loadToolWorkspace } from "@/lib/storage/indexeddb";
 
 export default function RetouchPage() {
   const [imageSrc, setImageSrc] = React.useState<string | null>(null);
@@ -40,6 +41,8 @@ export default function RetouchPage() {
   const previewBaseDataRef = React.useRef<ImageData | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const objectUrlRef = React.useRef<string | null>(null);
+  const uploadedFileRef = React.useRef<File | null>(null);
+  const hasRestoredRef = React.useRef(false);
 
   React.useEffect(() => {
     return () => {
@@ -49,7 +52,7 @@ export default function RetouchPage() {
     };
   }, []);
 
-  const loadImageFile = React.useCallback((file: File) => {
+  const loadImageFile = React.useCallback((file: File, isRestore = false) => {
     const isImage =
       file.type.startsWith("image/") ||
       /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
@@ -60,6 +63,7 @@ export default function RetouchPage() {
 
     setUploadError(null);
     setFileName(file.name);
+    uploadedFileRef.current = file;
 
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
@@ -73,13 +77,66 @@ export default function RetouchPage() {
       previewBaseDataRef.current = null;
       setImageSrc(url);
       setImageVersion((v) => v + 1);
-      analytics.track({ action: "tool_open", tool: "retouch", category: "image" });
+      if (!isRestore) {
+        analytics.track({ action: "tool_open", tool: "retouch", category: "image" });
+      }
     };
     img.onerror = () => {
       setUploadError("Unable to decode that image file. Try JPG, PNG, or WebP.");
     };
     img.src = url;
   }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const projectId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("projectId")
+        : null;
+    loadToolWorkspace("retouch", projectId).then((ws) => {
+      if (cancelled) return;
+      if (ws && ws.files[0]) {
+        const st = (ws.project.state || {}) as Record<string, unknown>;
+        if (typeof st.smoothing === "number") setSmoothing(st.smoothing);
+        if (typeof st.blemishReduction === "number") setBlemishReduction(st.blemishReduction);
+        if (typeof st.eyeBrightness === "number") setEyeBrightness(st.eyeBrightness);
+        if (typeof st.teethBrightening === "number") setTeethBrightening(st.teethBrightening);
+        if (typeof st.warmth === "number") setWarmth(st.warmth);
+        if (st.exportFormat === "png" || st.exportFormat === "jpeg" || st.exportFormat === "webp") {
+          setExportFormat(st.exportFormat);
+        }
+        loadImageFile(ws.files[0].file, true);
+      }
+      hasRestoredRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadImageFile]);
+
+  React.useEffect(() => {
+    if (!hasRestoredRef.current || !uploadedFileRef.current || !imageSrc) return;
+    const f = uploadedFileRef.current;
+    const timer = setTimeout(() => {
+      void saveToolWorkspace({
+        toolId: "retouch",
+        toolName: "Face Retouch",
+        category: "image",
+        type: "photo",
+        route: "/creative/retouch",
+        files: [{ file: f }],
+        state: {
+          smoothing,
+          blemishReduction,
+          eyeBrightness,
+          teethBrightening,
+          warmth,
+          exportFormat,
+        },
+      });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [imageSrc, imageVersion, smoothing, blemishReduction, eyeBrightness, teethBrightening, warmth, exportFormat]);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
