@@ -10,7 +10,6 @@ import {
   Activity,
   TrendingUp,
   Globe,
-  Zap,
   RefreshCw,
   Layers,
   Clock,
@@ -90,20 +89,85 @@ function formatActionLabel(action: string): { label: string; cls: string } {
   return { label: "Visited", cls: "text-[#a1a1aa] border-[#27272a] bg-[#18181c]" };
 }
 
+interface AdminSummary {
+  totalVisits?: number;
+  uniqueUsers?: number;
+  totalOperations?: number;
+  successfulExports?: number;
+  exportsByCategory?: { audio?: number; image?: number; video?: number };
+  exportRate?: string;
+  activeLast24h?: number;
+  previousWeek?: {
+    weekLabel?: string;
+    hasData?: boolean;
+    activeDays?: number;
+    avgVisitorsPerDay?: number;
+    totalVisitors?: number;
+    avgUniqueUsersPerDay?: number;
+    uniqueUsers?: number;
+    avgOperationsPerDay?: number;
+    totalOperations?: number;
+    avgExportsPerDay?: number;
+    successfulExports?: number;
+  } | null;
+}
+
+interface ServiceBreakdownRow {
+  tool: string;
+  category: string;
+  opens: number;
+  processes?: number;
+  exports: number;
+  totalHits: number;
+  uniqueUsers?: number;
+}
+
+interface ActivityRow {
+  id: string;
+  ts: string;
+  ip_masked: string;
+  country_code: string;
+  city: string;
+  region?: string;
+  category: string;
+  tool: string;
+  action: string;
+  exportCount?: number;
+}
+
+interface AdminCharts {
+  categoryShare?: Array<{ name: string; value: number; color: string }>;
+  topTools?: ServiceBreakdownRow[];
+  serviceBreakdown?: ServiceBreakdownRow[];
+  recentActivity?: ActivityRow[];
+  trendLine?: Array<{ date: string; audio: number; image: number; video: number }>;
+  geoCountries?: Array<{ code: string; name: string; visits: number; percentage: number }>;
+  topCities?: Array<{ city: string; country: string; visits: number }>;
+  deviceSplit?: { desktop?: number; mobile?: number; tablet?: number };
+  deviceBreakdown?: Array<{ device: string; percentage: number }>;
+  webgpuRate?: { supported?: number; fallbackWasm?: number };
+  fallbackStats?: { fallbackRatePercent?: number };
+}
+
 export default function AdminDashboardPage() {
   const [dateRange, setDateRange] = React.useState<"today" | "7d">("7d");
   const [serviceCatFilter, setServiceCatFilter] = React.useState<"all" | "image" | "video" | "audio">("all");
-  const [kpis, setKpis] = React.useState<any>(null);
-  const [charts, setCharts] = React.useState<any>(null);
+  const [kpis, setKpis] = React.useState<AdminSummary | null>(null);
+  const [charts, setCharts] = React.useState<AdminCharts | null>(null);
   const [loading, setLoading] = React.useState(true);
+
+  const loadDashboardData = React.useCallback(async (range: "today" | "7d") => {
+    const [summaryData, chartsData] = await Promise.all([
+      fetch(`/api/v1/admin/summary?range=${range}`).then((r) => r.json()),
+      fetch(`/api/v1/admin/charts?range=${range}`).then((r) => r.json()),
+    ]);
+    return { summaryData, chartsData };
+  }, []);
 
   const fetchDashboard = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [summaryData, chartsData] = await Promise.all([
-        fetch(`/api/v1/admin/summary?range=${dateRange}`).then((r) => r.json()),
-        fetch(`/api/v1/admin/charts?range=${dateRange}`).then((r) => r.json()),
-      ]);
+      const { summaryData, chartsData } = await loadDashboardData(dateRange);
       setKpis(summaryData);
       setCharts(chartsData);
     } catch (e) {
@@ -111,20 +175,39 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange]);
+  }, [dateRange, loadDashboardData]);
 
   React.useEffect(() => {
-    fetchDashboard();
-    const timer = setInterval(fetchDashboard, 15000);
-    return () => clearInterval(timer);
-  }, [fetchDashboard]);
+    let cancelled = false;
+    const runFetch = async () => {
+      try {
+        const { summaryData, chartsData } = await loadDashboardData(dateRange);
+        if (!cancelled) {
+          setKpis(summaryData);
+          setCharts(chartsData);
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void runFetch();
+    const timer = setInterval(() => {
+      void runFetch();
+    }, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [dateRange, loadDashboardData]);
 
-  const serviceBreakdown: any[] = charts?.serviceBreakdown || [];
+  const serviceBreakdown: ServiceBreakdownRow[] = charts?.serviceBreakdown || [];
   const filteredServices =
     serviceCatFilter === "all"
       ? serviceBreakdown
       : serviceBreakdown.filter((s) => s.category === serviceCatFilter);
-  const recentActivity: any[] = charts?.recentActivity || [];
+  const recentActivity: ActivityRow[] = charts?.recentActivity || [];
   const filteredActivity =
     serviceCatFilter === "all"
       ? recentActivity
@@ -138,7 +221,7 @@ export default function AdminDashboardPage() {
   const hasTopCities = charts?.topCities && charts.topCities.length > 0;
 
   const fallbackPct = (label: string) =>
-    charts?.deviceBreakdown?.find((d: any) => d.device === label)?.percentage ?? 0;
+    charts?.deviceBreakdown?.find((d) => d.device === label)?.percentage ?? 0;
 
   const totalDev =
     (charts?.deviceSplit?.desktop || 0) +
@@ -223,7 +306,7 @@ export default function AdminDashboardPage() {
             {kpis?.totalVisits ?? 0}
           </div>
           <div className="text-[10px] text-[#a1a1aa] flex items-center gap-1 mt-1 font-mono">
-            {kpis?.totalVisits > 0 ? (
+            {(kpis?.totalVisits ?? 0) > 0 ? (
               <span className="text-[#10b981] flex items-center gap-0.5">
                 <TrendingUp className="h-3 w-3" /> Live traffic
               </span>
@@ -266,6 +349,13 @@ export default function AdminDashboardPage() {
           <div className="text-[10px] text-[#fb6b6a] font-mono font-medium mt-1">
             {kpis?.exportRate ?? "0.0%"} conversion
           </div>
+          {kpis?.exportsByCategory && (
+            <div className="text-[10px] text-[#a1a1aa] font-mono mt-1 flex flex-wrap gap-x-2">
+              <span className="text-sky-400">Photo: {kpis.exportsByCategory.image ?? 0}</span>
+              <span className="text-purple-400">Video: {kpis.exportsByCategory.video ?? 0}</span>
+              <span className="text-[#fb6b6a]">Audio: {kpis.exportsByCategory.audio ?? 0}</span>
+            </div>
+          )}
         </Card>
 
         <Card className="p-3.5 border-[#27272a] bg-[#121215] col-span-2 lg:col-span-1">
@@ -277,7 +367,7 @@ export default function AdminDashboardPage() {
             {kpis?.activeLast24h ?? 0}
           </div>
           <div className="text-[10px] text-[#a1a1aa] mt-1 font-mono">
-            {kpis?.activeLast24h > 0 ? "Active today" : "0 active today"}
+            {(kpis?.activeLast24h ?? 0) > 0 ? "Active today" : "0 active today"}
           </div>
         </Card>
       </div>
@@ -368,13 +458,13 @@ export default function AdminDashboardPage() {
                     stroke="#121215"
                     strokeWidth={2}
                   >
-                    {charts.categoryShare.map((entry: any, index: number) => (
+                    {charts?.categoryShare?.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
                   <Tooltip
                     contentStyle={{ backgroundColor: "#18181c", borderColor: "#27272a", fontSize: "11px" }}
-                    formatter={(val: any) => [`${val}`, "Operations"]}
+                    formatter={(val) => [`${String(val ?? "")}`, "Operations"]}
                   />
                   <Legend verticalAlign="bottom" height={30} iconSize={8} />
                 </PieChart>
@@ -449,7 +539,7 @@ export default function AdminDashboardPage() {
           </span>
           <div className="space-y-2.5">
             {hasGeoCountries ? (
-              charts.geoCountries.map((c: any) => (
+              charts?.geoCountries?.map((c) => (
                 <div key={c.code} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[#f4f4f5] font-medium">
@@ -484,7 +574,7 @@ export default function AdminDashboardPage() {
           </span>
           <div className="space-y-2">
             {hasTopCities ? (
-              charts.topCities.map((c: any) => (
+              charts?.topCities?.map((c) => (
                 <div key={`${c.city}_${c.country}`} className="flex items-center justify-between text-xs py-1 border-b border-[#27272a]/40 last:border-none">
                   <span className="text-[#f4f4f5]">
                     {c.city} <span className="text-[#a1a1aa] font-mono text-[10px]">({c.country})</span>
@@ -540,10 +630,15 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#27272a]">
-            <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-              <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
-              Services Used ({rangeLabel})
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
+                Services Used ({rangeLabel})
+              </span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                {filteredServices.reduce((sum, s) => sum + (s.exports || 0), 0)} exports
+              </span>
+            </div>
             <div className="flex items-center gap-1">
               {(
                 [
@@ -643,6 +738,7 @@ export default function AdminDashboardPage() {
                     <th className="py-1.5 px-2">Type</th>
                     <th className="py-1.5 px-2">Tool</th>
                     <th className="py-1.5 px-2">Action</th>
+                    <th className="py-1.5 px-2 text-right">Exports</th>
                     <th className="py-1.5 pl-2 text-right">Time</th>
                   </tr>
                 </thead>
@@ -652,6 +748,7 @@ export default function AdminDashboardPage() {
                       .filter(Boolean);
                     const cat = getCategoryMeta(ev.category);
                     const act = formatActionLabel(ev.action);
+                    const expCount = ev.exportCount ?? (ev.action === "tool_export" || ev.action === "export" ? 1 : 0);
                     return (
                       <tr key={ev.id} className="hover:bg-[#18181c]">
                         <td className="py-2 pr-2 whitespace-nowrap">
@@ -673,6 +770,17 @@ export default function AdminDashboardPage() {
                         <td className="py-2 px-2">
                           <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${act.cls}`}>
                             {act.label}
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono">
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                              expCount > 0
+                                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-semibold"
+                                : "bg-[#18181c] text-[#71717a] border-[#27272a]"
+                            }`}
+                          >
+                            {expCount}
                           </span>
                         </td>
                         <td className="py-2 pl-2 text-right font-mono text-[10px] text-[#a1a1aa] whitespace-nowrap">

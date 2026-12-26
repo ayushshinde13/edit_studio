@@ -44,7 +44,6 @@ function getWeekInfoForDateStr(dateStr) {
 }
 
 function recomputeWeeklyMetrics(summary) {
-  let totalVisitors = 0;
   let totalOperations = 0;
   let successfulExports = 0;
   let dailyUniqueSum = 0;
@@ -52,24 +51,24 @@ function recomputeWeeklyMetrics(summary) {
   const weeklyUniqueSet = new Set();
 
   for (const day of Object.values(summary.days || {})) {
-    const v = Number(day.visitors || 0);
     const ops = Number(day.operations || 0);
     const exps = Number(day.exports || 0);
     const ips = Array.isArray(day.uniqueIpHashes) ? day.uniqueIpHashes : [];
-    if (v > 0) activeDays++;
-    totalVisitors += v;
+    const uniqueDayCount = ips.length;
+    day.visitors = uniqueDayCount;
+    if (uniqueDayCount > 0 || ops > 0) activeDays++;
     totalOperations += ops;
     successfulExports += exps;
-    dailyUniqueSum += ips.length;
+    dailyUniqueSum += uniqueDayCount;
     for (const h of ips) weeklyUniqueSet.add(h);
   }
 
-  summary.totalVisitors = totalVisitors;
+  summary.totalVisitors = weeklyUniqueSet.size;
   summary.uniqueUsers = weeklyUniqueSet.size;
   summary.totalOperations = totalOperations;
   summary.successfulExports = successfulExports;
   summary.activeDays = activeDays;
-  summary.avgVisitorsPerDay = Number((totalVisitors / 7).toFixed(1));
+  summary.avgVisitorsPerDay = Number((dailyUniqueSum / 7).toFixed(1));
   summary.avgUniqueUsersPerDay = Number((dailyUniqueSum / 7).toFixed(1));
   summary.avgOperationsPerDay = Number((totalOperations / 7).toFixed(1));
   summary.avgExportsPerDay = Number((successfulExports / 7).toFixed(1));
@@ -204,7 +203,7 @@ class MemoryStore {
         this.weeklySummaries.set(info.weekKey, week);
       }
       week.days[dateStr] = {
-        visitors: bucket.visitors,
+        visitors: bucket.ipSet.size,
         uniqueIpHashes: Array.from(bucket.ipSet),
         operations: bucket.operations,
         exports: bucket.exports,
@@ -314,11 +313,34 @@ class MemoryStore {
       return null;
     }
 
+    const nowIso = new Date().toISOString();
+    const todayIst = toIstDateStr(nowIso);
+    const isPassiveView =
+      eventData.action === "page_view" ||
+      eventData.action === "open" ||
+      eventData.action === "tool_open";
+
+    // Prevent repeat counting/logging when the same IP revisits or refreshes the same page/tool today
+    if (isPassiveView && eventData.ip_hash) {
+      const normalizedTool = normalizeToolSlug(eventData.tool);
+      const alreadySeenToday = this.events.some((ev) => {
+        if (ev.ip_hash !== eventData.ip_hash) return false;
+        const evIsView =
+          ev.action === "page_view" || ev.action === "open" || ev.action === "tool_open";
+        if (!evIsView) return false;
+        if (normalizeToolSlug(ev.tool) !== normalizedTool) return false;
+        return toIstDateStr(ev.ts || ev.created_at) === todayIst;
+      });
+      if (alreadySeenToday) {
+        return null;
+      }
+    }
+
     const event = {
       id: `evt-${crypto.randomUUID().substring(0, 8)}`,
-      ts: new Date().toISOString(),
+      ts: nowIso,
       ...eventData,
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
     };
 
     this.events.unshift(event);
@@ -333,10 +355,10 @@ class MemoryStore {
       week.days[dateStr] = { visitors: 0, uniqueIpHashes: [], operations: 0, exports: 0 };
     }
     const dayEntry = week.days[dateStr];
-    dayEntry.visitors++;
     if (event.ip_hash && !dayEntry.uniqueIpHashes.includes(event.ip_hash)) {
       dayEntry.uniqueIpHashes.push(event.ip_hash);
     }
+    dayEntry.visitors = dayEntry.uniqueIpHashes.length;
     if (
       event.action === "process" ||
       event.action === "tool_process" ||
@@ -466,24 +488,34 @@ class MemoryStore {
   // --- Admin Analytics Summaries ---
   getSummaryStats(range = "7d") {
     const scoped = this._filterByRange(range);
-    const totalHits = scoped.length;
-    const uniqueIps = new Set(scoped.map((e) => e.ip_hash)).size;
+    const uniqueIps = new Set(scoped.map((e) => e.ip_hash).filter(Boolean)).size;
     const isProcess = (a) => a === "process" || a === "tool_process";
     const isExport = (a) => a === "export" || a === "tool_export";
     const processes = scoped.filter((e) => isProcess(e.action) || isExport(e.action)).length;
-    const exports = scoped.filter((e) => isExport(e.action) && e.ok).length;
+    const exports = scoped.filter((e) => isExport(e.action) && e.ok !== false).length;
+    const exportsByCategory = { audio: 0, image: 0, video: 0 };
+    for (const e of scoped) {
+      if (isExport(e.action) && e.ok !== false && exportsByCategory[e.category] !== undefined) {
+        exportsByCategory[e.category]++;
+      }
+    }
     const errors = scoped.filter((e) => !e.ok).length;
 
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    const activeLast24h = this.events.filter((e) => new Date(e.ts).getTime() > oneDayAgo).length;
+    const active24hEvents = this.events.filter((e) => {
+      if (this.adminSettings.excludedIpHashes.includes(e.ip_hash)) return false;
+      return new Date(e.ts).getTime() > oneDayAgo;
+    });
+    const activeLast24h = new Set(active24hEvents.map((e) => e.ip_hash).filter(Boolean)).size;
 
     const exportRate = processes > 0 ? ((exports / processes) * 100).toFixed(1) : "0.0";
 
     return {
-      totalVisitors: totalHits,
+      totalVisitors: uniqueIps,
       uniqueUsers: uniqueIps,
       totalOperations: processes,
       successfulExports: exports,
+      exportsByCategory,
       exportRatePercent: parseFloat(exportRate),
       activeLast24Hours: activeLast24h,
       totalErrors: errors,
@@ -548,24 +580,54 @@ class MemoryStore {
 
     const topTools = serviceBreakdown.slice(0, 12);
 
-    const recentActivity = scoped.slice(0, 30).map((e) => ({
-      id: e.id,
-      ts: e.ts,
-      ip_masked: e.ip_masked,
-      country_code: e.country_code,
-      city: e.city,
-      region: e.metadata?.region || "",
-      category: e.category,
-      tool: normalizeToolSlug(e.tool),
-      action: e.action,
-      ok: e.ok,
-      device_class: e.device_class,
-      browser: e.browser,
-    }));
-
-    // 3. Device & platform split
-    const deviceCounts = { desktop: 0, mobile: 0, tablet: 0 };
+    // Deduplicate dashboard recent activity by IP, preferring each IP's latest export/tool action and counting total exports
+    const ipExportCounts = new Map();
     for (const e of scoped) {
+      if ((e.action === "export" || e.action === "tool_export") && e.ok !== false) {
+        const ipKey = e.ip_hash || e.ip_masked || e.id;
+        ipExportCounts.set(ipKey, (ipExportCounts.get(ipKey) || 0) + 1);
+      }
+    }
+    const actionPriority = (a) => {
+      if (a === "export" || a === "tool_export") return 3;
+      if (a === "process" || a === "tool_process") return 2;
+      if (a === "open" || a === "tool_open") return 1;
+      return 0;
+    };
+    const bestEventByIp = new Map();
+    for (const e of scoped) {
+      const ipKey = e.ip_hash || e.ip_masked || e.id;
+      const existing = bestEventByIp.get(ipKey);
+      if (!existing || actionPriority(e.action) > actionPriority(existing.action)) {
+        bestEventByIp.set(ipKey, e);
+      }
+    }
+    const recentActivity = Array.from(bestEventByIp.entries())
+      .map(([ipKey, e]) => ({
+        id: e.id,
+        ts: e.ts,
+        ip_masked: e.ip_masked,
+        country_code: e.country_code,
+        city: e.city,
+        region: e.metadata?.region || "",
+        category: e.category,
+        tool: normalizeToolSlug(e.tool),
+        action: e.action,
+        ok: e.ok,
+        exportCount: ipExportCounts.get(ipKey) || 0,
+        device_class: e.device_class,
+        browser: e.browser,
+      }))
+      .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
+      .slice(0, 30);
+
+    // 3. Device & platform split (unique per IP so repeat refreshes don't skew percentages)
+    const deviceCounts = { desktop: 0, mobile: 0, tablet: 0 };
+    const seenDeviceIps = new Set();
+    for (const e of scoped) {
+      const ipKey = e.ip_hash || e.id;
+      if (seenDeviceIps.has(ipKey)) continue;
+      seenDeviceIps.add(ipKey);
       if (deviceCounts[e.device_class] !== undefined) deviceCounts[e.device_class]++;
     }
     const totalDev = deviceCounts.desktop + deviceCounts.mobile + deviceCounts.tablet;
@@ -583,30 +645,34 @@ class MemoryStore {
     const totalGpu = webGpuCount + wasmCount;
     const fallbackRate = totalGpu > 0 ? (wasmCount / totalGpu) * 100 : 0;
 
-    // 5. Daily Trend Line (capped at 7 days max)
+    // 5. Daily Trend Line (unique IPs per day & category, capped at 7 days max)
     const trendDays = range === "today" ? 1 : 7;
     const daysMap = {};
     for (let d = trendDays - 1; d >= 0; d--) {
       const dayDate = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-      daysMap[dayDate] = { audio: 0, image: 0, video: 0 };
+      daysMap[dayDate] = { audio: new Set(), image: new Set(), video: new Set() };
     }
     for (const e of scoped) {
       const dayKey = (e.ts || e.created_at || "").split("T")[0];
       if (daysMap[dayKey] && daysMap[dayKey][e.category] !== undefined) {
-        daysMap[dayKey][e.category]++;
+        daysMap[dayKey][e.category].add(e.ip_hash || e.id);
       }
     }
-    const trendLine = Object.entries(daysMap).map(([date, counts]) => ({
+    const trendLine = Object.entries(daysMap).map(([date, sets]) => ({
       date,
-      audio: counts.audio,
-      image: counts.image,
-      video: counts.video,
+      audio: sets.audio.size,
+      image: sets.image.size,
+      video: sets.video.size,
     }));
 
-    // 6. Geo Countries & Cities
+    // 6. Geo Countries & Cities (1 vote per unique IP in range)
     const geoMap = {};
     const cityMap = {};
+    const seenGeoIps = new Set();
     for (const e of scoped) {
+      const ipKey = e.ip_hash || e.id;
+      if (seenGeoIps.has(ipKey)) continue;
+      seenGeoIps.add(ipKey);
       if (e.country_code && e.country_code !== "UNKNOWN") {
         geoMap[e.country_code] = (geoMap[e.country_code] || 0) + 1;
       }

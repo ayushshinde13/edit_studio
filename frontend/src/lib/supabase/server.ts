@@ -19,13 +19,13 @@ export interface StoredEvent {
   browser: string;
   webgpu_supported: boolean;
   backend_used?: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 // In-memory buffer starting completely clean (zero mock events)
 const memoryEvents: StoredEvent[] = [];
 
-let adminConfig = {
+const adminConfig = {
   retention_days: 7,
   excluded_ip_hashes: [] as string[],
   log_full_ip: false,
@@ -94,9 +94,25 @@ export function getStorageStats() {
 
 export async function recordEvents(events: StoredEvent[]): Promise<void> {
   for (const ev of events) {
-    if (!adminConfig.excluded_ip_hashes.includes(ev.ip_hash)) {
-      memoryEvents.unshift(ev);
+    if (adminConfig.excluded_ip_hashes.includes(ev.ip_hash)) continue;
+    const isPassiveView =
+      ev.action === "page_view" || ev.action === "open" || ev.action === "tool_open";
+    if (isPassiveView && ev.ip_hash) {
+      const todayIst = toIstDateStr(ev.ts);
+      const normTool = normalizeToolSlug(ev.tool);
+      const duplicateToday = memoryEvents.some((existing) => {
+        if (existing.ip_hash !== ev.ip_hash) return false;
+        const exIsView =
+          existing.action === "page_view" ||
+          existing.action === "open" ||
+          existing.action === "tool_open";
+        if (!exIsView) return false;
+        if (normalizeToolSlug(existing.tool) !== normTool) return false;
+        return toIstDateStr(existing.ts) === todayIst;
+      });
+      if (duplicateToday) continue;
     }
+    memoryEvents.unshift(ev);
   }
   // Cap in-memory size to prevent leaks
   if (memoryEvents.length > 10000) {
@@ -165,8 +181,8 @@ export async function getEventsList(params?: {
 
 export async function getSummaryKPIs(range = "7d") {
   const scoped = filterEventsByRange(memoryEvents, range);
-  const totalVisits = scoped.length;
-  const uniqueUsers = new Set(scoped.map((e) => e.ip_hash)).size;
+  const uniqueUsers = new Set(scoped.map((e) => e.ip_hash).filter(Boolean)).size;
+  const totalVisits = uniqueUsers;
   const totalOperations = scoped.filter(
     (e) =>
       e.action === "process" ||
@@ -177,10 +193,22 @@ export async function getSummaryKPIs(range = "7d") {
   const successfulExports = scoped.filter(
     (e) => (e.action === "export" || e.action === "tool_export") && e.ok
   ).length;
+  const exportsByCategory = { audio: 0, image: 0, video: 0 };
+  for (const e of scoped) {
+    if ((e.action === "export" || e.action === "tool_export") && e.ok) {
+      if (e.category === "audio" || e.category === "image" || e.category === "video") {
+        exportsByCategory[e.category]++;
+      }
+    }
+  }
   const exportRate = totalOperations > 0 ? ((successfulExports / totalOperations) * 100).toFixed(1) : "0.0";
 
   const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-  const activeLast24h = memoryEvents.filter((e) => new Date(e.ts).getTime() > oneDayAgo).length;
+  const active24hEvents = memoryEvents.filter((e) => {
+    if (adminConfig.excluded_ip_hashes.includes(e.ip_hash)) return false;
+    return new Date(e.ts).getTime() > oneDayAgo;
+  });
+  const activeLast24h = new Set(active24hEvents.map((e) => e.ip_hash).filter(Boolean)).size;
 
   const prevBounds = getPrevWeekBoundsIst();
   const prevEvents = memoryEvents.filter((e) => {
@@ -211,17 +239,18 @@ export async function getSummaryKPIs(range = "7d") {
     uniqueUsers,
     totalOperations,
     successfulExports,
+    exportsByCategory,
     exportRate: `${exportRate}%`,
     activeLast24h,
     trendVsPrev: totalVisits > 0 ? "+100%" : "0%",
     previousWeek: {
       ...prevBounds,
       hasData: prevEvents.length > 0,
-      totalVisitors: prevEvents.length,
+      totalVisitors: prevUniqueAll.size,
       uniqueUsers: prevUniqueAll.size,
       totalOperations: prevOps,
       successfulExports: prevExports,
-      avgVisitorsPerDay: Number((prevEvents.length / 7).toFixed(1)),
+      avgVisitorsPerDay: Number((dailyUniqueSum / 7).toFixed(1)),
       avgUniqueUsersPerDay: Number((dailyUniqueSum / 7).toFixed(1)),
       avgOperationsPerDay: Number((prevOps / 7).toFixed(1)),
       avgExportsPerDay: Number((prevExports / 7).toFixed(1)),
@@ -299,46 +328,76 @@ export async function getChartsData(range = "7d") {
 
   const topTools = serviceBreakdown.slice(0, 12);
 
-  const recentActivity = scoped.slice(0, 30).map((e) => ({
-    id: e.id,
-    ts: e.ts,
-    ip_masked: e.ip_masked,
-    country_code: e.country_code,
-    city: e.city,
-    region: e.metadata?.region || "",
-    category: e.category,
-    tool: normalizeToolSlug(e.tool),
-    action: e.action,
-    ok: e.ok,
-    device_class: e.device_class,
-    browser: e.browser,
-  }));
+  // Deduplicate dashboard recent activity by IP, preferring each IP's latest export/tool action and counting total exports
+  const ipExportCounts = new Map<string, number>();
+  for (const e of scoped) {
+    if ((e.action === "export" || e.action === "tool_export") && e.ok) {
+      const ipKey = e.ip_hash || e.ip_masked || e.id;
+      ipExportCounts.set(ipKey, (ipExportCounts.get(ipKey) || 0) + 1);
+    }
+  }
+  const actionPriority = (a: string) => {
+    if (a === "export" || a === "tool_export") return 3;
+    if (a === "process" || a === "tool_process") return 2;
+    if (a === "open" || a === "tool_open") return 1;
+    return 0;
+  };
+  const bestEventByIp = new Map<string, StoredEvent>();
+  for (const e of scoped) {
+    const ipKey = e.ip_hash || e.ip_masked || e.id;
+    const existing = bestEventByIp.get(ipKey);
+    if (!existing || actionPriority(e.action) > actionPriority(existing.action)) {
+      bestEventByIp.set(ipKey, e);
+    }
+  }
+  const recentActivity = Array.from(bestEventByIp.entries())
+    .map(([ipKey, e]) => ({
+      id: e.id,
+      ts: e.ts,
+      ip_masked: e.ip_masked,
+      country_code: e.country_code,
+      city: e.city,
+      region: typeof e.metadata?.region === "string" ? e.metadata.region : "",
+      category: e.category,
+      tool: normalizeToolSlug(e.tool),
+      action: e.action,
+      ok: e.ok,
+      exportCount: ipExportCounts.get(ipKey) || 0,
+      device_class: e.device_class,
+      browser: e.browser,
+    }))
+    .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
+    .slice(0, 30);
 
-  // 3. Real Daily Trend Line (capped at 7 days max)
+  // 3. Real Daily Trend Line (unique IPs per day & category, capped at 7 days max)
   const trendDays = range === "today" ? 1 : 7;
-  const daysMap: Record<string, { audio: number; image: number; video: number }> = {};
+  const daysMap: Record<string, { audio: Set<string>; image: Set<string>; video: Set<string> }> = {};
   for (let d = trendDays - 1; d >= 0; d--) {
     const dayDate = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-    daysMap[dayDate] = { audio: 0, image: 0, video: 0 };
+    daysMap[dayDate] = { audio: new Set(), image: new Set(), video: new Set() };
   }
 
   for (const e of scoped) {
     const dayKey = e.ts.split("T")[0];
     if (daysMap[dayKey] && daysMap[dayKey][e.category as "audio" | "image" | "video"] !== undefined) {
-      daysMap[dayKey][e.category as "audio" | "image" | "video"]++;
+      daysMap[dayKey][e.category as "audio" | "image" | "video"].add(e.ip_hash || e.id);
     }
   }
 
-  const trendLine = Object.entries(daysMap).map(([date, counts]) => ({
+  const trendLine = Object.entries(daysMap).map(([date, sets]) => ({
     date,
-    audio: counts.audio,
-    image: counts.image,
-    video: counts.video,
+    audio: sets.audio.size,
+    image: sets.image.size,
+    video: sets.video.size,
   }));
 
-  // 4. Real Device Breakdown
+  // 4. Real Device Breakdown (1 per unique IP)
   const devMap = { desktop: 0, mobile: 0, tablet: 0 };
+  const seenDevIps = new Set<string>();
   for (const e of scoped) {
+    const ipKey = e.ip_hash || e.id;
+    if (seenDevIps.has(ipKey)) continue;
+    seenDevIps.add(ipKey);
     if (e.device_class === "desktop" || e.device_class === "mobile" || e.device_class === "tablet") {
       devMap[e.device_class]++;
     }
@@ -361,11 +420,23 @@ export async function getChartsData(range = "7d") {
     fallbackWasm: totalGpuCheck > 0 ? Math.round((wasmCount / totalGpuCheck) * 100) : 0,
   };
 
-  // 6. Real Geo Countries
+  // 6. Real Geo Countries & Top Cities (1 per unique IP)
   const geoMap: Record<string, number> = {};
+  const cityMap: Record<string, { city: string; country: string; visits: number }> = {};
+  const seenGeoIps = new Set<string>();
   for (const e of scoped) {
+    const ipKey = e.ip_hash || e.id;
+    if (seenGeoIps.has(ipKey)) continue;
+    seenGeoIps.add(ipKey);
     if (e.country_code && e.country_code !== "UNKNOWN") {
       geoMap[e.country_code] = (geoMap[e.country_code] || 0) + 1;
+    }
+    if (e.city && e.city !== "Unknown") {
+      const key = `${e.city}_${e.country_code}`;
+      if (!cityMap[key]) {
+        cityMap[key] = { city: e.city, country: e.country_code, visits: 0 };
+      }
+      cityMap[key].visits++;
     }
   }
   const totalGeo = Object.values(geoMap).reduce((a, b) => a + b, 0);
@@ -391,16 +462,6 @@ export async function getChartsData(range = "7d") {
     }));
 
   // 7. Real Top Cities
-  const cityMap: Record<string, { city: string; country: string; visits: number }> = {};
-  for (const e of scoped) {
-    if (e.city && e.city !== "Unknown") {
-      const key = `${e.city}_${e.country_code}`;
-      if (!cityMap[key]) {
-        cityMap[key] = { city: e.city, country: e.country_code, visits: 0 };
-      }
-      cityMap[key].visits++;
-    }
-  }
   const topCities = Object.values(cityMap).sort((a, b) => b.visits - a.visits).slice(0, 5);
 
   return {
@@ -434,7 +495,10 @@ export async function getErrorLogs() {
         count: 0,
         firstSeen: err.ts,
         lastSeen: err.ts,
-        details: err.metadata?.reason || err.metadata?.message || "Execution exception",
+        details:
+          (typeof err.metadata?.reason === "string" && err.metadata.reason) ||
+          (typeof err.metadata?.message === "string" && err.metadata.message) ||
+          "Execution exception",
       };
     }
     grouped[key].count++;

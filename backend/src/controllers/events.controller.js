@@ -34,29 +34,30 @@ export async function trackEvents(req, res) {
     };
 
     const recorded = store.addEvent(eventPayload);
-    if (recorded) addedCount++;
-
-    if (isDbConnected()) {
-      Event.create({
-        eventId: recorded ? recorded.id : `evt-${Date.now()}`,
-        ts: new Date(),
-        sessionHash: eventPayload.session_hash,
-        ipHash: eventPayload.ip_hash,
-        ipMasked: eventPayload.ip_masked,
-        countryCode: eventPayload.country_code,
-        city: eventPayload.city,
-        category: eventPayload.category,
-        tool: eventPayload.tool,
-        action: eventPayload.action,
-        ok: eventPayload.ok,
-        errorType: eventPayload.error_type,
-        deviceClass: eventPayload.device_class,
-        os: eventPayload.os,
-        browser: eventPayload.browser,
-        webgpuSupported: eventPayload.webgpu_supported,
-        backendUsed: eventPayload.backend_used,
-        metadata: eventPayload.metadata,
-      }).catch((e) => console.error("MongoDB event save error:", e.message));
+    if (recorded) {
+      addedCount++;
+      if (isDbConnected()) {
+        Event.create({
+          eventId: recorded.id,
+          ts: new Date(),
+          sessionHash: eventPayload.session_hash,
+          ipHash: eventPayload.ip_hash,
+          ipMasked: eventPayload.ip_masked,
+          countryCode: eventPayload.country_code,
+          city: eventPayload.city,
+          category: eventPayload.category,
+          tool: eventPayload.tool,
+          action: eventPayload.action,
+          ok: eventPayload.ok,
+          errorType: eventPayload.error_type,
+          deviceClass: eventPayload.device_class,
+          os: eventPayload.os,
+          browser: eventPayload.browser,
+          webgpuSupported: eventPayload.webgpu_supported,
+          backendUsed: eventPayload.backend_used,
+          metadata: eventPayload.metadata,
+        }).catch((e) => console.error("MongoDB event save error:", e.message));
+      }
     }
   }
 

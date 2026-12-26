@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
         uniqueUsers: data.uniqueUsers ?? 0,
         totalOperations: data.totalOperations ?? 0,
         successfulExports: data.successfulExports ?? 0,
+        exportsByCategory: data.exportsByCategory ?? { audio: 0, image: 0, video: 0 },
         exportRate: `${data.exportRatePercent ?? 0.0}%`,
         activeLast24h: data.activeLast24Hours ?? 0,
         trendVsPrev: data.totalVisitors > 0 ? "+100%" : "0%",
