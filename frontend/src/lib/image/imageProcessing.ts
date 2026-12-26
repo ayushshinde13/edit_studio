@@ -1,4 +1,5 @@
 // Image manipulation utilities: Resize, Inpaint Watermark, Effects, Background Cutout, and Collage
+import { zlibSync } from "fflate";
 
 export interface ResizeOptions {
   width: number;
@@ -82,6 +83,8 @@ export interface CompressOptions {
   targetSizeKB?: number;
   maxDimension?: number; // optional max width/height cap in px
   fillBackground?: string; // background fill when saving JPEG
+  originalBlob?: Blob; // used to avoid size bloat on same-format unresized compression
+  originalType?: string;
 }
 
 export interface CompressResult {
@@ -91,6 +94,361 @@ export interface CompressResult {
   usedQuality: number;
   scaleApplied: number;
   format: "image/jpeg" | "image/webp" | "image/png";
+  keptOriginal?: boolean;
+}
+
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function pngCrc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = PNG_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) {
+    chunk[4 + i] = type.charCodeAt(i);
+  }
+  chunk.set(data, 8);
+  const crc = pngCrc32(chunk.subarray(4, 8 + data.length));
+  view.setUint32(8 + data.length, crc, false);
+  return chunk;
+}
+
+interface ColorEntry {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  count: number;
+}
+
+function encodeIndexedPng8(canvas: HTMLCanvasElement, maxColors: number): Blob {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not create 2D canvas");
+
+  const width = canvas.width;
+  const height = canvas.height;
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const rgba = imgData.data;
+  const totalPixels = width * height;
+  const paletteLimit = Math.max(2, Math.min(256, Math.round(maxColors)));
+
+  // Uniformly sample pixels (up to ~24k samples) into weighted unique RGBA buckets
+  const stride = Math.max(1, Math.floor(totalPixels / 24000));
+  const colorMap = new Map<number, ColorEntry>();
+  let hasAlpha = false;
+
+  for (let p = 0; p < totalPixels; p += stride) {
+    const idx = p * 4;
+    const a = rgba[idx + 3];
+    if (a < 255) hasAlpha = true;
+    const r = a === 0 ? 0 : rgba[idx];
+    const g = a === 0 ? 0 : rgba[idx + 1];
+    const b = a === 0 ? 0 : rgba[idx + 2];
+    const key = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+    const existing = colorMap.get(key);
+    if (existing) {
+      existing.count++;
+    } else {
+      colorMap.set(key, { r, g, b, a, count: 1 });
+    }
+  }
+
+  // Also check full alpha presence cheaply if sampled image looked opaque
+  if (!hasAlpha) {
+    for (let i = 3; i < rgba.length; i += 4) {
+      if (rgba[i] < 255) {
+        hasAlpha = true;
+        break;
+      }
+    }
+  }
+
+  let palette: Array<{ r: number; g: number; b: number; a: number }>;
+  const entries = Array.from(colorMap.values());
+
+  if (entries.length <= paletteLimit) {
+    palette = entries.map((e) => ({ r: e.r, g: e.g, b: e.b, a: e.a }));
+  } else {
+    type Box = { items: ColorEntry[]; score: number; splitAxis: "r" | "g" | "b" | "a" };
+    const computeBoxStats = (items: ColorEntry[]): Box => {
+      let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0, minA = 255, maxA = 0;
+      let totalWeight = 0;
+      for (const it of items) {
+        if (it.r < minR) minR = it.r;
+        if (it.r > maxR) maxR = it.r;
+        if (it.g < minG) minG = it.g;
+        if (it.g > maxG) maxG = it.g;
+        if (it.b < minB) minB = it.b;
+        if (it.b > maxB) maxB = it.b;
+        if (it.a < minA) minA = it.a;
+        if (it.a > maxA) maxA = it.a;
+        totalWeight += it.count;
+      }
+      const rr = maxR - minR;
+      const gg = maxG - minG;
+      const bb = maxB - minB;
+      const aa = hasAlpha ? (maxA - minA) * 1.4 : 0;
+      const maxRange = Math.max(rr, gg, bb, aa);
+      let splitAxis: "r" | "g" | "b" | "a" = "r";
+      if (aa >= rr && aa >= gg && aa >= bb && maxA > minA) splitAxis = "a";
+      else if (gg >= rr && gg >= bb) splitAxis = "g";
+      else if (bb >= rr && bb >= gg) splitAxis = "b";
+      return {
+        items,
+        score: items.length > 1 ? maxRange * Math.sqrt(totalWeight) : -1,
+        splitAxis,
+      };
+    };
+
+    const boxes: Box[] = [computeBoxStats(entries)];
+    while (boxes.length < paletteLimit) {
+      let bestIdx = -1;
+      let bestScore = 0;
+      for (let i = 0; i < boxes.length; i++) {
+        if (boxes[i].score > bestScore && boxes[i].items.length > 1) {
+          bestScore = boxes[i].score;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+
+      const target = boxes[bestIdx];
+      const axis = target.splitAxis;
+      target.items.sort((x, y) => x[axis] - y[axis]);
+
+      let totalWeight = 0;
+      for (const it of target.items) totalWeight += it.count;
+      let accum = 0;
+      let splitAt = 1;
+      for (let i = 0; i < target.items.length - 1; i++) {
+        accum += target.items[i].count;
+        if (accum * 2 >= totalWeight) {
+          splitAt = Math.max(1, i + 1);
+          break;
+        }
+      }
+
+      const left = target.items.slice(0, splitAt);
+      const right = target.items.slice(splitAt);
+      boxes.splice(bestIdx, 1, computeBoxStats(left), computeBoxStats(right));
+    }
+
+    palette = boxes.map((box) => {
+      let sr = 0, sg = 0, sb = 0, sa = 0, w = 0;
+      for (const it of box.items) {
+        sr += it.r * it.count;
+        sg += it.g * it.count;
+        sb += it.b * it.count;
+        sa += it.a * it.count;
+        w += it.count;
+      }
+      return {
+        r: Math.round(sr / w),
+        g: Math.round(sg / w),
+        b: Math.round(sb / w),
+        a: Math.round(sa / w),
+      };
+    });
+  }
+
+  // Sort palette by luminance to improve DEFLATE run correlations
+  palette.sort((p1, p2) => (p1.r * 299 + p1.g * 587 + p1.b * 114) - (p2.r * 299 + p2.g * 587 + p2.b * 114));
+
+  const palLen = palette.length;
+  const palR = new Int16Array(palLen);
+  const palG = new Int16Array(palLen);
+  const palB = new Int16Array(palLen);
+  const palA = new Int16Array(palLen);
+  for (let i = 0; i < palLen; i++) {
+    palR[i] = palette[i].r;
+    palG[i] = palette[i].g;
+    palB[i] = palette[i].b;
+    palA[i] = palette[i].a;
+  }
+
+  // High-precision RGB LUT (6-bit per channel = 64 levels -> max ~3/255 rounding) for opaque lookup,
+  // paired with Floyd-Steinberg error diffusion so dark/smooth gradients never band or turn blocky.
+  const opaqueCache = hasAlpha ? null : new Int16Array(262144).fill(-1);
+  const alphaCache = hasAlpha ? new Map<number, number>() : null;
+
+  const findNearestIndex = (r: number, g: number, b: number, a: number): number => {
+    if (!hasAlpha && opaqueCache) {
+      const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      const cached = opaqueCache[key];
+      if (cached !== -1) return cached;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let k = 0; k < palLen; k++) {
+        const dr = r - palR[k];
+        const dg = g - palG[k];
+        const db = b - palB[k];
+        const dist = dr * dr + dg * dg + db * db;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = k;
+          if (dist === 0) break;
+        }
+      }
+      opaqueCache[key] = bestIdx;
+      return bestIdx;
+    }
+
+    const key = (((r >> 2) << 18) | ((g >> 2) << 12) | ((b >> 2) << 6) | (a >> 2)) >>> 0;
+    const cached = alphaCache!.get(key);
+    if (cached !== undefined) return cached;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let k = 0; k < palLen; k++) {
+      const dr = r - palR[k];
+      const dg = g - palG[k];
+      const db = b - palB[k];
+      const da = a - palA[k];
+      const dist = dr * dr + dg * dg + db * db + da * da * 2;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = k;
+        if (dist === 0) break;
+      }
+    }
+    alphaCache!.set(key, bestIdx);
+    return bestIdx;
+  };
+
+  // Two-row Floyd-Steinberg error buffers (RGB + optional A)
+  let errCurr = new Float32Array(width * 4);
+  let errNext = new Float32Array(width * 4);
+  const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
+
+  const rawScanlines = new Uint8Array(height * (1 + width));
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (1 + width);
+    rawScanlines[rowStart] = 0; // Filter type 0 (None)
+    const pixelRowBase = y * width * 4;
+    errNext.fill(0);
+
+    for (let x = 0; x < width; x++) {
+      const i = pixelRowBase + x * 4;
+      const rawA = rgba[i + 3];
+      const a = hasAlpha ? clampByte(rawA + errCurr[x * 4 + 3]) : 255;
+
+      if (a === 0) {
+        const bestIdx = findNearestIndex(0, 0, 0, 0);
+        rawScanlines[rowStart + 1 + x] = bestIdx;
+        continue;
+      }
+
+      const r = clampByte((rawA === 0 ? 0 : rgba[i]) + errCurr[x * 4]);
+      const g = clampByte((rawA === 0 ? 0 : rgba[i + 1]) + errCurr[x * 4 + 1]);
+      const b = clampByte((rawA === 0 ? 0 : rgba[i + 2]) + errCurr[x * 4 + 2]);
+
+      const bestIdx = findNearestIndex(r, g, b, a);
+      rawScanlines[rowStart + 1 + x] = bestIdx;
+
+      // Attenuated Floyd-Steinberg diffusion (0.85 prevents speckle in clean areas)
+      const er = (r - palR[bestIdx]) * 0.85;
+      const eg = (g - palG[bestIdx]) * 0.85;
+      const eb = (b - palB[bestIdx]) * 0.85;
+      const ea = hasAlpha ? (a - palA[bestIdx]) * 0.75 : 0;
+
+      if (Math.abs(er) > 1.5 || Math.abs(eg) > 1.5 || Math.abs(eb) > 1.5 || Math.abs(ea) > 1.5) {
+        if (x + 1 < width) {
+          const n = (x + 1) * 4;
+          errCurr[n] += er * (7 / 16);
+          errCurr[n + 1] += eg * (7 / 16);
+          errCurr[n + 2] += eb * (7 / 16);
+          if (hasAlpha) errCurr[n + 3] += ea * (7 / 16);
+        }
+        if (y + 1 < height) {
+          if (x - 1 >= 0) {
+            const bl = (x - 1) * 4;
+            errNext[bl] += er * (3 / 16);
+            errNext[bl + 1] += eg * (3 / 16);
+            errNext[bl + 2] += eb * (3 / 16);
+            if (hasAlpha) errNext[bl + 3] += ea * (3 / 16);
+          }
+          const bc = x * 4;
+          errNext[bc] += er * (5 / 16);
+          errNext[bc + 1] += eg * (5 / 16);
+          errNext[bc + 2] += eb * (5 / 16);
+          if (hasAlpha) errNext[bc + 3] += ea * (5 / 16);
+
+          if (x + 1 < width) {
+            const br = (x + 1) * 4;
+            errNext[br] += er * (1 / 16);
+            errNext[br + 1] += eg * (1 / 16);
+            errNext[br + 2] += eb * (1 / 16);
+            if (hasAlpha) errNext[br + 3] += ea * (1 / 16);
+          }
+        }
+      }
+    }
+
+    const tmp = errCurr;
+    errCurr = errNext;
+    errNext = tmp;
+  }
+
+  const ihdrData = new Uint8Array(13);
+  const ihdrView = new DataView(ihdrData.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdrData[8] = 8; // bit depth
+  ihdrData[9] = 3; // indexed color type
+  ihdrData[10] = 0; // compression
+  ihdrData[11] = 0; // filter
+  ihdrData[12] = 0; // non-interlaced
+
+  const plteData = new Uint8Array(palLen * 3);
+  for (let i = 0; i < palLen; i++) {
+    plteData[i * 3] = palette[i].r;
+    plteData[i * 3 + 1] = palette[i].g;
+    plteData[i * 3 + 2] = palette[i].b;
+  }
+
+  const chunks: Uint8Array[] = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    makePngChunk("IHDR", ihdrData),
+    makePngChunk("PLTE", plteData),
+  ];
+
+  if (hasAlpha) {
+    const trnsData = new Uint8Array(palLen);
+    for (let i = 0; i < palLen; i++) {
+      trnsData[i] = palette[i].a;
+    }
+    chunks.push(makePngChunk("tRNS", trnsData));
+  }
+
+  const compressedIdat = zlibSync(rawScanlines, { level: 9 });
+  chunks.push(makePngChunk("IDAT", compressedIdat));
+  chunks.push(makePngChunk("IEND", new Uint8Array(0)));
+
+  const totalBytes = chunks.reduce((acc, c) => acc + c.length, 0);
+  const pngBytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    pngBytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  return new Blob([pngBytes], { type: "image/png" });
 }
 
 function drawForCompression(
@@ -114,22 +472,6 @@ function drawForCompression(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.drawImage(imgSource, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-function quantizeCanvasColors(canvas: HTMLCanvasElement, levels: number): HTMLCanvasElement {
-  if (levels >= 256) return canvas;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const data = imgData.data;
-  const step = Math.max(1, Math.round(255 / Math.max(2, levels - 1)));
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = Math.min(255, Math.round(data[i] / step) * step);
-    data[i + 1] = Math.min(255, Math.round(data[i + 1] / step) * step);
-    data[i + 2] = Math.min(255, Math.round(data[i + 2] / step) * step);
-  }
-  ctx.putImageData(imgData, 0, 0);
   return canvas;
 }
 
@@ -164,6 +506,12 @@ export async function compressImage(
   const baseW = Math.max(1, Math.round(srcW * baseScale));
   const baseH = Math.max(1, Math.round(srcH * baseScale));
   const requestedQuality = Math.max(0.05, Math.min(1, options.quality ?? 0.8));
+  const originalBytes = options.originalBlob?.size;
+  const sameFormatAndSize = Boolean(
+    options.originalBlob &&
+      options.originalType === options.format &&
+      baseScale === 1
+  );
 
   if (options.mode === "quality" || !options.targetSizeKB || options.targetSizeKB <= 0) {
     const canvas = drawForCompression(
@@ -173,12 +521,36 @@ export async function compressImage(
       options.format,
       options.fillBackground
     );
-    if (options.format === "image/png" && requestedQuality < 0.96) {
-      // Map 0.1..0.95 quality -> 8..160 color levels per channel to shrink PNG meaningfully
-      const levels = Math.max(8, Math.round(8 + requestedQuality * 150));
-      quantizeCanvasColors(canvas, levels);
+
+    let blob: Blob;
+    if (options.format === "image/png") {
+      if (requestedQuality >= 0.92) {
+        blob = await encodeCanvasBlob(canvas, "image/png");
+      } else {
+        // Map 0.10..0.91 quality -> 64..256 dithered palette colors (PNG-8)
+        const paletteColors = Math.max(
+          64,
+          Math.min(256, Math.round(64 + ((requestedQuality - 0.1) / 0.81) * 192))
+        );
+        blob = encodeIndexedPng8(canvas, paletteColors);
+      }
+    } else {
+      blob = await encodeCanvasBlob(canvas, options.format, requestedQuality);
     }
-    const blob = await encodeCanvasBlob(canvas, options.format, requestedQuality);
+
+    // Never inflate same-format unresized output above original bytes
+    if (sameFormatAndSize && options.originalBlob && blob.size > options.originalBlob.size) {
+      return {
+        blob: options.originalBlob,
+        width: baseW,
+        height: baseH,
+        usedQuality: requestedQuality,
+        scaleApplied: baseScale,
+        format: options.format,
+        keptOriginal: true,
+      };
+    }
+
     return {
       blob,
       width: baseW,
@@ -189,95 +561,192 @@ export async function compressImage(
     };
   }
 
-  const targetBytes = options.targetSizeKB * 1024;
-  const scaleFactors = [1, 0.85, 0.72, 0.58, 0.45, 0.34, 0.24];
+  const targetBytes = Math.max(1024, Math.round(options.targetSizeKB * 1024));
+
+  // If the file is already smaller than or equal to target KB in the same format & size, keep it intact
+  if (sameFormatAndSize && options.originalBlob && options.originalBlob.size <= targetBytes) {
+    return {
+      blob: options.originalBlob,
+      width: baseW,
+      height: baseH,
+      usedQuality: 1,
+      scaleApplied: baseScale,
+      format: options.format,
+      keptOriginal: true,
+    };
+  }
+
+  // Two-pass target size search:
+  // Pass 1 preserves crisp visual quality (JPEG/WebP q >= 0.58, PNG >= 128 colors) across mild scaling;
+  // Pass 2 only relaxes further if an extreme target KB cannot be met otherwise.
+  const passes = [
+    {
+      scales: [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.32, 0.25],
+      minQuality: 0.58,
+      pngColors: [256, 192, 128],
+    },
+    {
+      scales: [1, 0.85, 0.7, 0.55, 0.42, 0.3, 0.2, 0.13, 0.08, 0.05],
+      minQuality: 0.28,
+      pngColors: [128, 80, 48],
+    },
+  ];
 
   let smallestOverall: CompressResult | null = null;
 
-  for (const factor of scaleFactors) {
-    const w = Math.max(16, Math.round(baseW * factor));
-    const h = Math.max(16, Math.round(baseH * factor));
-    const totalScale = baseScale * factor;
+  for (const pass of passes) {
+    for (const factor of pass.scales) {
+      const w = Math.min(baseW, Math.max(8, Math.round(baseW * factor)));
+      const h = Math.min(baseH, Math.max(8, Math.round(baseH * factor)));
+      const totalScale = baseScale * factor;
 
-    if (options.format === "image/png") {
-      for (const levels of [256, 96, 48, 24, 12]) {
-        const c = drawForCompression(imgSource, w, h, "image/png");
-        if (levels < 256) quantizeCanvasColors(c, levels);
-        const blob = await encodeCanvasBlob(c, "image/png");
-        const candidate: CompressResult = {
-          blob,
-          width: w,
-          height: h,
-          usedQuality: levels / 256,
-          scaleApplied: totalScale,
-          format: "image/png",
-        };
-        if (!smallestOverall || blob.size < smallestOverall.blob.size) {
-          smallestOverall = candidate;
+      const canvas = drawForCompression(
+        imgSource,
+        w,
+        h,
+        options.format,
+        options.fillBackground
+      );
+
+      if (options.format === "image/png") {
+        // When converting a smaller original under a larger targetBytes at factor=1, keep rich 256-color PNG
+        const colorCounts =
+          factor === 1 && originalBytes && targetBytes > originalBytes
+            ? [256]
+            : pass.pngColors;
+
+        let bestOverGoalUnderTarget: CompressResult | null = null;
+        const goalBytes =
+          factor === 1 && originalBytes && targetBytes > originalBytes
+            ? originalBytes
+            : targetBytes;
+
+        for (const colors of colorCounts) {
+          const blob = encodeIndexedPng8(canvas, colors);
+          const candidate: CompressResult = {
+            blob,
+            width: w,
+            height: h,
+            usedQuality: Number((colors / 256).toFixed(2)),
+            scaleApplied: totalScale,
+            format: "image/png",
+          };
+          if (!smallestOverall || blob.size < smallestOverall.blob.size) {
+            smallestOverall = candidate;
+          }
+          if (blob.size <= goalBytes) {
+            return candidate;
+          }
+          if (blob.size <= targetBytes && !bestOverGoalUnderTarget) {
+            bestOverGoalUnderTarget = candidate;
+          }
         }
-        if (blob.size <= targetBytes) {
-          return candidate;
+
+        if (bestOverGoalUnderTarget) {
+          return bestOverGoalUnderTarget;
         }
+        continue;
       }
-      continue;
-    }
 
-    const canvas = drawForCompression(
-      imgSource,
-      w,
-      h,
-      options.format,
-      options.fillBackground
-    );
+      // JPEG / WebP: keep high quality (min 0.72) when targetBytes exceeds originalBytes at factor = 1
+      const goalBytes =
+        factor === 1 && originalBytes && targetBytes > originalBytes
+          ? Math.max(1024, Math.floor(originalBytes * 0.98))
+          : targetBytes;
 
-    // Quick upper check at high quality
-    const highBlob = await encodeCanvasBlob(canvas, options.format, 0.94);
-    if (highBlob.size <= targetBytes) {
-      return {
-        blob: highBlob,
-        width: w,
-        height: h,
-        usedQuality: 0.94,
-        scaleApplied: totalScale,
-        format: options.format,
-      };
-    }
-
-    // Binary search for highest quality that stays <= targetBytes
-    let minQ = 0.08;
-    let maxQ = 0.94;
-    let bestUnder: { blob: Blob; q: number } | null = null;
-
-    for (let iter = 0; iter < 8; iter++) {
-      const midQ = (minQ + maxQ) / 2;
-      const b = await encodeCanvasBlob(canvas, options.format, midQ);
-      if (!smallestOverall || b.size < smallestOverall.blob.size) {
+      const highBlob = await encodeCanvasBlob(canvas, options.format, 0.94);
+      if (!smallestOverall || highBlob.size < smallestOverall.blob.size) {
         smallestOverall = {
-          blob: b,
+          blob: highBlob,
           width: w,
           height: h,
-          usedQuality: midQ,
+          usedQuality: 0.94,
           scaleApplied: totalScale,
           format: options.format,
         };
       }
-      if (b.size <= targetBytes) {
-        bestUnder = { blob: b, q: midQ };
-        minQ = midQ;
-      } else {
-        maxQ = midQ;
-      }
-    }
 
-    if (bestUnder) {
-      return {
-        blob: bestUnder.blob,
-        width: w,
-        height: h,
-        usedQuality: bestUnder.q,
-        scaleApplied: totalScale,
-        format: options.format,
-      };
+      if (highBlob.size <= goalBytes) {
+        return {
+          blob: highBlob,
+          width: w,
+          height: h,
+          usedQuality: 0.94,
+          scaleApplied: totalScale,
+          format: options.format,
+        };
+      }
+
+      const minSearchQ =
+        factor === 1 && originalBytes && targetBytes > originalBytes
+          ? 0.72
+          : pass.minQuality;
+      const minBlob = await encodeCanvasBlob(canvas, options.format, minSearchQ);
+      if (!smallestOverall || minBlob.size < smallestOverall.blob.size) {
+        smallestOverall = {
+          blob: minBlob,
+          width: w,
+          height: h,
+          usedQuality: minSearchQ,
+          scaleApplied: totalScale,
+          format: options.format,
+        };
+      }
+
+      if (minBlob.size > goalBytes) {
+        if (factor === 1 && originalBytes && targetBytes > originalBytes) {
+          if (highBlob.size <= targetBytes) {
+            return {
+              blob: highBlob,
+              width: w,
+              height: h,
+              usedQuality: 0.94,
+              scaleApplied: totalScale,
+              format: options.format,
+            };
+          }
+        } else {
+          continue;
+        }
+      }
+
+      const searchTarget = minBlob.size <= goalBytes ? goalBytes : targetBytes;
+      let minQ = minSearchQ;
+      let maxQ = 0.94;
+      let bestUnder: { blob: Blob; q: number } | null =
+        minBlob.size <= searchTarget ? { blob: minBlob, q: minSearchQ } : null;
+
+      for (let iter = 0; iter < 8; iter++) {
+        const midQ = (minQ + maxQ) / 2;
+        const b = await encodeCanvasBlob(canvas, options.format, midQ);
+        if (!smallestOverall || b.size < smallestOverall.blob.size) {
+          smallestOverall = {
+            blob: b,
+            width: w,
+            height: h,
+            usedQuality: midQ,
+            scaleApplied: totalScale,
+            format: options.format,
+          };
+        }
+        if (b.size <= searchTarget) {
+          bestUnder = { blob: b, q: midQ };
+          minQ = midQ;
+        } else {
+          maxQ = midQ;
+        }
+      }
+
+      if (bestUnder) {
+        return {
+          blob: bestUnder.blob,
+          width: w,
+          height: h,
+          usedQuality: bestUnder.q,
+          scaleApplied: totalScale,
+          format: options.format,
+        };
+      }
     }
   }
 
