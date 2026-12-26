@@ -96,18 +96,20 @@ export async function recordEvents(events: StoredEvent[]): Promise<void> {
   for (const ev of events) {
     if (adminConfig.excluded_ip_hashes.includes(ev.ip_hash)) continue;
     const isPassiveView =
-      ev.action === "page_view" || ev.action === "open" || ev.action === "tool_open";
+      ev.action === "page_view" ||
+      ev.action === "open" ||
+      ev.action === "tool_open" ||
+      ev.action === "capability_check";
     if (isPassiveView && ev.ip_hash) {
       const todayIst = toIstDateStr(ev.ts);
-      const normTool = normalizeToolSlug(ev.tool);
       const duplicateToday = memoryEvents.some((existing) => {
         if (existing.ip_hash !== ev.ip_hash) return false;
         const exIsView =
           existing.action === "page_view" ||
           existing.action === "open" ||
-          existing.action === "tool_open";
+          existing.action === "tool_open" ||
+          existing.action === "capability_check";
         if (!exIsView) return false;
-        if (normalizeToolSlug(existing.tool) !== normTool) return false;
         return toIstDateStr(existing.ts) === todayIst;
       });
       if (duplicateToday) continue;
@@ -165,6 +167,36 @@ export async function getEventsList(params?: {
   if (params?.ipSearch) {
     const q = params.ipSearch.toLowerCase();
     filtered = filtered.filter((e) => e.ip_masked.includes(q) || e.ip_hash.includes(q));
+  }
+
+  // Deduplicate Live Activity Stream by IP + IST day for default/view views so same IP shows once per day
+  const action = params?.action;
+  const shouldDedupeDaily =
+    !action ||
+    action === "all" ||
+    action === "page_view" ||
+    action === "open" ||
+    action === "tool_open";
+
+  if (shouldDedupeDaily) {
+    const actionPriority = (a: string) => {
+      if (a === "export" || a === "tool_export") return 3;
+      if (a === "process" || a === "tool_process") return 2;
+      if (a === "open" || a === "tool_open") return 1;
+      return 0;
+    };
+    const perIpDay = new Map<string, StoredEvent>();
+    for (const ev of filtered) {
+      const dayKey = toIstDateStr(ev.ts);
+      const key = `${ev.ip_hash || ev.ip_masked || ev.id}_${dayKey}`;
+      const existing = perIpDay.get(key);
+      if (!existing || actionPriority(ev.action) > actionPriority(existing.action)) {
+        perIpDay.set(key, ev);
+      }
+    }
+    filtered = Array.from(perIpDay.values()).sort(
+      (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+    );
   }
 
   const total = filtered.length;

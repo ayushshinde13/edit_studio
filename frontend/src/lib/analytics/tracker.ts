@@ -9,14 +9,14 @@ export interface AnalyticsEvent {
   ok?: boolean;
   error_type?: string;
   backend_used?: "webgpu" | "wasm";
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   session_hash?: string;
 }
 
 class AnalyticsTracker {
   private queue: AnalyticsEvent[] = [];
   private sessionHash: string = "";
-  private flushTimer: any = null;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private isOptedOut: boolean = false;
 
   constructor() {
@@ -53,6 +53,23 @@ class AnalyticsTracker {
 
   public track(event: Omit<AnalyticsEvent, "session_hash">) {
     if (this.isOptedOut) return;
+
+    // Trigger at most one passive visit/open event per browser per IST day
+    if (
+      typeof window !== "undefined" &&
+      (event.action === "page_view" || event.action === "tool_open" || event.action === "capability_check")
+    ) {
+      try {
+        const istDay = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split("T")[0];
+        const storageKey = "editshub_daily_visit_date";
+        if (localStorage.getItem(storageKey) === istDay) {
+          return;
+        }
+        localStorage.setItem(storageKey, istDay);
+      } catch {
+        // Ignore storage restrictions; server-side IP dedup still enforces 1/day
+      }
+    }
 
     // Sanitize metadata: No file names, contents, or user text per PRD 17.8
     const sanitizedMetadata = { ...event.metadata };
