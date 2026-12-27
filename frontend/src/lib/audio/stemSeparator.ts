@@ -145,7 +145,7 @@ function workerEntryPoint() {
     const hzPerBin = sampleRate / fftSize;
     const minVocBin = Math.max(1, Math.floor(130 / hzPerBin));
     const maxVocBin = Math.min(numBins - 1, Math.ceil(7200 / hzPerBin));
-    const bassMaxBin = Math.ceil(95 / hzPerBin);
+    const bassMaxBin = Math.ceil(130 / hzPerBin);
     const percHighBin = Math.floor(6200 / hzPerBin);
 
     const freqEnv = new Float32Array(numBins);
@@ -348,15 +348,17 @@ function workerEntryPoint() {
         let mInstGain = 0;
         if (k <= bassMaxBin || k >= percHighBin) {
           mInstGain = 1.0;
-        } else if (isPercussive && wVoc < 0.08) {
-          mInstGain = 0.8;
-        } else if (!isStereo && wVoc < 0.05) {
-          mInstGain = 0.35;
+        } else if (isPercussive && wVoc < 0.12) {
+          mInstGain = 0.85;
+        } else if (wVoc < 0.08) {
+          // Keep center non-vocal instruments & melodies intact (critical for mono/phone speakers and intros)
+          const fade = Math.max(0, 1 - wVoc / 0.08);
+          mInstGain = (isStereo ? 0.72 : 0.45) * fade;
         }
 
         const instMr = Mr * mInstGain;
         const instMi = Mi * mInstGain;
-        const sideBoost = isStereo ? 2.2 : 0;
+        const sideBoost = isStereo ? 1.55 : 0;
         const sBr = Sr * sideBoost;
         const sBi = Si * sideBoost;
 
