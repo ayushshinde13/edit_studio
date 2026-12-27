@@ -1,5 +1,5 @@
-// Client-Side STFT Spectral & HPSS Audio Stem Separation Engine (Web Worker Accelerated)
-// Runs all FFT / STFT / HPSS math off the main thread so scrolling and UI stay 60/120fps smooth.
+// Client-Side Neural AI (Kim_Vocal_2 MDX-Net) + Web Worker STFT/HPSS Stem Separation Engine
+import { separateWithMdxAi } from "./mdxVocalRemover";
 
 export interface SeparatedStems {
   vocals: AudioBuffer;
@@ -8,10 +8,13 @@ export interface SeparatedStems {
   bass?: AudioBuffer;
   guitar?: AudioBuffer;
   other?: AudioBuffer;
+  engine?: "ai-mdx" | "spectral-fallback";
+  provider?: "webgpu" | "wasm";
 }
 
 export interface SeparateAudioOptions {
   mode?: "2stem" | "4stem" | "5stem";
+  preferAi?: boolean;
   onProgress?: (percent: number, stage: string) => void;
   signal?: AbortSignal;
 }
@@ -143,10 +146,10 @@ function workerEntryPoint() {
     }
 
     const hzPerBin = sampleRate / fftSize;
-    const minVocBin = Math.max(1, Math.floor(130 / hzPerBin));
+    const minVocBin = Math.max(1, Math.floor(145 / hzPerBin));
     const maxVocBin = Math.min(numBins - 1, Math.ceil(7200 / hzPerBin));
-    const bassMaxBin = Math.ceil(130 / hzPerBin);
-    const percHighBin = Math.floor(6200 / hzPerBin);
+    const bassMaxBin = Math.ceil(145 / hzPerBin);
+    const percHighBin = Math.floor(6000 / hzPerBin);
 
     const freqEnv = new Float32Array(numBins);
     for (let k = minVocBin; k <= maxVocBin; k++) {
@@ -180,6 +183,9 @@ function workerEntryPoint() {
     };
 
     emitProgress(8, "Analyzing stereo phase & frequency spectrum...");
+
+    let totalMidE = 0;
+    let totalSideE = 0;
 
     // PASS 1: Forward STFT (2-in-1 real FFT)
     const p1Stride = Math.max(1, Math.floor(numFrames / 8));
@@ -223,13 +229,15 @@ function workerEntryPoint() {
 
         if (k >= minVocBin && k <= maxVocBin) {
           const mMag = Math.hypot(Mr, Mi);
+          totalMidE += mMag;
           if (isStereo) {
             const sMag = Math.hypot(Sr, Si);
+            totalSideE += sMag;
             const lMag2 = Lr * Lr + Li * Li;
             const rMag2 = Rr * Rr + Ri * Ri;
             const cross = Lr * Rr + Li * Ri;
             const coherence = Math.max(0, (2 * cross) / (lMag2 + rMag2 + 1e-12));
-            const panFactor = Math.max(0, 1 - 2.15 * (sMag / (mMag + 1e-9)));
+            const panFactor = Math.max(0, 1 - 1.95 * (sMag / (mMag + 1e-9)));
             centerMag[off] = mMag * coherence * panFactor * panFactor * freqEnv[k];
           } else {
             centerMag[off] = mMag * freqEnv[k];
@@ -241,6 +249,8 @@ function workerEntryPoint() {
         emitProgress(8 + (f / numFrames) * 28, "Analyzing stereo phase & frequency spectrum...");
       }
     }
+
+    const hasRealStereo = isStereo && totalSideE > totalMidE * 0.015;
 
     emitProgress(38, "Estimating stationary accompaniment floor...");
 
@@ -292,49 +302,50 @@ function workerEntryPoint() {
 
         let wVoc = 0;
         let isPercussive = false;
+        let harmWeight = 0;
+        let Btime = 0;
 
-        if (k >= minVocBin && k <= maxVocBin) {
-          const cVal = centerMag[off];
-          if (cVal > 1e-8) {
-            let tCount = 0;
-            const fMin = Math.max(0, f - 2);
-            const fMax = Math.min(numFrames - 1, f + 2);
-            const kLo = Math.max(minVocBin, k - 2);
-            const kHi = Math.min(maxVocBin, k + 2);
-            for (let ft = fMin; ft <= fMax; ft++) {
-              const bOff = ft * numBins;
-              let pk = 0;
-              for (let kt = kLo; kt <= kHi; kt++) {
-                const v = centerMag[bOff + kt];
-                if (v > pk) pk = v;
-              }
-              tmpT[tCount++] = pk;
+        const cVal = centerMag[off];
+        if (k >= minVocBin && k <= maxVocBin && cVal > 1e-8) {
+          let tCount = 0;
+          const fMin = Math.max(0, f - 2);
+          const fMax = Math.min(numFrames - 1, f + 2);
+          const kLo = Math.max(minVocBin, k - 2);
+          const kHi = Math.min(maxVocBin, k + 2);
+          for (let ft = fMin; ft <= fMax; ft++) {
+            const bOff = ft * numBins;
+            let pk = 0;
+            for (let kt = kLo; kt <= kHi; kt++) {
+              const v = centerMag[bOff + kt];
+              if (v > pk) pk = v;
             }
-            const H = nthSmallestSmall(tmpT, tCount, tCount >> 1);
-
-            let kCount = 0;
-            const skMin = Math.max(minVocBin, k - 10);
-            const skMax = Math.min(maxVocBin, k + 10);
-            for (let kt = skMin; kt <= skMax; kt += 3) {
-              tmpF[kCount++] = centerMag[frameOff + kt];
-            }
-            const P = nthSmallestSmall(tmpF, kCount, Math.floor(kCount * 0.35));
-
-            const h2 = H * H;
-            const p2 = 1.8 * P * (1.8 * P);
-            const wHpss = h2 / (h2 + p2 + 1e-12);
-            isPercussive = P > 1.3 * H;
-
-            const Btime = bgFloorCoarse[cOff + k];
-            const floor = Math.max(1.15 * Btime, 1.35 * P);
-            const c2 = cVal * cVal;
-            const floor2 = floor * floor;
-            const wClean = c2 > floor2 ? Math.sqrt((c2 - floor2) / (c2 + 1e-12)) : 0;
-
-            const mMag = Math.hypot(Mr, Mi);
-            const gainRatio = cVal / (mMag + 1e-9);
-            wVoc = gainRatio * wHpss * wClean;
+            tmpT[tCount++] = pk;
           }
+          const H = nthSmallestSmall(tmpT, tCount, tCount >> 1);
+
+          let kCount = 0;
+          const skMin = Math.max(minVocBin, k - 10);
+          const skMax = Math.min(maxVocBin, k + 10);
+          for (let kt = skMin; kt <= skMax; kt += 3) {
+            tmpF[kCount++] = centerMag[frameOff + kt];
+          }
+          const P = nthSmallestSmall(tmpF, kCount, Math.floor(kCount * 0.35));
+
+          const h2 = H * H;
+          const p2 = 1.8 * P * (1.8 * P);
+          const wHpss = h2 / (h2 + p2 + 1e-12);
+          harmWeight = wHpss;
+          isPercussive = P > 1.3 * H;
+
+          Btime = bgFloorCoarse[cOff + k];
+          const floor = Math.max(1.15 * Btime, 1.35 * P);
+          const c2 = cVal * cVal;
+          const floor2 = floor * floor;
+          const wClean = c2 > floor2 ? Math.sqrt((c2 - floor2) / (c2 + 1e-12)) : 0;
+
+          const mMag = Math.hypot(Mr, Mi);
+          const gainRatio = cVal / (mMag + 1e-9);
+          wVoc = gainRatio * wHpss * wClean;
         }
 
         const vR = Mr * wVoc;
@@ -345,22 +356,44 @@ function workerEntryPoint() {
           vocE2 += vR * vR + vI * vI;
         }
 
+        // Preserve full instrumental punch & dynamics while eliminating center vocals cleanly
         let mInstGain = 0;
+        const mMag = Math.hypot(Mr, Mi);
+        const sMag = Math.hypot(Sr, Si);
+
         if (k <= bassMaxBin || k >= percHighBin) {
           mInstGain = 1.0;
-        } else if (isPercussive && wVoc < 0.12) {
-          mInstGain = 0.85;
-        } else if (wVoc < 0.08) {
-          // Keep center non-vocal instruments & melodies intact (critical for mono/phone speakers and intros)
-          const fade = Math.max(0, 1 - wVoc / 0.08);
-          mInstGain = (isStereo ? 0.72 : 0.45) * fade;
+        } else if (hasRealStereo) {
+          if (isPercussive && wVoc < 0.06) {
+            mInstGain = 0.85;
+          } else if (wVoc < 0.005 && cVal <= 0.9 * Btime && cVal < 0.12 * (mMag + 1e-9)) {
+            mInstGain = 0.85;
+          } else {
+            mInstGain = 0.0;
+          }
+        } else {
+          if (isPercussive && wVoc < 0.05) {
+            mInstGain = 0.85;
+          } else {
+            const monoVocMask = Math.min(1, Math.max(wVoc * 3.5, harmWeight * 0.92));
+            mInstGain = Math.max(0.05, (1.0 - monoVocMask) * 1.15);
+          }
+        }
+
+        // Keep full stereo instrument width/volume (never crush instruments when vocals sing)
+        let sideGain = hasRealStereo ? 1.95 : 0;
+        if (hasRealStereo && k >= minVocBin && k <= maxVocBin) {
+          const sideDominance = sMag / (mMag + 1e-9);
+          if (sideDominance < 0.45 && wVoc > 0.25) {
+            const vocPresence = Math.min(1, wVoc * 2.5);
+            sideGain *= Math.max(0.72, 1 - 0.28 * vocPresence);
+          }
         }
 
         const instMr = Mr * mInstGain;
         const instMi = Mi * mInstGain;
-        const sideBoost = isStereo ? 1.55 : 0;
-        const sBr = Sr * sideBoost;
-        const sBi = Si * sideBoost;
+        const sBr = Sr * sideGain;
+        const sBi = Si * sideGain;
 
         const iLr = instMr + sBr;
         const iLi = instMi + sBi;
@@ -641,7 +674,7 @@ export async function splitInstrumentalIntoSubStems(
       hp.Q.setValueAtTime(0.707, 0);
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
-      lp.frequency.setValueAtTime(3200, 0);
+      lp.frequency.setValueAtTime(12000, 0);
       lp.Q.setValueAtTime(0.707, 0);
       src.connect(hp);
       hp.connect(lp);
@@ -654,27 +687,69 @@ export async function splitInstrumentalIntoSubStems(
 
 /**
  * Full separation entrypoint for both Vocal Remover and Multitrack Stem Studio.
+ * Uses Kim_Vocal_2 MDX-Net Neural AI first (sample-exact instrumental subtraction so
+ * instruments keep 100% fullness while vocals are removed completely), with automatic
+ * fallback to the Web Worker STFT + HPSS DSP engine if offline/unavailable.
  */
 export async function separateAudioBuffer(
   buffer: AudioBuffer,
   options: SeparateAudioOptions = {}
 ): Promise<SeparatedStems> {
-  const { mode = "2stem", onProgress, signal } = options;
+  const { mode = "2stem", preferAi = true, onProgress, signal } = options;
 
-  const { vocals, instrumental } = await separateVocalsAndInstrumental(
-    buffer,
-    onProgress,
-    signal
-  );
+  let vocals: AudioBuffer;
+  let instrumental: AudioBuffer;
+  let engine: "ai-mdx" | "spectral-fallback" = "spectral-fallback";
+  let provider: "webgpu" | "wasm" | undefined;
 
-  if (mode === "2stem") {
-    onProgress?.(100, "Separation complete! Vocals & Instrumental isolated.");
-    return { vocals, instrumental };
+  if (preferAi) {
+    try {
+      const aiResult = await separateWithMdxAi(buffer, onProgress, signal);
+      vocals = aiResult.vocals;
+      instrumental = aiResult.instrumental;
+      engine = "ai-mdx";
+      provider = aiResult.provider;
+    } catch (err) {
+      const isAbort =
+        signal?.aborted ||
+        (err instanceof Error && (err.name === "AbortError" || err.message === "Aborted"));
+      if (isAbort) {
+        throw err;
+      }
+
+      console.warn("Kim_Vocal_2 AI separation failed, falling back to Spectral DSP:", err);
+      onProgress?.(4, "AI model unavailable — using Spectral DSP engine...");
+
+      const fallback = await separateVocalsAndInstrumental(buffer, onProgress, signal);
+      vocals = fallback.vocals;
+      instrumental = fallback.instrumental;
+      engine = "spectral-fallback";
+    }
+  } else {
+    const fallback = await separateVocalsAndInstrumental(buffer, onProgress, signal);
+    vocals = fallback.vocals;
+    instrumental = fallback.instrumental;
+    engine = "spectral-fallback";
   }
 
-  onProgress?.(94, "Separating instrumental into Drums, Bass, Guitar & Other...");
+  if (mode === "2stem") {
+    onProgress?.(
+      100,
+      engine === "ai-mdx"
+        ? "Neural AI separation complete! Clean Vocals & Karaoke Instrumental ready."
+        : "Separation complete! Vocals & Instrumental isolated."
+    );
+    return { vocals, instrumental, engine, provider };
+  }
+
+  onProgress?.(94, "Separating clean instrumental into Drums, Bass, Guitar & Other...");
   const sub = await splitInstrumentalIntoSubStems(instrumental);
-  onProgress?.(100, "All stems isolated cleanly!");
+  onProgress?.(
+    100,
+    engine === "ai-mdx"
+      ? "Neural AI vocals & instrumental sub-stems ready!"
+      : "All stems isolated cleanly!"
+  );
 
   return {
     vocals,
@@ -683,5 +758,7 @@ export async function separateAudioBuffer(
     bass: sub.bass,
     guitar: sub.guitar,
     other: sub.other,
+    engine,
+    provider,
   };
 }

@@ -294,7 +294,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
   // 6. Vocal Remover params
   const [vocalVolume, setVocalVolume] = React.useState(0); // 0 = Karaoke (vocals removed)
-  const [musicVolume, setMusicVolume] = React.useState(85);
+  const [musicVolume, setMusicVolume] = React.useState(100);
   const [vocalMuted, setVocalMuted] = React.useState(true);
   const [musicMuted, setMusicMuted] = React.useState(false);
   const [pitchSemitones, setPitchSemitones] = React.useState(0);
@@ -303,6 +303,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [separationProgress, setSeparationProgress] = React.useState(0);
   const [separationStage, setSeparationStage] = React.useState("");
   const [separationError, setSeparationError] = React.useState<string | null>(null);
+  const [separationEngineLabel, setSeparationEngineLabel] = React.useState<string | null>(null);
   const separatedVocalsRef = React.useRef<AudioBuffer | null>(null);
   const separatedInstRef = React.useRef<AudioBuffer | null>(null);
   const vocalSeparatedForRef = React.useRef<AudioBuffer | null>(null);
@@ -310,8 +311,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const vocalSourcesRef = React.useRef<AudioBufferSourceNode[]>([]);
   const vocalScrubRef = React.useRef<HTMLDivElement | null>(null);
   const vocalScrubbingRef = React.useRef(false);
-  const startVocalSeparationRef = React.useRef<(buf?: AudioBuffer) => Promise<void>>(async () => {});
-  const playAudioRef = React.useRef<(offset?: number) => Promise<void>>(async () => {});
+  const startVocalSeparationRef = React.useRef<(buf?: AudioBuffer) => Promise<void>>(async () => { });
+  const playAudioRef = React.useRef<(offset?: number) => Promise<void>>(async () => { });
   const isPlayingRef = React.useRef(isPlaying);
   const currentTimeRef = React.useRef(currentTime);
   const vocalMutedRef = React.useRef(vocalMuted);
@@ -418,8 +419,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       const safeOffset = Math.max(0, Math.min(offset, decodedBuffer.duration - 0.05));
 
       if (toolId === "vocal-remover") {
-        const vVol = vocalMutedRef.current ? 0 : vocalVolumeRef.current / 100;
-        const mVol = musicMutedRef.current ? 0 : musicVolumeRef.current / 100;
+        const vVol = vocalMutedRef.current || vocalVolumeRef.current === 0 ? 0 : vocalVolumeRef.current / 100;
+        const mVol = musicMutedRef.current || musicVolumeRef.current === 0 ? 0 : musicVolumeRef.current / 100;
 
         const pitchShifter = await createRealTimePitchShifter(ctx, pitchSemitonesRef.current);
         if (myToken !== playTokenRef.current) {
@@ -677,8 +678,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     if (toolId === "vocal-remover") {
       try {
         const ctx = getAudioContext();
-        const vVol = vocalMuted ? 0 : vocalVolume / 100;
-        const mVol = musicMuted ? 0 : musicVolume / 100;
+        const vVol = vocalMuted || vocalVolume === 0 ? 0 : vocalVolume / 100;
+        const mVol = musicMuted || musicVolume === 0 ? 0 : musicVolume / 100;
         if (vocalGainRef.current) {
           vocalGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
           vocalGainRef.current.gain.setTargetAtTime(vVol, ctx.currentTime, 0.015);
@@ -895,6 +896,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setLyricsData(null);
     setLyricsNotFoundNotice(false);
     setSeparationError(null);
+    setSeparationEngineLabel(null);
     setIsSeparated(false);
     setIsDecoding(true);
 
@@ -1156,13 +1158,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     separatedInstRef.current = null;
     vocalSeparatedForRef.current = null;
     setSeparationError(null);
+    setSeparationEngineLabel(null);
     setIsSeparated(false);
     setIsSeparating(true);
     setSeparationProgress(4);
-    setSeparationStage("Initializing STFT & HPSS Web Worker...");
+    setSeparationStage("Initializing Neural AI Vocal Remover...");
 
     try {
-      const { vocals, instrumental } = await separateVocalAndKaraoke(
+      const { vocals, instrumental, engine, provider } = await separateVocalAndKaraoke(
         buf,
         (pct, stage) => {
           if (controller.signal.aborted) return;
@@ -1177,13 +1180,22 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       separatedVocalsRef.current = vocals;
       separatedInstRef.current = instrumental;
       vocalSeparatedForRef.current = buf;
+      setSeparationEngineLabel(
+        engine === "ai-mdx"
+          ? `AI Kim-Vocal-2 (${(provider || "wasm").toUpperCase()})`
+          : "Spectral DSP"
+      );
       setSeparationProgress(100);
-      setSeparationStage("Separation complete! Clean Vocals & Karaoke Instrumental ready.");
+      setSeparationStage(
+        engine === "ai-mdx"
+          ? "Neural AI separation complete! Clean Vocals & Karaoke Instrumental ready."
+          : "Separation complete! Clean Vocals & Karaoke Instrumental ready."
+      );
       setIsSeparating(false);
       setIsSeparated(true);
       setVocalVolume(0);
       setVocalMuted(true);
-      setMusicVolume(85);
+      setMusicVolume(100);
       setMusicMuted(false);
       analytics.track({ action: "tool_process", tool: toolId, category: "audio" });
 
@@ -1398,6 +1410,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           if (!vocBuf || !instBuf || vocalSeparatedForRef.current !== sourceBuf) {
             setIsSeparating(true);
             setSeparationError(null);
+            setSeparationEngineLabel(null);
             const separated = await separateVocalAndKaraoke(sourceBuf, (pct, stg) => {
               setSeparationProgress(pct);
               setSeparationStage(stg);
@@ -1408,6 +1421,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             separatedVocalsRef.current = vocBuf;
             separatedInstRef.current = instBuf;
             vocalSeparatedForRef.current = sourceBuf;
+            setSeparationEngineLabel(
+              separated.engine === "ai-mdx"
+                ? `AI Kim-Vocal-2 (${(separated.provider || "wasm").toUpperCase()})`
+                : "Spectral DSP"
+            );
             setIsSeparating(false);
             setIsSeparated(true);
           }
@@ -3887,7 +3905,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 size="icon"
                 className="h-8 w-8 rounded-[6px]"
                 onClick={togglePlayPause}
-                disabled={isDecoding}
+                disabled={isDecoding || (toolId === "vocal-remover" && isSeparating)}
               >
                 {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </Button>
@@ -3910,12 +3928,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   Decoding audio track...
                 </span>
               )}
+              {!isDecoding && toolId === "vocal-remover" && isSeparating && (
+                <span className="text-[11px] text-[#fb6b6a] font-mono animate-pulse ml-2">
+                  Separating vocals... {separationProgress}%
+                </span>
+              )}
             </div>
 
             {toolId === "vocal-remover" && isSeparated && (
               <span className="text-[10px] font-mono text-[#10b981] flex items-center gap-1 border border-[#10b981]/30 bg-[#10b981]/10 px-2 py-0.5 rounded-[4px]">
                 <CheckCircle2 className="h-3 w-3" />
                 Vocal Separation Ready
+                {separationEngineLabel ? ` · ${separationEngineLabel}` : ""}
               </span>
             )}
             {toolId === "merger" && isMerged && (

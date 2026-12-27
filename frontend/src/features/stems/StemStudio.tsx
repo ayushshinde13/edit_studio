@@ -211,6 +211,7 @@ export default function StemStudio() {
   const [progress, setProgress] = React.useState(0);
   const [processStage, setProcessStage] = React.useState("");
   const [hasSeparated, setHasSeparated] = React.useState(false);
+  const [separationEngineLabel, setSeparationEngineLabel] = React.useState<string | null>(null);
 
   // Stems configuration
   const [stems, setStems] = React.useState<StemTrack[]>([
@@ -504,6 +505,7 @@ export default function StemStudio() {
     setDecodedBuffer(null);
     setWaveformPeaks([]);
     setHasSeparated(false);
+    setSeparationEngineLabel(null);
     setCurrentTime(0);
     setPitchSemitones(0);
     setTempoRate(1.0);
@@ -1007,6 +1009,7 @@ export default function StemStudio() {
       setCountdownBeat(null);
       return;
     }
+    if (isProcessing || isDecoding) return;
 
     if (countInActive && currentTime === 0) {
       setCountdownBeat(1);
@@ -1096,8 +1099,9 @@ export default function StemStudio() {
     // Mark targetBuf as claimed immediately so concurrent effects / lyrics fetches never abort & restart it
     separatedForBufferRef.current = targetBuf;
     setIsProcessing(true);
+    setSeparationEngineLabel(null);
     setProgress(5);
-    setProcessStage("Initializing STFT spectral stem separator...");
+    setProcessStage("Initializing Neural AI vocal & stem separator...");
 
     try {
       let result: SeparatedStems;
@@ -1106,7 +1110,7 @@ export default function StemStudio() {
       if (existing) {
         if (mode !== 2 && (!existing.drums || !existing.bass || !existing.other || !existing.guitar)) {
           setProgress(75);
-          setProcessStage("Separating instrumental into Drums, Bass, Guitar & Other...");
+          setProcessStage("Separating clean instrumental into Drums, Bass, Guitar & Other...");
           const sub = await splitInstrumentalIntoSubStems(existing.instrumental);
           result = { ...existing, ...sub };
         } else {
@@ -1115,9 +1119,11 @@ export default function StemStudio() {
       } else {
         result = await separateAudioBuffer(targetBuf, {
           mode: mode === 2 ? "2stem" : mode === 5 ? "5stem" : "4stem",
+          preferAi: true,
           signal: controller.signal,
           onProgress: (pct, stage) => {
-            setProgress(pct);
+            if (controller.signal.aborted) return;
+            setProgress(Math.max(4, Math.min(99, pct)));
             setProcessStage(stage);
           },
         });
@@ -1126,8 +1132,17 @@ export default function StemStudio() {
       if (controller.signal.aborted) return;
 
       separatedStemsRef.current = result;
+      setSeparationEngineLabel(
+        result.engine === "ai-mdx"
+          ? `AI Kim-Vocal-2 (${(result.provider || "wasm").toUpperCase()})`
+          : "Spectral DSP"
+      );
       setProgress(100);
-      setProcessStage("Separation complete! Individual clean stem tracks ready.");
+      setProcessStage(
+        result.engine === "ai-mdx"
+          ? "Neural AI separation complete! Clean vocals & individual stems ready."
+          : "Separation complete! Individual clean stem tracks ready."
+      );
 
       let nextStems = stemsRef.current;
       if (resetTrackLayout) {
@@ -1191,6 +1206,7 @@ export default function StemStudio() {
       setLyricsNotFoundNotice(false);
       setIsDecoding(true);
       setHasSeparated(false);
+      setSeparationEngineLabel(null);
 
       const newId = `stems_${Date.now()}`;
       currentProjectIdRef.current = newId;
@@ -1624,6 +1640,11 @@ export default function StemStudio() {
                 <Badge variant="outline" className="text-[10px]">
                   {stems.length} Stems
                 </Badge>
+                {hasSeparated && separationEngineLabel && (
+                  <Badge variant="outline" className="hidden sm:inline-flex text-[10px] font-mono text-[#10b981] border-[#10b981]/30 bg-[#10b981]/10">
+                    {separationEngineLabel}
+                  </Badge>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1828,8 +1849,10 @@ export default function StemStudio() {
               <div className="flex items-center gap-2">
                 <Button
                   size="icon"
+                  disabled={!isPlaying && (isProcessing || isDecoding)}
                   className="h-8 w-8 rounded-[6px]"
                   onClick={handleTogglePlay}
+                  title={isProcessing ? "Waiting for AI separation to finish..." : isPlaying ? "Pause" : "Play"}
                 >
                   {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </Button>
