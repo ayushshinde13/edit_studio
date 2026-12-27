@@ -48,6 +48,7 @@ import {
   splitInstrumentalIntoSubStems,
   SeparatedStems,
 } from "@/lib/audio/stemSeparator";
+import type { NeuralVocalQuality } from "@/lib/audio/mdxVocalRemover";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Badge } from "@/design-system/primitives/badge";
@@ -207,6 +208,9 @@ async function renderMixOffline(
 export default function StemStudio() {
   const [file, setFile] = React.useState<File | null>(null);
   const [stemMode, setStemMode] = React.useState<2 | 4 | 5>(4);
+  const [aiQuality, setAiQuality] = React.useState<NeuralVocalQuality>("fast");
+  const aiQualityRef = React.useRef<NeuralVocalQuality>("fast");
+  aiQualityRef.current = aiQuality;
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [processStage, setProcessStage] = React.useState("");
@@ -1090,8 +1094,10 @@ export default function StemStudio() {
   const runRealSeparation = React.useCallback(async (
     targetBuf: AudioBuffer,
     mode: 2 | 4 | 5,
-    resetTrackLayout: boolean
+    resetTrackLayout: boolean,
+    qualityOverride?: NeuralVocalQuality
   ) => {
+    const activeQuality = qualityOverride ?? aiQualityRef.current;
     separationAbortRef.current?.abort();
     const controller = new AbortController();
     separationAbortRef.current = controller;
@@ -1101,11 +1107,18 @@ export default function StemStudio() {
     setIsProcessing(true);
     setSeparationEngineLabel(null);
     setProgress(5);
-    setProcessStage("Initializing Neural AI vocal & stem separator...");
+    setProcessStage(
+      activeQuality === "fast"
+        ? "Initializing Fast Neural AI stem separator..."
+        : "Initializing Kim Vocal 2 Studio AI separator..."
+    );
 
     try {
       let result: SeparatedStems;
-      const existing = separatedStemsRef.current && separatedForBufferRef.current === targetBuf ? separatedStemsRef.current : null;
+      const existing =
+        !qualityOverride && separatedStemsRef.current && separatedForBufferRef.current === targetBuf
+          ? separatedStemsRef.current
+          : null;
 
       if (existing) {
         if (mode !== 2 && (!existing.drums || !existing.bass || !existing.other || !existing.guitar)) {
@@ -1120,6 +1133,7 @@ export default function StemStudio() {
         result = await separateAudioBuffer(targetBuf, {
           mode: mode === 2 ? "2stem" : mode === 5 ? "5stem" : "4stem",
           preferAi: true,
+          aiQuality: activeQuality,
           signal: controller.signal,
           onProgress: (pct, stage) => {
             if (controller.signal.aborted) return;
@@ -1134,7 +1148,7 @@ export default function StemStudio() {
       separatedStemsRef.current = result;
       setSeparationEngineLabel(
         result.engine === "ai-mdx"
-          ? `AI Kim-Vocal-2 (${(result.provider || "wasm").toUpperCase()})`
+          ? result.modelLabel || `AI MDX (${(result.provider || "wasm").toUpperCase()})`
           : "Spectral DSP"
       );
       setProgress(100);
@@ -1303,6 +1317,7 @@ export default function StemStudio() {
       if (!separatedStemsRef.current && decodedBuffer) {
         separatedStemsRef.current = await separateAudioBuffer(decodedBuffer, {
           mode: currentStems.length <= 2 ? "2stem" : "5stem",
+          aiQuality: aiQualityRef.current,
         });
         separatedForBufferRef.current = decodedBuffer;
       }
@@ -1481,6 +1496,46 @@ export default function StemStudio() {
           </label>
 
           <div className="flex items-center gap-2 w-full lg:w-auto justify-end flex-wrap">
+            {/* AI Speed / Precision toggle */}
+            <div className="flex items-center p-0.5 rounded-[6px] border glass-subtle" title="Fast AI is ~3x faster; Studio AI uses Kim Vocal 2 for ultra-clean acapellas">
+              <button
+                type="button"
+                onClick={() => {
+                  if (aiQuality !== "fast") {
+                    setAiQuality("fast");
+                    aiQualityRef.current = "fast";
+                    if (decodedBuffer) {
+                      separatedStemsRef.current = null;
+                      void runRealSeparation(decodedBuffer, stemMode, false, "fast");
+                    }
+                  }
+                }}
+                className={`px-2 py-1 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  aiQuality === "fast" ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                }`}
+              >
+                Fast AI
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (aiQuality !== "studio") {
+                    setAiQuality("studio");
+                    aiQualityRef.current = "studio";
+                    if (decodedBuffer) {
+                      separatedStemsRef.current = null;
+                      void runRealSeparation(decodedBuffer, stemMode, false, "studio");
+                    }
+                  }
+                }}
+                className={`px-2 py-1 text-[11px] font-medium rounded-[4px] transition-colors ${
+                  aiQuality === "studio" ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                }`}
+              >
+                Studio AI
+              </button>
+            </div>
+
             {/* Stem mode selector (2, 4, 5 stems) */}
             <div className="flex items-center p-0.5 rounded-[6px] border glass-subtle">
               <button

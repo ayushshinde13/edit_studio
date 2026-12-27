@@ -1,25 +1,29 @@
 import { separateAudioBuffer, SeparatedStems } from "./stemSeparator";
+import type { NeuralVocalQuality } from "./mdxVocalRemover";
 import { pitchShiftAudioBuffer } from "./pitchShift";
 
 export interface VocalRemovalStems {
-  vocals: AudioBuffer;
-  instrumental: AudioBuffer;
-    engine?: "ai-mdx" | "spectral-fallback";
-    provider?: "webgpu" | "wasm";
+    vocals: AudioBuffer;
+    instrumental: AudioBuffer;
+  engine?: "ai-mdx" | "spectral-fallback";
+  provider?: "webgpu" | "wasm";
+  modelLabel?: string;
 }
 
 /**
  * Separates a decoded song AudioBuffer into isolated Vocals (Acapella) and Instrumental (Karaoke) stems.
- * Delegates to the shared Kim_Vocal_2 MDX-Net Neural AI engine (with Spectral DSP offline fallback).
+ * Delegates to the shared MDX-Net Neural AI engine (Fast AI or Studio Kim_Vocal_2 FP16/FP32).
  */
 export async function separateVocalAndKaraoke(
   buffer: AudioBuffer,
   onProgress?: (percent: number, stage: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  aiQuality: NeuralVocalQuality = "fast"
 ): Promise<VocalRemovalStems> {
   const result: SeparatedStems = await separateAudioBuffer(buffer, {
     mode: "2stem",
     preferAi: true,
+    aiQuality,
     onProgress,
     signal,
   });
@@ -29,6 +33,7 @@ export async function separateVocalAndKaraoke(
     instrumental: result.instrumental,
     engine: result.engine,
     provider: result.provider,
+    modelLabel: result.modelLabel,
   };
 }
 

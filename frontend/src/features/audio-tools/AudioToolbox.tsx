@@ -304,6 +304,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [separationStage, setSeparationStage] = React.useState("");
   const [separationError, setSeparationError] = React.useState<string | null>(null);
   const [separationEngineLabel, setSeparationEngineLabel] = React.useState<string | null>(null);
+  const [vocalAiQuality, setVocalAiQuality] = React.useState<"fast" | "studio">("fast");
+  const vocalAiQualityRef = React.useRef<"fast" | "studio">("fast");
+  vocalAiQualityRef.current = vocalAiQuality;
   const separatedVocalsRef = React.useRef<AudioBuffer | null>(null);
   const separatedInstRef = React.useRef<AudioBuffer | null>(null);
   const vocalSeparatedForRef = React.useRef<AudioBuffer | null>(null);
@@ -1143,13 +1146,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     }
   };
 
-  const startVocalSeparation = React.useCallback(async (targetBuffer?: AudioBuffer) => {
+  const startVocalSeparation = React.useCallback(async (targetBuffer?: AudioBuffer, qualityOverride?: "fast" | "studio") => {
     const buf = targetBuffer || decodedBuffer;
     if (!buf) {
       setSeparationError("No decoded audio buffer available yet.");
       return;
     }
 
+    const activeQuality = qualityOverride ?? vocalAiQualityRef.current;
     separationAbortRef.current?.abort();
     const controller = new AbortController();
     separationAbortRef.current = controller;
@@ -1162,17 +1166,22 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     setIsSeparated(false);
     setIsSeparating(true);
     setSeparationProgress(4);
-    setSeparationStage("Initializing Neural AI Vocal Remover...");
+    setSeparationStage(
+      activeQuality === "fast"
+        ? "Initializing Fast Neural AI Vocal Remover..."
+        : "Initializing Kim Vocal 2 Studio AI..."
+    );
 
     try {
-      const { vocals, instrumental, engine, provider } = await separateVocalAndKaraoke(
+      const { vocals, instrumental, engine, provider, modelLabel } = await separateVocalAndKaraoke(
         buf,
         (pct, stage) => {
           if (controller.signal.aborted) return;
           setSeparationProgress(Math.max(4, Math.min(99, pct)));
           setSeparationStage(stage);
         },
-        controller.signal
+        controller.signal,
+        activeQuality
       );
 
       if (controller.signal.aborted) return;
@@ -1182,7 +1191,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       vocalSeparatedForRef.current = buf;
       setSeparationEngineLabel(
         engine === "ai-mdx"
-          ? `AI Kim-Vocal-2 (${(provider || "wasm").toUpperCase()})`
+          ? modelLabel || `AI MDX (${(provider || "wasm").toUpperCase()})`
           : "Spectral DSP"
       );
       setSeparationProgress(100);
@@ -1415,7 +1424,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               setSeparationProgress(pct);
               setSeparationStage(stg);
               setExportProgress(Math.max(5, Math.round(pct * 0.55)));
-            });
+            }, undefined, vocalAiQualityRef.current);
             vocBuf = separated.vocals;
             instBuf = separated.instrumental;
             separatedVocalsRef.current = vocBuf;
@@ -1423,7 +1432,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             vocalSeparatedForRef.current = sourceBuf;
             setSeparationEngineLabel(
               separated.engine === "ai-mdx"
-                ? `AI Kim-Vocal-2 (${(separated.provider || "wasm").toUpperCase()})`
+                ? separated.modelLabel || `AI MDX (${(separated.provider || "wasm").toUpperCase()})`
                 : "Spectral DSP"
             );
             setIsSeparating(false);
@@ -1613,6 +1622,44 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {/* ========================================================================= */}
         {toolId === "vocal-remover" && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                Neural Engine Mode ({vocalAiQuality === "fast" ? "~3x faster processing" : "Kim Vocal 2 Ultra-Clean"})
+              </span>
+              <div className="flex items-center p-0.5 rounded-[6px] border glass-subtle">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (vocalAiQuality !== "fast") {
+                      setVocalAiQuality("fast");
+                      vocalAiQualityRef.current = "fast";
+                      if (decodedBuffer) void startVocalSeparation(decodedBuffer, "fast");
+                    }
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] transition-colors ${
+                    vocalAiQuality === "fast" ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                  }`}
+                >
+                  Fast AI (~3x)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (vocalAiQuality !== "studio") {
+                      setVocalAiQuality("studio");
+                      vocalAiQualityRef.current = "studio";
+                      if (decodedBuffer) void startVocalSeparation(decodedBuffer, "studio");
+                    }
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] transition-colors ${
+                    vocalAiQuality === "studio" ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                  }`}
+                >
+                  Studio AI (Ultra)
+                </button>
+              </div>
+            </div>
+
             {separationError && (
               <div className="p-3 rounded-[6px] border border-red-500/30 bg-red-500/10 text-xs text-red-400 flex items-center justify-between gap-2">
                 <span>{separationError}</span>

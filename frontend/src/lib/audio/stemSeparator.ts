@@ -1,5 +1,5 @@
-// Client-Side Neural AI (Kim_Vocal_2 MDX-Net) + Web Worker STFT/HPSS Stem Separation Engine
-import { separateWithMdxAi } from "./mdxVocalRemover";
+// Client-Side Neural AI (Fast AI & Kim_Vocal_2 FP16/FP32 MDX-Net) + Web Worker STFT/HPSS Stem Separation Engine
+import { separateWithMdxAi, type NeuralVocalQuality } from "./mdxVocalRemover";
 
 export interface SeparatedStems {
   vocals: AudioBuffer;
@@ -10,11 +10,13 @@ export interface SeparatedStems {
   other?: AudioBuffer;
   engine?: "ai-mdx" | "spectral-fallback";
   provider?: "webgpu" | "wasm";
+  modelLabel?: string;
 }
 
 export interface SeparateAudioOptions {
   mode?: "2stem" | "4stem" | "5stem";
   preferAi?: boolean;
+  aiQuality?: NeuralVocalQuality;
   onProgress?: (percent: number, stage: string) => void;
   signal?: AbortSignal;
 }
@@ -695,20 +697,22 @@ export async function separateAudioBuffer(
   buffer: AudioBuffer,
   options: SeparateAudioOptions = {}
 ): Promise<SeparatedStems> {
-  const { mode = "2stem", preferAi = true, onProgress, signal } = options;
+  const { mode = "2stem", preferAi = true, aiQuality = "fast", onProgress, signal } = options;
 
   let vocals: AudioBuffer;
   let instrumental: AudioBuffer;
   let engine: "ai-mdx" | "spectral-fallback" = "spectral-fallback";
   let provider: "webgpu" | "wasm" | undefined;
+  let modelLabel: string | undefined;
 
   if (preferAi) {
     try {
-      const aiResult = await separateWithMdxAi(buffer, onProgress, signal);
+      const aiResult = await separateWithMdxAi(buffer, onProgress, signal, aiQuality);
       vocals = aiResult.vocals;
       instrumental = aiResult.instrumental;
       engine = "ai-mdx";
       provider = aiResult.provider;
+      modelLabel = aiResult.modelLabel;
     } catch (err) {
       const isAbort =
         signal?.aborted ||
@@ -717,7 +721,7 @@ export async function separateAudioBuffer(
         throw err;
       }
 
-      console.warn("Kim_Vocal_2 AI separation failed, falling back to Spectral DSP:", err);
+      console.warn("Neural AI separation failed, falling back to Spectral DSP:", err);
       onProgress?.(4, "AI model unavailable — using Spectral DSP engine...");
 
       const fallback = await separateVocalsAndInstrumental(buffer, onProgress, signal);
@@ -739,7 +743,7 @@ export async function separateAudioBuffer(
         ? "Neural AI separation complete! Clean Vocals & Karaoke Instrumental ready."
         : "Separation complete! Vocals & Instrumental isolated."
     );
-    return { vocals, instrumental, engine, provider };
+    return { vocals, instrumental, engine, provider, modelLabel };
   }
 
   onProgress?.(94, "Separating clean instrumental into Drums, Bass, Guitar & Other...");
@@ -760,5 +764,6 @@ export async function separateAudioBuffer(
     other: sub.other,
     engine,
     provider,
+    modelLabel,
   };
 }
