@@ -3504,7 +3504,7 @@ export default function VideoStudioPage() {
           <div className="relative" style={{ width: `${timelineTrackWidth + 96}px` }}>
             {/* Time Ruler + Clipchamp Purple Selection Duration Highlight */}
             <div
-              className="h-9 flex items-end border-b border-[#27272a] bg-[#14141b] cursor-pointer relative"
+              className="h-9 flex items-end border-b border-[#27272a] bg-[#14141b] touch-none cursor-pointer relative"
               onPointerDown={(e) => {
                 e.preventDefault();
                 isScrubbingTimelineRef.current = true;
@@ -3555,7 +3555,7 @@ export default function VideoStudioPage() {
                 isScrubbingTimelineRef.current = true;
                 scrubFromClientX(e.clientX);
               }}
-              className="absolute top-0 bottom-0 w-3 -ml-[6px] flex justify-center z-30 cursor-ew-resize group"
+              className="absolute top-0 bottom-0 w-7 -ml-[14px] sm:w-4 sm:-ml-[8px] flex justify-center z-30 touch-none cursor-ew-resize group"
               title="Drag to slide timeline cursor"
             >
               <div className="w-0.5 h-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.5)] relative">
@@ -3717,7 +3717,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: false,
                                     })
                                   }
-                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  className="absolute left-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
                                   title="Drag to trim start"
                                 >
                                   <span className="w-[2px] h-4 rounded-full bg-white" />
@@ -3737,7 +3737,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: false,
                                     })
                                   }
-                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  className="absolute right-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
                                   title="Drag to trim end"
                                 >
                                   <span className="w-[2px] h-4 rounded-full bg-white" />
@@ -3966,7 +3966,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: c.kind === "video",
                                     })
                                   }
-                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  className="absolute left-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
                                   title="Drag to trim clip start"
                                 >
                                   <span className="w-[2.5px] h-6 rounded-full bg-white" />
@@ -3986,7 +3986,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: c.kind === "video",
                                     })
                                   }
-                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  className="absolute right-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
                                   title="Drag to trim clip end"
                                 >
                                   <span className="w-[2.5px] h-6 rounded-full bg-white" />
@@ -4146,7 +4146,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: true,
                                     })
                                   }
-                                  className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
+                                  className="absolute left-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-l-[4px]"
                                   title="Drag to trim sound start"
                                 >
                                   <span className="w-[2px] h-4 rounded-full bg-white" />
@@ -4166,7 +4166,7 @@ export default function VideoStudioPage() {
                                       isFixedMedia: true,
                                     })
                                   }
-                                  className="absolute right-0 top-0 bottom-0 w-2.5 bg-[#8b5cf6] hover:bg-[#a855f7] cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
+                                  className="absolute right-0 top-0 bottom-0 w-4 sm:w-3 bg-[#8b5cf6] hover:bg-[#a855f7] touch-none cursor-ew-resize flex items-center justify-center z-20 rounded-r-[4px]"
                                   title="Drag to trim sound end"
                                 >
                                   <span className="w-[2px] h-4 rounded-full bg-white" />

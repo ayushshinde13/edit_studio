@@ -422,9 +422,13 @@ export default function RemoveVideoWatermarkPage() {
     return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
   };
 
-  // 1. Stage MouseDown: User clicks on canvas to DRAW or MOVE box with cursor
-  const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return; // Primary left button only
+  // 1. Stage PointerDown: User clicks/touches on canvas to DRAW or MOVE box
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     const coords = getStagePercentCoords(e.clientX, e.clientY);
 
     dragStartRef.current = {
@@ -436,10 +440,14 @@ export default function RemoveVideoWatermarkPage() {
     setDragMode("draw");
   };
 
-  // 2. Box MouseDown: User clicks inside box to MOVE it with cursor
-  const handleBoxMouseDown = (e: React.MouseEvent<HTMLDivElement>, boxId: string) => {
+  // 2. Box PointerDown: User clicks/touches inside box to MOVE it
+  const handleBoxPointerDown = (e: React.PointerEvent<HTMLDivElement>, boxId: string) => {
     e.stopPropagation();
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     setSelectedBoxId(boxId);
 
     const coords = getStagePercentCoords(e.clientX, e.clientY);
@@ -454,13 +462,17 @@ export default function RemoveVideoWatermarkPage() {
     setDragMode("move");
   };
 
-  // 3. Handle MouseDown: User grabs any corner handle to RESIZE with cursor
-  const handleCornerHandleMouseDown = (
-    e: React.MouseEvent<HTMLDivElement>,
+  // 3. Handle PointerDown: User grabs any corner handle to RESIZE (works on mouse + mobile/tablet touch)
+  const handleCornerHandlePointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
     corner: "nw" | "ne" | "se" | "sw"
   ) => {
     e.stopPropagation();
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
 
     const coords = getStagePercentCoords(e.clientX, e.clientY);
     dragStartRef.current = {
@@ -472,9 +484,9 @@ export default function RemoveVideoWatermarkPage() {
     setDragMode(`resize-${corner}`);
   };
 
-  // 4. Global MouseMove & MouseUp tracking for seamless cursor control
+  // 4. Global PointerMove & PointerUp tracking for seamless mouse + touch control
   React.useEffect(() => {
-    const handleWindowMouseMove = (e: MouseEvent) => {
+    const handleWindowPointerMove = (e: PointerEvent) => {
       if (dragMode === "none" || !dragStartRef.current) return;
 
       const coords = getStagePercentCoords(e.clientX, e.clientY);
@@ -541,7 +553,7 @@ export default function RemoveVideoWatermarkPage() {
       }
     };
 
-    const handleWindowMouseUp = (e: MouseEvent) => {
+    const handleWindowPointerUp = (e: PointerEvent) => {
       if (dragMode === "draw" && dragStartRef.current) {
         const coords = getStagePercentCoords(e.clientX, e.clientY);
         const dist = Math.hypot(
@@ -567,12 +579,14 @@ export default function RemoveVideoWatermarkPage() {
     };
 
     if (dragMode !== "none") {
-      window.addEventListener("mousemove", handleWindowMouseMove);
-      window.addEventListener("mouseup", handleWindowMouseUp);
+      window.addEventListener("pointermove", handleWindowPointerMove);
+      window.addEventListener("pointerup", handleWindowPointerUp);
+      window.addEventListener("pointercancel", handleWindowPointerUp);
     }
     return () => {
-      window.removeEventListener("mousemove", handleWindowMouseMove);
-      window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerup", handleWindowPointerUp);
+      window.removeEventListener("pointercancel", handleWindowPointerUp);
     };
   }, [dragMode, selectedBox, updateSelectedBox]);
 
@@ -812,13 +826,13 @@ export default function RemoveVideoWatermarkPage() {
           {/* Video Stage Area (7 Cols) */}
           <div className="lg:col-span-7 space-y-2.5">
             <Card className="p-3 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center">
-              {/* STAGE CONTAINER WITH DIRECT CURSOR DRAWING */}
+              {/* STAGE CONTAINER WITH DIRECT CURSOR & TOUCH DRAWING */}
               <div
                 ref={stageRef}
                 id="canvas-stage-wrapper"
-                onMouseDown={handleStageMouseDown}
-                className="relative inline-block overflow-hidden rounded-[6px] bg-black cursor-crosshair max-w-full max-h-[500px]"
-                title="Cursor se drag karke watermark select karein"
+                onPointerDown={handleStagePointerDown}
+                className="relative inline-block overflow-hidden rounded-[6px] bg-black touch-none cursor-crosshair max-w-full max-h-[500px]"
+                title="Cursor ya touch se drag karke watermark select karein"
               >
                 <canvas
                   ref={canvasRef}
@@ -866,8 +880,8 @@ export default function RemoveVideoWatermarkPage() {
                     return (
                       <div
                         key={box.id}
-                        onMouseDown={(e) => handleBoxMouseDown(e, box.id)}
-                        className={`absolute select-none border-2 border-[#fb6b6a] bg-[rgba(251,107,106,0.08)] shadow-[0_0_0_1.5px_rgba(255,255,255,0.9),0_2px_10px_rgba(0,0,0,0.6)] ${
+                        onPointerDown={(e) => handleBoxPointerDown(e, box.id)}
+                        className={`absolute select-none touch-none border-2 border-[#fb6b6a] bg-[rgba(251,107,106,0.08)] shadow-[0_0_0_1.5px_rgba(255,255,255,0.9),0_2px_10px_rgba(0,0,0,0.6)] ${
                           dragMode === "move" ? "cursor-grabbing" : "cursor-move"
                         }`}
                         style={{
@@ -882,29 +896,37 @@ export default function RemoveVideoWatermarkPage() {
                           <Move className="h-3.5 w-3.5 text-white" />
                         </div>
 
-                        {/* 4 CORNER RESIZE HANDLES (Generous, Easy to Grab) */}
+                        {/* 4 CORNER RESIZE HANDLES (Touch-friendly for mobile/tablet + mouse) */}
                         {isSelected && (
                           <>
                             {/* Top-Left */}
                             <div
-                              onMouseDown={(e) => handleCornerHandleMouseDown(e, "nw")}
-                              className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full cursor-nwse-resize shadow-[0_1px_4px_rgba(0,0,0,0.6)] hover:scale-125 transition-transform z-10"
-                            />
+                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "nw")}
+                              className="absolute -top-3.5 -left-3.5 sm:-top-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
+                            >
+                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                            </div>
                             {/* Top-Right */}
                             <div
-                              onMouseDown={(e) => handleCornerHandleMouseDown(e, "ne")}
-                              className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full cursor-nesw-resize shadow-[0_1px_4px_rgba(0,0,0,0.6)] hover:scale-125 transition-transform z-10"
-                            />
+                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "ne")}
+                              className="absolute -top-3.5 -right-3.5 sm:-top-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
+                            >
+                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                            </div>
                             {/* Bottom-Left */}
                             <div
-                              onMouseDown={(e) => handleCornerHandleMouseDown(e, "sw")}
-                              className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full cursor-nesw-resize shadow-[0_1px_4px_rgba(0,0,0,0.6)] hover:scale-125 transition-transform z-10"
-                            />
+                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "sw")}
+                              className="absolute -bottom-3.5 -left-3.5 sm:-bottom-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
+                            >
+                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                            </div>
                             {/* Bottom-Right */}
                             <div
-                              onMouseDown={(e) => handleCornerHandleMouseDown(e, "se")}
-                              className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full cursor-nwse-resize shadow-[0_1px_4px_rgba(0,0,0,0.6)] hover:scale-125 transition-transform z-10"
-                            />
+                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "se")}
+                              className="absolute -bottom-3.5 -right-3.5 sm:-bottom-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
+                            >
+                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                            </div>
                           </>
                         )}
                       </div>

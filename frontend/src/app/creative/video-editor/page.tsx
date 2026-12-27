@@ -785,7 +785,7 @@ export default function VideoEditorPage() {
                       tabIndex={0}
                       onPointerDown={(e) => handleTimelinePointerDown(e, "start")}
                       style={{ left: `${startPct}%` }}
-                      className="absolute -inset-y-1 w-4 -translate-x-1/2 z-20 cursor-ew-resize flex items-center justify-center group"
+                      className="absolute -inset-y-1.5 w-10 -translate-x-1/2 z-20 touch-none cursor-ew-resize flex items-center justify-center group"
                     >
                       <span className="h-full w-[3px] rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] group-hover:w-1 transition-all" />
                       <span
@@ -809,7 +809,7 @@ export default function VideoEditorPage() {
                       tabIndex={0}
                       onPointerDown={(e) => handleTimelinePointerDown(e, "end")}
                       style={{ left: `${endPct}%` }}
-                      className="absolute -inset-y-1 w-4 -translate-x-1/2 z-20 cursor-ew-resize flex items-center justify-center group"
+                      className="absolute -inset-y-1.5 w-10 -translate-x-1/2 z-20 touch-none cursor-ew-resize flex items-center justify-center group"
                     >
                       <span className="h-full w-[3px] rounded-full bg-[#fb6b6a] shadow-[0_0_8px_rgba(251,107,106,0.85)] group-hover:w-1 transition-all" />
                       <span

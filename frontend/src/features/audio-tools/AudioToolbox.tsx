@@ -439,8 +439,18 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
   const [cutterVolume, setCutterVolume] = React.useState(100);
   const [cutterMuted, setCutterMuted] = React.useState(false);
   const [cutterExportProgress, setCutterExportProgress] = React.useState(0);
-  const [cutterDragTarget, setCutterDragTarget] = React.useState<"start" | "end" | "playhead" | null>(null);
+  const [cutterDragTarget, setCutterDragTarget] = React.useState<"start" | "end" | "playhead" | "range" | null>(null);
   const [cutterActiveHandle, setCutterActiveHandle] = React.useState<"start" | "end">("start");
+  const cutterDragTargetRef = React.useRef<"start" | "end" | "playhead" | "range" | null>(null);
+  const cutterRangeDragRef = React.useRef<{ startClientX: number; origStart: number; origEnd: number } | null>(null);
+  const cutterTrimStateRef = React.useRef({
+    duration: 0,
+    trimStart: 0,
+    trimEnd: 90,
+    currentTime: 0,
+    isPlaying: false,
+    playAudio: (_sec?: number) => { },
+  });
 
   // 2. Converter params
   const [format, setFormat] = React.useState("mp3");
@@ -747,20 +757,20 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         if (activeSourceRef.current === source) {
           activeSourceRef.current = null;
           if (pitchShifterRef.current) {
-      pitchShifterRef.current.dispose();
-      pitchShifterRef.current = null;
-    }
-    setIsPlaying(false);
+            pitchShifterRef.current.dispose();
+            pitchShifterRef.current = null;
+          }
+          setIsPlaying(false);
         }
       };
       setIsPlaying(true);
     } catch (e) {
       console.error("Playback error:", e);
       if (pitchShifterRef.current) {
-      pitchShifterRef.current.dispose();
-      pitchShifterRef.current = null;
-    }
-    setIsPlaying(false);
+        pitchShifterRef.current.dispose();
+        pitchShifterRef.current = null;
+      }
+      setIsPlaying(false);
     }
   }, [
     decodedBuffer,
@@ -973,40 +983,107 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     [safeMergedDur]
   );
 
-  // Pointer drag handling for Cutter waveform handles & scrub playhead
   React.useEffect(() => {
-    if (!cutterDragTarget) return;
+    cutterTrimStateRef.current = {
+      duration,
+      trimStart,
+      trimEnd,
+      currentTime,
+      isPlaying,
+      playAudio,
+    };
+  }, [duration, trimStart, trimEnd, currentTime, isPlaying, playAudio]);
 
-    const updateFromClientX = (clientX: number) => {
-      const el = cutterWaveRef.current;
-      if (!el || duration <= 0) return;
-      const rect = el.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      const sec = Math.round(ratio * duration * 100) / 100;
-      const minGap = Math.min(0.5, duration * 0.05);
+  const applyCutterDragClientX = React.useCallback((clientX: number) => {
+    const target = cutterDragTargetRef.current;
+    const el = cutterWaveRef.current;
+    const st = cutterTrimStateRef.current;
+    if (!target || !el || st.duration <= 0) return;
 
-      if (cutterDragTarget === "start") {
-        const clamped = Math.max(0, Math.min(sec, trimEnd - minGap));
-        setTrimStart(clamped);
-        setCurrentTime(clamped);
-      } else if (cutterDragTarget === "end") {
-        const clamped = Math.min(duration, Math.max(sec, trimStart + minGap));
-        setTrimEnd(clamped);
-      } else {
-        setCurrentTime(sec);
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const sec = Math.round(ratio * st.duration * 100) / 100;
+    const minGap = Math.min(0.5, st.duration * 0.05);
+
+    if (target === "range" && cutterRangeDragRef.current) {
+      const rDrag = cutterRangeDragRef.current;
+      const dxSec = ((clientX - rDrag.startClientX) / rect.width) * st.duration;
+      const span = Math.max(minGap, rDrag.origEnd - rDrag.origStart);
+      const nextStart = Math.round(Math.max(0, Math.min(st.duration - span, rDrag.origStart + dxSec)) * 100) / 100;
+      const nextEnd = Math.round(Math.min(st.duration, nextStart + span) * 100) / 100;
+      cutterTrimStateRef.current.trimStart = nextStart;
+      cutterTrimStateRef.current.trimEnd = nextEnd;
+      cutterTrimStateRef.current.currentTime = nextStart;
+      setTrimStart(nextStart);
+      setTrimEnd(nextEnd);
+      setCurrentTime(nextStart);
+      return;
+    }
+
+    if (target === "start") {
+      const clamped = Math.max(0, Math.min(sec, st.trimEnd - minGap));
+      cutterTrimStateRef.current.trimStart = clamped;
+      cutterTrimStateRef.current.currentTime = clamped;
+      setTrimStart(clamped);
+      setCurrentTime(clamped);
+    } else if (target === "end") {
+      const clamped = Math.min(st.duration, Math.max(sec, st.trimStart + minGap));
+      cutterTrimStateRef.current.trimEnd = clamped;
+      setTrimEnd(clamped);
+    } else {
+      cutterTrimStateRef.current.currentTime = sec;
+      setCurrentTime(sec);
+    }
+  }, []);
+
+  // Permanent pointer drag handling for Cutter waveform handles & scrub playhead (zero listener thrashing on touch/mouse)
+  React.useEffect(() => {
+    let rafId = 0;
+    let latestX: number | null = null;
+
+    const flushMove = () => {
+      rafId = 0;
+      if (latestX === null || !cutterDragTargetRef.current) return;
+      applyCutterDragClientX(latestX);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!cutterDragTargetRef.current) return;
+      latestX = e.clientX;
+      if (!rafId) {
+        rafId = requestAnimationFrame(flushMove);
       }
     };
 
-    const onMove = (e: PointerEvent) => updateFromClientX(e.clientX);
-    const onUp = () => setCutterDragTarget(null);
+    const onUp = () => {
+      if (!cutterDragTargetRef.current) return;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        flushMove();
+      }
+      const finishedTarget = cutterDragTargetRef.current;
+      cutterDragTargetRef.current = null;
+      cutterRangeDragRef.current = null;
+      setCutterDragTarget(null);
+      latestX = null;
+
+      const st = cutterTrimStateRef.current;
+      if (st.isPlaying && (finishedTarget === "playhead" || finishedTarget === "start" || finishedTarget === "range")) {
+        st.playAudio(st.currentTime);
+      }
+    };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-  }, [cutterDragTarget, duration, trimStart, trimEnd]);
+  }, [applyCutterDragClientX]);
 
   const processFile = async (f: File) => {
     setFile(f);
@@ -1944,10 +2021,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {lyricsNotFoundNotice && (
                 <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-[4px] flex items-center justify-between">
                   <span>
-                  {isGenericAudioFilename(lyricsSearchInput || file?.name || "")
-                    ? `Uploaded file "${file?.name || lyricsSearchInput}" has no song title tags. Type the exact song name above (e.g. "3:59 AM Divine") and click Fetch Lyrics.`
-                    : `No online lyrics found for "${lyricsSearchInput || file?.name}". Try editing the song title and artist above, or paste lyrics manually below.`}
-                </span>
+                    {isGenericAudioFilename(lyricsSearchInput || file?.name || "")
+                      ? `Uploaded file "${file?.name || lyricsSearchInput}" has no song title tags. Type the exact song name above (e.g. "3:59 AM Divine") and click Fetch Lyrics.`
+                      : `No online lyrics found for "${lyricsSearchInput || file?.name}". Try editing the song title and artist above, or paste lyrics manually below.`}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setLyricsNotFoundNotice(false)}
@@ -2239,37 +2316,79 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <span>Select the part to trim</span>
                 </div>
 
-                {/* Horizontal selection bracket spanning [trimStart .. trimEnd] */}
-                <div className="relative h-5 w-full select-none">
+                {/* Horizontal selection bracket spanning [trimStart .. trimEnd] — draggable on mobile/tab/desktop to slide range aagey-piche */}
+                <div className="relative h-7 w-full select-none touch-none">
                   <div
-                    className="absolute top-0 bottom-0 flex items-center"
-                    style={{ left: `${startPct}%`, width: `${Math.max(4, endPct - startPct)}%` }}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch { }
+                      cutterRangeDragRef.current = {
+                        startClientX: e.clientX,
+                        origStart: trimStart,
+                        origEnd: trimEnd,
+                      };
+                      cutterDragTargetRef.current = "range";
+                      setCutterDragTarget("range");
+                    }}
+                    className="absolute top-0 bottom-0 flex items-center cursor-grab active:cursor-grabbing touch-none"
+                    style={{ left: `${startPct}%`, width: `${Math.max(8, endPct - startPct)}%` }}
+                    title="Drag left or right to slide selected trim window"
                   >
-                    <div className="h-px flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
-                    <span className="px-2 text-[11px] font-medium lowercase text-[#6b7280] dark:text-[#a1a1aa]">
+                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#f4f4f5] dark:bg-[#1f1f27] border border-[#e5e7eb] dark:border-[#3f3f46] text-[11px] font-medium lowercase text-[#6b7280] dark:text-[#d4d4d8]">
                       {cutterMode}
                     </span>
-                    <div className="h-px flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
+                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
                   </div>
                 </div>
               </div>
 
-              {/* Interactive Mirrored Waveform Stage with Top Handles & Time Badges */}
+              {/* Interactive Mirrored Waveform Stage with Touch-Friendly Handles & Time Badges */}
               <div
                 ref={cutterWaveRef}
-                className="relative h-32 sm:h-36 bg-[#fbfbfb] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] overflow-visible select-none cursor-pointer"
+                className="relative h-32 sm:h-36 bg-[#fbfbfb] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] overflow-visible select-none touch-none cursor-pointer"
                 onPointerDown={(e) => {
+                  e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch { }
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const relX = e.clientX - rect.left;
+                  const startX = (startPct / 100) * rect.width;
+                  const endX = (endPct / 100) * rect.width;
+                  const distStart = Math.abs(relX - startX);
+                  const distEnd = Math.abs(relX - endX);
+
+                  const proxPx = e.pointerType === "touch" ? 32 : 24;
+                  // Smart touch proximity: if finger taps near a trim pin, grab the closest handle
+                  if (Math.min(distStart, distEnd) <= proxPx) {
+                    const chosen =
+                      distStart < distEnd
+                        ? "start"
+                        : distEnd < distStart
+                          ? "end"
+                          : cutterActiveHandle;
+                    cutterDragTargetRef.current = chosen;
+                    setCutterActiveHandle(chosen);
+                    setCutterDragTarget(chosen);
+                    applyCutterDragClientX(e.clientX);
+                    return;
+                  }
+
+                  const ratio = Math.max(0, Math.min(1, relX / Math.max(1, rect.width)));
                   const clickSec = Math.round(ratio * safeDur * 100) / 100;
+                  cutterDragTargetRef.current = "playhead";
+                  cutterTrimStateRef.current.currentTime = clickSec;
                   setCurrentTime(clickSec);
                   setCutterDragTarget("playhead");
-                  if (isPlaying) playAudio(clickSec);
                 }}
               >
                 {/* Selection Shaded Band */}
                 <div
-                  className="absolute top-0 bottom-0 pointer-events-none transition-[left,width] duration-75"
+                  className="absolute top-0 bottom-0 pointer-events-none"
                   style={{
                     left: `${startPct}%`,
                     width: `${Math.max(0.5, endPct - startPct)}%`,
@@ -2320,7 +2439,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   </div>
                 </div>
 
-                {/* Start Handle Pin (Draggable) */}
+                {/* Start Handle Pin (Wide 44px Touch Hit Target for Mobile & Tablet) */}
                 <div
                   role="slider"
                   aria-label="Trim start handle"
@@ -2328,22 +2447,32 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   aria-valuemax={trimEnd}
                   aria-valuenow={trimStart}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch { }
+                    cutterDragTargetRef.current = "start";
                     setCutterActiveHandle("start");
                     setCutterDragTarget("start");
                   }}
-                  className="absolute top-0 bottom-0 z-20 -translate-x-1/2 cursor-ew-resize group"
+                  className={`absolute top-0 bottom-0 w-11 -translate-x-1/2 touch-none cursor-ew-resize group ${cutterActiveHandle === "start" ? "z-30" : "z-20"}`}
                   style={{ left: `${startPct}%` }}
                 >
-                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
+                  {cutterDragTarget === "start" && (
+                    <span className="absolute -top-8 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#fb6b6a] text-white font-mono text-[10px] font-semibold shadow whitespace-nowrap pointer-events-none">
+                      {formatTime(trimStart)}
+                    </span>
+                  )}
+                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto pointer-events-none" />
                   <div
-                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${cutterActiveHandle === "start" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                    className={`absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-7 sm:w-5 sm:h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform pointer-events-none ${cutterActiveHandle === "start" ? "ring-2 ring-white/80 scale-110 sm:scale-105" : "group-hover:scale-105"
                       }`}
                     style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
                   />
                 </div>
 
-                {/* End Handle Pin (Draggable) */}
+                {/* End Handle Pin (Wide 44px Touch Hit Target for Mobile & Tablet) */}
                 <div
                   role="slider"
                   aria-label="Trim end handle"
@@ -2351,16 +2480,26 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   aria-valuemax={safeDur}
                   aria-valuenow={trimEnd}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch { }
+                    cutterDragTargetRef.current = "end";
                     setCutterActiveHandle("end");
                     setCutterDragTarget("end");
                   }}
-                  className="absolute top-0 bottom-0 z-20 -translate-x-1/2 cursor-ew-resize group"
+                  className={`absolute top-0 bottom-0 w-11 -translate-x-1/2 touch-none cursor-ew-resize group ${cutterActiveHandle === "end" ? "z-30" : "z-20"}`}
                   style={{ left: `${endPct}%` }}
                 >
-                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto" />
+                  {cutterDragTarget === "end" && (
+                    <span className="absolute -top-8 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#fb6b6a] text-white font-mono text-[10px] font-semibold shadow whitespace-nowrap pointer-events-none">
+                      {formatTime(trimEnd)}
+                    </span>
+                  )}
+                  <div className="w-[2px] h-full bg-[#fb6b6a] mx-auto pointer-events-none" />
                   <div
-                    className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform ${cutterActiveHandle === "end" ? "ring-2 ring-white/80 scale-105" : "group-hover:scale-105"
+                    className={`absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-7 sm:w-5 sm:h-6 bg-[#fb6b6a] shadow-md flex items-center justify-center rounded-t-[4px] transition-transform pointer-events-none ${cutterActiveHandle === "end" ? "ring-2 ring-white/80 scale-110 sm:scale-105" : "group-hover:scale-105"
                       }`}
                     style={{ clipPath: "polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%)" }}
                   />

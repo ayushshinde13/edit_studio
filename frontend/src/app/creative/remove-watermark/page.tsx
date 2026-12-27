@@ -201,7 +201,7 @@ export default function RemoveWatermarkPage() {
   };
 
   // Helper to get exact canvas coordinates scaled to displayed size
-  const getCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = maskCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
@@ -284,8 +284,8 @@ export default function RemoveWatermarkPage() {
     ctx.drawImage(scratch, targetX - radius, targetY - radius);
   };
 
-  // Mouse Move - Update circle cursor position & paint
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  // Pointer Move - Update circle cursor position & paint (works on mouse + mobile/tablet touch)
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const coords = getCanvasCoords(e);
     if (!coords) return;
 
@@ -329,7 +329,12 @@ export default function RemoveWatermarkPage() {
     }
   };
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     const coords = getCanvasCoords(e);
     if (!coords) return;
 
@@ -375,7 +380,7 @@ export default function RemoveWatermarkPage() {
     }
   };
 
-  const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (toolMode === "box" && boxStartPoint.current && isPainting.current) {
       const coords = getCanvasCoords(e);
       if (coords) {
@@ -396,9 +401,13 @@ export default function RemoveWatermarkPage() {
     isPainting.current = false;
     lastPoint.current = null;
     cloneDragStart.current = null;
+    if (e.pointerType === "touch") {
+      setCursor((prev) => ({ ...prev, visible: false }));
+    }
   };
 
-  const handleMouseEnter = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerEnter = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "touch") return;
     const coords = getCanvasCoords(e);
     if (coords) {
       setCursor({
@@ -571,11 +580,12 @@ export default function RemoveWatermarkPage() {
                   {/* Mask Overlay Canvas - Exact 1:1 overlay */}
                   <canvas
                     ref={maskCanvasRef}
-                    onMouseDown={handleMouseDown}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseEnter={handleMouseEnter}
-                    onMouseLeave={handleMouseLeave}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    onPointerEnter={handlePointerEnter}
+                    onPointerLeave={handleMouseLeave}
                     className="absolute top-0 left-0 w-full h-full cursor-none block touch-none z-10"
                   />
 
