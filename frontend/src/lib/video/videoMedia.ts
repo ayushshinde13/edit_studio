@@ -139,16 +139,16 @@ function pickMimeCandidate(hasAudio: boolean): { mimeType: string; extension: st
   }
   const candidates: Array<{ mime: string; ext: string }> = hasAudio
     ? [
-        { mime: "video/webm;codecs=vp8,opus", ext: "webm" },
-        { mime: "video/webm;codecs=vp9,opus", ext: "webm" },
-        { mime: "video/webm", ext: "webm" },
         { mime: "video/mp4", ext: "mp4" },
+        { mime: "video/webm;codecs=vp9,opus", ext: "webm" },
+        { mime: "video/webm;codecs=vp8,opus", ext: "webm" },
+        { mime: "video/webm", ext: "webm" },
       ]
     : [
-        { mime: "video/webm;codecs=vp8", ext: "webm" },
-        { mime: "video/webm;codecs=vp9", ext: "webm" },
-        { mime: "video/webm", ext: "webm" },
         { mime: "video/mp4", ext: "mp4" },
+        { mime: "video/webm;codecs=vp9", ext: "webm" },
+        { mime: "video/webm;codecs=vp8", ext: "webm" },
+        { mime: "video/webm", ext: "webm" },
       ];
   const chosen = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime));
   return chosen ? { mimeType: chosen.mime, extension: chosen.ext } : { mimeType: "", extension: "webm" };

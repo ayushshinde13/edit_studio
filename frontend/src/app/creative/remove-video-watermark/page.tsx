@@ -21,6 +21,12 @@ import {
   Trash2,
   Image as ImageIcon,
   MousePointerClick,
+  Eraser,
+  Paintbrush,
+  Droplets,
+  CheckCircle2,
+  PlayCircle,
+  PencilLine,
 } from "lucide-react";
 import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
@@ -59,7 +65,7 @@ export default function RemoveVideoWatermarkPage() {
     height: 720,
   });
 
-  // Default box (Starts in Real Clean Background Clone mode with Zero Blur)
+  // Default circular selector (Starts in Real Clean Background Clone mode with Zero Blur)
   const [boxes, setBoxes] = React.useState<WatermarkBox[]>([
     {
       id: "box_1",
@@ -68,9 +74,10 @@ export default function RemoveVideoWatermarkPage() {
       y: 83,
       width: 22,
       height: 11,
+      shape: "circle",
       mode: "clone",
       cloneDirection: "auto",
-      feather: 4,
+      feather: 2,
       blurIntensity: 14,
       mosaicSize: 12,
       enabled: true,
@@ -82,6 +89,8 @@ export default function RemoveVideoWatermarkPage() {
   const [isMuted, setIsMuted] = React.useState(false);
   const [volume, setVolume] = React.useState(1.0);
   const [compareOriginal, setCompareOriginal] = React.useState(false);
+  const [showBoxOverlay, setShowBoxOverlay] = React.useState(true);
+  const [previewMode, setPreviewMode] = React.useState<"editor" | "result">("editor");
   const [showAdvanced, setShowAdvanced] = React.useState(false);
   const [trimStart, setTrimStart] = React.useState(0);
   const [trimEnd, setTrimEnd] = React.useState(0);
@@ -105,6 +114,7 @@ export default function RemoveVideoWatermarkPage() {
   const [exportedClip, setExportedClip] = React.useState<{
     url: string;
     fileName: string;
+    signature: string;
   } | null>(null);
   const cancelExportRef = React.useRef(false);
   const isExportingRef = React.useRef(false);
@@ -274,6 +284,8 @@ export default function RemoveVideoWatermarkPage() {
     isTranscodingRef.current = false;
     setTranscodeStatus(null);
     setExportedClip(null);
+    setPreviewMode("editor");
+    setShowBoxOverlay(true);
     setExportError(null);
     const url = URL.createObjectURL(file);
     setVideoSrc((prev) => {
@@ -411,6 +423,23 @@ export default function RemoveVideoWatermarkPage() {
   );
 
   const selectedBox = boxes.find((b) => b.id === selectedBoxId) || boxes[0];
+  const vidW = Math.max(1, videoDims.width || 1280);
+  const vidH = Math.max(1, videoDims.height || 720);
+  const minVidDim = Math.min(vidW, vidH);
+  const currentCirclePx = ((selectedBox.width / 100) * vidW + (selectedBox.height / 100) * vidH) * 0.5;
+  const circleSizePct = Math.round(Math.max(4, Math.min(60, (currentCirclePx / minVidDim) * 100)) * 10) / 10;
+
+  const handleCircleSizeChange = (nextPct: number) => {
+    const clamped = Math.max(4, Math.min(60, nextPct));
+    const targetPx = (clamped / 100) * minVidDim;
+    const newW = Math.round(Math.max(2, Math.min(90, (targetPx / vidW) * 100)) * 10) / 10;
+    const newH = Math.round(Math.max(2, Math.min(90, (targetPx / vidH) * 100)) * 10) / 10;
+    const cx = selectedBox.x + selectedBox.width / 2;
+    const cy = selectedBox.y + selectedBox.height / 2;
+    const nextX = Math.round(Math.max(0, Math.min(100 - newW, cx - newW / 2)) * 10) / 10;
+    const nextY = Math.round(Math.max(0, Math.min(100 - newH, cy - newH / 2)) * 10) / 10;
+    updateSelectedBox({ x: nextX, y: nextY, width: newW, height: newH, shape: "circle" });
+  };
 
   // Helper: Convert screen cursor coordinates to video stage percentage (0 to 100%)
   const getStagePercentCoords = (clientX: number, clientY: number) => {
@@ -422,7 +451,7 @@ export default function RemoveVideoWatermarkPage() {
     return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
   };
 
-  // 1. Stage PointerDown: User clicks/touches on canvas to DRAW or MOVE box
+  // 1. Stage PointerDown: User clicks/touches on canvas to DRAW or MOVE circle
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
@@ -431,6 +460,7 @@ export default function RemoveVideoWatermarkPage() {
     } catch {}
     const coords = getStagePercentCoords(e.clientX, e.clientY);
 
+    setShowBoxOverlay(true);
     dragStartRef.current = {
       startXPercent: coords.x,
       startYPercent: coords.y,
@@ -598,14 +628,36 @@ export default function RemoveVideoWatermarkPage() {
       "bottom-left": { x: 3, y: 85, width: 22, height: 11, mode: "clone", cloneDirection: "auto" },
       "bottom-right": { x: 74, y: 84, width: 22, height: 11, mode: "clone", cloneDirection: "auto" },
     };
+    setShowBoxOverlay(true);
     updateSelectedBox(updates[corner]);
   };
 
-  // Export Clean Video - 100% Complete Recording without premature cutoffs
-  const handleExport = async () => {
+  const currentSettingsSignature = React.useMemo(
+    () => JSON.stringify({ boxes, isMuted, trimStart, trimEnd }),
+    [boxes, isMuted, trimStart, trimEnd]
+  );
+
+  const hasFreshCleanPreview = Boolean(
+    exportedClip && exportedClip.signature === currentSettingsSignature
+  );
+
+  // Remove Watermark / Export Clean Video - 100% Complete Recording without premature cutoffs
+  const processCleanVideo = async (autoDownload: boolean) => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || !videoSrc) return;
+
+    // If an up-to-date clean video was already rendered and user clicked Download, download instantly
+    if (autoDownload && hasFreshCleanPreview && exportedClip) {
+      triggerVideoDownload(exportedClip.url, exportedClip.fileName);
+      analytics.track({
+        action: "tool_export",
+        category: "video",
+        tool: "remove_video_watermark",
+        backend_used: "wasm",
+      });
+      return;
+    }
 
     setExportError(null);
     if (exportedUrlRef.current) {
@@ -613,12 +665,14 @@ export default function RemoveVideoWatermarkPage() {
       exportedUrlRef.current = null;
     }
     setExportedClip(null);
+    setPreviewMode("editor");
     setIsExporting(true);
     setExportProgress(2);
     cancelExportRef.current = false;
     isExportingRef.current = true;
 
     try {
+      await safePauseMedia(video, playPromiseRef);
       setIsPlaying(false);
       const actualDuration =
         video.duration && isFinite(video.duration) && video.duration > 0
@@ -643,7 +697,7 @@ export default function RemoveVideoWatermarkPage() {
         trimEnd: exportEndTime,
         playbackSpeed: 1.0,
         muteAudio: isMuted,
-        videoBitsPerSecond: 6_000_000,
+        videoBitsPerSecond: 12_000_000,
         sourceCanvas: canvas,
         drawFrame: renderFrame,
         onProgress: (pct, timeSec) => {
@@ -670,21 +724,27 @@ export default function RemoveVideoWatermarkPage() {
       const outputName = `${cleanName}_clean_${Date.now()}.${result.extension}`;
       const url = URL.createObjectURL(result.blob);
       exportedUrlRef.current = url;
-      setExportedClip({ url, fileName: outputName });
-      triggerVideoDownload(url, outputName);
+      setExportedClip({ url, fileName: outputName, signature: currentSettingsSignature });
+      setShowBoxOverlay(false);
+      setPreviewMode("result");
+
       analytics.track({
         action: "tool_process",
         category: "video",
         tool: "remove_video_watermark",
         backend_used: "wasm",
       });
-      analytics.track({
-        action: "tool_export",
-        category: "video",
-        tool: "remove_video_watermark",
-        backend_used: "wasm",
-        metadata: { extension: result.extension },
-      });
+
+      if (autoDownload) {
+        triggerVideoDownload(url, outputName);
+        analytics.track({
+          action: "tool_export",
+          category: "video",
+          tool: "remove_video_watermark",
+          backend_used: "wasm",
+          metadata: { extension: result.extension },
+        });
+      }
 
       setIsExporting(false);
       setExportProgress(0);
@@ -703,7 +763,7 @@ export default function RemoveVideoWatermarkPage() {
       setIsExporting(false);
       setExportProgress(0);
       setExportError(
-        err instanceof Error ? err.message : "Failed to export cleaned video."
+        err instanceof Error ? err.message : "Failed to remove watermark from video."
       );
     } finally {
       isExportingRef.current = false;
@@ -713,7 +773,7 @@ export default function RemoveVideoWatermarkPage() {
   return (
     <div className="w-full max-w-5xl mx-auto px-4 py-6 space-y-4 select-none">
       {/* Sleek Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-[6px] bg-[#fb6b6a]/10 flex items-center justify-center text-[#fb6b6a]">
             <Video className="h-4 w-4" />
@@ -723,33 +783,56 @@ export default function RemoveVideoWatermarkPage() {
               Video Watermark Remover
             </h1>
             <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
-              Click & drag with your cursor anywhere on the video to select the watermark.
+              Select the watermark area, click Remove Watermark to preview, then download.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Link href="/creative/remove-background">
-            <Button variant="ghost" size="sm" className="h-8 text-xs text-[#6b7280] hover:text-[#111827]">
+            <Button variant="ghost" size="sm" className="h-8 text-xs text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)]">
               <Sparkles className="h-3.5 w-3.5 mr-1 text-[#fb6b6a]" />
               BG Remover
             </Button>
           </Link>
           <Link href="/creative/remove-watermark">
-            <Button variant="ghost" size="sm" className="h-8 text-xs text-[#6b7280] hover:text-[#111827]">
+            <Button variant="ghost" size="sm" className="h-8 text-xs text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)]">
               <ImageIcon className="h-3.5 w-3.5 mr-1 text-[#fb6b6a]" />
               Photo Tool
             </Button>
           </Link>
           {videoSrc && (
-            <Button
-              onClick={handleExport}
-              disabled={isExporting || Boolean(transcodeStatus)}
-              className="h-8 text-xs px-3.5 bg-[#fb6b6a] hover:bg-[#e05655] text-white shadow-sm font-semibold"
-            >
-              <Download className="h-3.5 w-3.5 mr-1.5" />
-              {isExporting ? `${exportProgress}%` : "Export Video"}
-            </Button>
+            <>
+              <label className="cursor-pointer">
+                <span className="inline-flex items-center h-8 text-xs px-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)] hover:border-[#fb6b6a] transition-colors">
+                  <Upload className="h-3.5 w-3.5 mr-1" />
+                  Change Video
+                </span>
+                <input
+                  type="file"
+                  accept={VIDEO_FILE_ACCEPT}
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+              <Button
+                onClick={() => void processCleanVideo(false)}
+                disabled={isExporting || Boolean(transcodeStatus)}
+                variant="outline"
+                className="h-8 text-xs px-3 border-[#fb6b6a]/40 text-[#fb6b6a] hover:bg-[#fb6b6a]/10 font-semibold"
+              >
+                <Eraser className="h-3.5 w-3.5 mr-1.5" />
+                {isExporting ? `${exportProgress}%` : "Remove Watermark"}
+              </Button>
+              <Button
+                onClick={() => void processCleanVideo(true)}
+                disabled={isExporting || Boolean(transcodeStatus)}
+                className="h-8 text-xs px-3.5 bg-[#fb6b6a] hover:bg-[#e05655] text-white shadow-sm font-semibold"
+              >
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                {isExporting ? `${exportProgress}%` : hasFreshCleanPreview ? "Download Video" : "Export Video"}
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -780,15 +863,44 @@ export default function RemoveVideoWatermarkPage() {
 
       {exportedClip && (
         <div className="p-3 rounded-[6px] border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400 flex flex-wrap items-center justify-between gap-2">
-          <span>Clean video ready: <span className="font-mono">{exportedClip.fileName}</span></span>
-          <a
-            href={exportedClip.url}
-            download={exportedClip.fileName}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
-          >
-            <Download className="h-3 w-3" />
-            Download Video
-          </a>
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+            <span className="truncate">
+              Clean video ready: <span className="font-mono">{exportedClip.fileName}</span>
+              {!hasFreshCleanPreview && (
+                <span className="ml-2 text-[10px] text-amber-500 font-medium">
+                  (Selection changed — click Remove Watermark to update)
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPreviewMode(previewMode === "result" ? "editor" : "result")}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] border border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-semibold hover:bg-emerald-500/25 transition-colors"
+            >
+              {previewMode === "result" ? (
+                <>
+                  <PencilLine className="h-3 w-3" />
+                  Edit Selection
+                </>
+              ) : (
+                <>
+                  <PlayCircle className="h-3 w-3" />
+                  Preview Clean Video
+                </>
+              )}
+            </button>
+            <a
+              href={exportedClip.url}
+              download={exportedClip.fileName}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
+            >
+              <Download className="h-3 w-3" />
+              Download Video
+            </a>
+          </div>
         </div>
       )}
 
@@ -825,191 +937,278 @@ export default function RemoveVideoWatermarkPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Video Stage Area (7 Cols) */}
           <div className="lg:col-span-7 space-y-2.5">
-            <Card className="p-3 glass-card flex flex-col items-center">
-              {/* STAGE CONTAINER WITH DIRECT CURSOR & TOUCH DRAWING */}
-              <div
-                ref={stageRef}
-                id="canvas-stage-wrapper"
-                onPointerDown={handleStagePointerDown}
-                className="relative inline-block overflow-hidden rounded-[6px] bg-black touch-none cursor-crosshair max-w-full max-h-[500px]"
-                title="Cursor ya touch se drag karke watermark select karein"
-              >
-                <canvas
-                  ref={canvasRef}
-                  className="block max-w-full h-auto max-h-[500px] object-contain pointer-events-none"
-                />
-
-                <video
-                  ref={videoRef}
-                  src={videoSrc}
-                  preload="auto"
-                  onLoadedMetadata={handleLoadedMetadata}
-                  onLoadedData={renderFrame}
-                  onCanPlay={renderFrame}
-                  onSeeked={renderFrame}
-                  onTimeUpdate={() => {
-                    if (videoRef.current && !isExportingRef.current) {
-                      setCurrentTime(videoRef.current.currentTime);
-                    }
-                  }}
-                  onEnded={() => setIsPlaying(false)}
-                  onError={() => {
-                    if (videoSrc) {
-                      void handleUnsupportedCodec();
-                    }
-                  }}
-                  playsInline
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: 1,
-                    height: 1,
-                    opacity: 0,
-                    pointerEvents: "none",
-                    zIndex: -1,
-                  }}
-                />
-
-                {/* CURSOR-DRIVEN SELECTION BOX (With 4 Corner Handles) */}
-                {!compareOriginal &&
-                  boxes.map((box) => {
-                    if (!box.enabled) return null;
-                    const isSelected = box.id === selectedBoxId;
-
-                    return (
-                      <div
-                        key={box.id}
-                        onPointerDown={(e) => handleBoxPointerDown(e, box.id)}
-                        className={`absolute select-none touch-none border-2 border-[#fb6b6a] bg-[rgba(251,107,106,0.08)] shadow-[0_0_0_1.5px_rgba(255,255,255,0.9),0_2px_10px_rgba(0,0,0,0.6)] ${
-                          dragMode === "move" ? "cursor-grabbing" : "cursor-move"
-                        }`}
-                        style={{
-                          left: `${box.x}%`,
-                          top: `${box.y}%`,
-                          width: `${box.width}%`,
-                          height: `${box.height}%`,
-                        }}
-                      >
-                        {/* Center Move Indicator (Fades out when not hovering) */}
-                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-40 hover:opacity-100 text-white drop-shadow">
-                          <Move className="h-3.5 w-3.5 text-white" />
-                        </div>
-
-                        {/* 4 CORNER RESIZE HANDLES (Touch-friendly for mobile/tablet + mouse) */}
-                        {isSelected && (
-                          <>
-                            {/* Top-Left */}
-                            <div
-                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "nw")}
-                              className="absolute -top-3.5 -left-3.5 sm:-top-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
-                            >
-                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
-                            </div>
-                            {/* Top-Right */}
-                            <div
-                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "ne")}
-                              className="absolute -top-3.5 -right-3.5 sm:-top-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
-                            >
-                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
-                            </div>
-                            {/* Bottom-Left */}
-                            <div
-                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "sw")}
-                              className="absolute -bottom-3.5 -left-3.5 sm:-bottom-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
-                            >
-                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
-                            </div>
-                            {/* Bottom-Right */}
-                            <div
-                              onPointerDown={(e) => handleCornerHandlePointerDown(e, "se")}
-                              className="absolute -bottom-3.5 -right-3.5 sm:-bottom-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
-                            >
-                              <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-
-              {/* Cursor Help Hint */}
-              <div className="flex items-center gap-1.5 mt-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
-                <MousePointerClick className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                <span>
-                  Cursor se video par <strong>click karke drag</strong> karein, ya box ke <strong>4 corner dots</strong> se resize karein.
-                </span>
-              </div>
-
-              {/* Minimal Player Transport Bar */}
-              <div className="w-full mt-2 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={togglePlay}
-                    className="h-7 w-7 p-0 shrink-0"
-                  >
-                    {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current ml-0.5" />}
-                  </Button>
-
-                  <span className="text-[10px] font-mono text-[#6b7280] min-w-[34px]">
-                    {formatTime(currentTime)}
-                  </span>
-
-                  <Slider
-                    value={[currentTime]}
-                    min={0}
-                    max={duration || 10}
-                    step={0.1}
-                    onValueChange={(v) => handleSeek(v[0])}
-                    className="flex-1"
-                  />
-
-                  <span className="text-[10px] font-mono text-[#6b7280] min-w-[34px] text-right">
-                    {formatTime(duration)}
-                  </span>
-
-                  {/* Sound & Volume Controls */}
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={toggleMute}
-                      className="h-7 w-7 p-0 text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
-                      title={isMuted || volume === 0 ? "Unmute audio" : "Mute audio"}
+            <Card className="p-3 glass-card flex flex-col items-center space-y-2.5">
+              {/* Top Stage Switcher when Clean Video Preview exists */}
+              {exportedClip && (
+                <div className="w-full flex items-center justify-between gap-2 pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
+                  <div className="flex items-center p-0.5 rounded-[6px] border glass-subtle">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("editor")}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] flex items-center gap-1.5 transition-colors ${
+                        previewMode === "editor"
+                          ? "bg-[#fb6b6a] text-white"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                      }`}
                     >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX className="h-3.5 w-3.5 text-red-500" />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                    <div className="w-14 hidden sm:block">
-                      <Slider
-                        value={[isMuted ? 0 : volume]}
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        onValueChange={(val) => handleVolumeChange(val[0])}
-                        className="w-14"
-                      />
+                      <PencilLine className="h-3 w-3" />
+                      Edit Selection
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("result")}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-[4px] flex items-center gap-1.5 transition-colors ${
+                        previewMode === "result"
+                          ? "bg-emerald-600 text-white"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <PlayCircle className="h-3 w-3" />
+                      Clean Video Preview
+                    </button>
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-500 hidden sm:inline">
+                    {previewMode === "result" ? "Processed Output (Zero Box)" : "Live Selection Canvas"}
+                  </span>
+                </div>
+              )}
+
+              {/* Processed Clean Video Preview Player (shown after Remove Watermark) */}
+              {exportedClip && previewMode === "result" && (
+                <div className="w-full flex flex-col items-center space-y-2">
+                  <video
+                    key={exportedClip.url}
+                    src={exportedClip.url}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full max-h-[500px] rounded-[6px] bg-black object-contain"
+                  />
+                  <div className="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                    <span className="flex items-center gap-1.5 text-emerald-500 font-medium">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Previewing watermark-removed video
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPreviewMode("editor")}
+                        className="h-7 text-[11px] px-2.5"
+                      >
+                        <PencilLine className="h-3 w-3 mr-1" />
+                        Adjust Box
+                      </Button>
+                      <a
+                        href={exportedClip.url}
+                        download={exportedClip.fileName}
+                        className="inline-flex items-center h-7 gap-1.5 px-3 rounded-[5px] bg-[#fb6b6a] hover:bg-[#e05655] text-white text-[11px] font-semibold transition-colors"
+                      >
+                        <Download className="h-3 w-3" />
+                        Download Clean Video
+                      </a>
                     </div>
                   </div>
+                </div>
+              )}
 
-                  <Button
-                    size="sm"
-                    variant={compareOriginal ? "default" : "outline"}
-                    onMouseDown={() => setCompareOriginal(true)}
-                    onMouseUp={() => setCompareOriginal(false)}
-                    onTouchStart={() => setCompareOriginal(true)}
-                    onTouchEnd={() => setCompareOriginal(false)}
-                    className={`h-7 text-[10px] px-2 ${compareOriginal ? "bg-[#fb6b6a] text-white" : ""}`}
+              {/* Interactive Editor Stage (kept mounted so switching back is instant) */}
+              <div className={exportedClip && previewMode === "result" ? "hidden" : "w-full flex flex-col items-center"}>
+                <div className="w-full flex justify-center rounded-[6px] bg-black/95 overflow-hidden">
+                  {/* STAGE CONTAINER WITH DIRECT CURSOR & TOUCH DRAWING */}
+                  <div
+                    ref={stageRef}
+                    id="canvas-stage-wrapper"
+                    onPointerDown={handleStagePointerDown}
+                    className="relative inline-block overflow-hidden rounded-[6px] bg-black touch-none cursor-crosshair max-w-full max-h-[500px]"
+                    title="Click & drag to select the watermark area"
                   >
-                    {compareOriginal ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
-                    Compare
-                  </Button>
+                    <canvas
+                      ref={canvasRef}
+                      className="block max-w-full h-auto max-h-[500px] object-contain pointer-events-none"
+                    />
+
+                    <video
+                      ref={videoRef}
+                      src={videoSrc}
+                      preload="auto"
+                      onLoadedMetadata={handleLoadedMetadata}
+                      onLoadedData={renderFrame}
+                      onCanPlay={renderFrame}
+                      onSeeked={renderFrame}
+                      onTimeUpdate={() => {
+                        if (videoRef.current && !isExportingRef.current) {
+                          setCurrentTime(videoRef.current.currentTime);
+                        }
+                      }}
+                      onEnded={() => setIsPlaying(false)}
+                      onError={() => {
+                        if (videoSrc) {
+                          void handleUnsupportedCodec();
+                        }
+                      }}
+                      playsInline
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: 1,
+                        height: 1,
+                        opacity: 0,
+                        pointerEvents: "none",
+                        zIndex: -1,
+                      }}
+                    />
+
+                    {/* CURSOR-DRIVEN CIRCULAR / RECTANGULAR SELECTOR (With 4 Resize Handles) */}
+                    {!compareOriginal &&
+                      showBoxOverlay &&
+                      boxes.map((box) => {
+                        if (!box.enabled) return null;
+                        const isSelected = box.id === selectedBoxId;
+                        const isCircle = box.shape !== "rect";
+
+                        return (
+                          <div
+                            key={box.id}
+                            onPointerDown={(e) => handleBoxPointerDown(e, box.id)}
+                            className={`absolute select-none touch-none border-2 border-[#fb6b6a] bg-[rgba(251,107,106,0.08)] shadow-[0_0_0_1.5px_rgba(255,255,255,0.9),0_2px_10px_rgba(0,0,0,0.6)] ${
+                              isCircle ? "rounded-full" : "rounded-[2px]"
+                            } ${dragMode === "move" ? "cursor-grabbing" : "cursor-move"}`}
+                            style={{
+                              left: `${box.x}%`,
+                              top: `${box.y}%`,
+                              width: `${box.width}%`,
+                              height: `${box.height}%`,
+                            }}
+                          >
+                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-40 hover:opacity-100 text-white drop-shadow">
+                              <Move className="h-3.5 w-3.5 text-white" />
+                            </div>
+
+                            {isSelected && !isCircle && (
+                              <>
+                                <div
+                                  onPointerDown={(e) => handleCornerHandlePointerDown(e, "nw")}
+                                  className="absolute -top-3.5 -left-3.5 sm:-top-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
+                                >
+                                  <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                                </div>
+                                <div
+                                  onPointerDown={(e) => handleCornerHandlePointerDown(e, "ne")}
+                                  className="absolute -top-3.5 -right-3.5 sm:-top-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
+                                >
+                                  <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                                </div>
+                                <div
+                                  onPointerDown={(e) => handleCornerHandlePointerDown(e, "sw")}
+                                  className="absolute -bottom-3.5 -left-3.5 sm:-bottom-2.5 sm:-left-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nesw-resize z-10"
+                                >
+                                  <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                                </div>
+                                <div
+                                  onPointerDown={(e) => handleCornerHandlePointerDown(e, "se")}
+                                  className="absolute -bottom-3.5 -right-3.5 sm:-bottom-2.5 sm:-right-2.5 w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center touch-none cursor-nwse-resize z-10"
+                                >
+                                  <span className="w-4 h-4 bg-white border-2 border-[#fb6b6a] rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.6)] transition-transform hover:scale-125 pointer-events-none" />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                {/* Cursor Help Hint */}
+                <div className="flex items-center gap-1.5 mt-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                  <MousePointerClick className="h-3.5 w-3.5 text-[#fb6b6a]" />
+                  <span>
+                    Cursor se circle drag/move karein, aur right side <strong>Circle Size</strong> slider se size adjust karein.
+                  </span>
+                </div>
+
+                {/* Minimal Player Transport Bar */}
+                <div className="w-full mt-2 space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={togglePlay}
+                      className="h-7 w-7 p-0 shrink-0"
+                    >
+                      {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current ml-0.5" />}
+                    </Button>
+
+                    <span className="text-[10px] font-mono text-[#6b7280] min-w-[34px]">
+                      {formatTime(currentTime)}
+                    </span>
+
+                    <Slider
+                      value={[currentTime]}
+                      min={0}
+                      max={duration || 10}
+                      step={0.1}
+                      onValueChange={(v) => handleSeek(v[0])}
+                      className="flex-1"
+                    />
+
+                    <span className="text-[10px] font-mono text-[#6b7280] min-w-[34px] text-right">
+                      {formatTime(duration)}
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={toggleMute}
+                        className="h-7 w-7 p-0 text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
+                        title={isMuted || volume === 0 ? "Unmute audio" : "Mute audio"}
+                      >
+                        {isMuted || volume === 0 ? (
+                          <VolumeX className="h-3.5 w-3.5 text-red-500" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                      <div className="w-14 hidden sm:block">
+                        <Slider
+                          value={[isMuted ? 0 : volume]}
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          onValueChange={(val) => handleVolumeChange(val[0])}
+                          className="w-14"
+                        />
+                      </div>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant={showBoxOverlay ? "outline" : "default"}
+                      onClick={() => setShowBoxOverlay(!showBoxOverlay)}
+                      className={`h-7 text-[10px] px-2 ${!showBoxOverlay ? "bg-[#fb6b6a] text-white" : ""}`}
+                      title="Hide or show the selection circle to inspect the removed area"
+                    >
+                      {showBoxOverlay ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
+                      {showBoxOverlay ? "Hide Circle" : "Show Circle"}
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant={compareOriginal ? "default" : "outline"}
+                      onMouseDown={() => setCompareOriginal(true)}
+                      onMouseUp={() => setCompareOriginal(false)}
+                      onMouseLeave={() => setCompareOriginal(false)}
+                      onTouchStart={() => setCompareOriginal(true)}
+                      onTouchEnd={() => setCompareOriginal(false)}
+                      className={`h-7 text-[10px] px-2 ${compareOriginal ? "bg-[#fb6b6a] text-white" : ""}`}
+                      title="Hold to view original video with watermark"
+                    >
+                      <Eye className="h-3 w-3 mr-1" />
+                      Hold Compare
+                    </Button>
+                  </div>
                 </div>
               </div>
             </Card>
@@ -1091,44 +1290,53 @@ export default function RemoveVideoWatermarkPage() {
               <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                 <label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center justify-between">
                   <span>Erase Method</span>
-                  <span className="text-[10px] text-[#fb6b6a] font-medium font-mono">0% BLUR • HEALED</span>
+                  <span className="text-[10px] text-[#fb6b6a] font-medium font-mono">
+                    {selectedBox.mode === "blur"
+                      ? "SOFT PRIVACY BLUR"
+                      : selectedBox.mode === "inpaint"
+                        ? "0% BLUR • SMART INPAINT"
+                        : "0% BLUR • HEALED"}
+                  </span>
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
                   <Button
                     size="sm"
                     variant={selectedBox.mode === "clone" ? "default" : "outline"}
                     onClick={() => updateSelectedBox({ mode: "clone", cloneDirection: selectedBox.cloneDirection || "auto" })}
-                    className={`h-8 text-[11px] ${
+                    className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
                       selectedBox.mode === "clone"
-                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-bold"
-                        : "text-[#6b7280]"
+                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
-                    🎨 Clean Background
+                    <Paintbrush className="h-3 w-3 shrink-0" />
+                    Clean BG
                   </Button>
                   <Button
                     size="sm"
                     variant={selectedBox.mode === "inpaint" ? "default" : "outline"}
                     onClick={() => updateSelectedBox({ mode: "inpaint" })}
-                    className={`h-8 text-[11px] ${
+                    className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
                       selectedBox.mode === "inpaint"
-                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655]"
-                        : "text-[#6b7280]"
+                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
-                    ✨ Smart Inpaint
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    Smart Inpaint
                   </Button>
                   <Button
                     size="sm"
                     variant={selectedBox.mode === "blur" ? "default" : "outline"}
                     onClick={() => updateSelectedBox({ mode: "blur" })}
-                    className={`h-8 text-[11px] ${
+                    className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
                       selectedBox.mode === "blur"
-                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655]"
-                        : "text-[#6b7280]"
+                        ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
-                    🌫️ Soft Blur
+                    <Droplets className="h-3 w-3 shrink-0" />
+                    Soft Blur
                   </Button>
                 </div>
 
@@ -1141,11 +1349,11 @@ export default function RemoveVideoWatermarkPage() {
                     <div className="grid grid-cols-5 gap-1">
                       {(
                         [
-                          { dir: "auto", label: "⚡ Auto" },
-                          { dir: "above", label: "⬆️ Above" },
-                          { dir: "below", label: "⬇️ Below" },
-                          { dir: "left", label: "⬅️ Left" },
-                          { dir: "right", label: "➡️ Right" },
+                          { dir: "auto", label: "Auto" },
+                          { dir: "above", label: "Above" },
+                          { dir: "below", label: "Below" },
+                          { dir: "left", label: "Left" },
+                          { dir: "right", label: "Right" },
                         ] as const
                       ).map((item) => (
                         <button
@@ -1166,31 +1374,49 @@ export default function RemoveVideoWatermarkPage() {
                 )}
               </div>
 
-              {/* Box Dimensions */}
+              {/* Selection Dimensions */}
               <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
-                <div className="flex justify-between text-xs text-[#6b7280]">
-                  <span>Box Width</span>
-                  <span className="font-mono text-[#fb6b6a] font-bold">{selectedBox.width}%</span>
-                </div>
-                <Slider
-                  value={[selectedBox.width]}
-                  min={4}
-                  max={60}
-                  step={1}
-                  onValueChange={(v) => updateSelectedBox({ width: v[0] })}
-                />
+                {(selectedBox.shape || "circle") === "circle" ? (
+                  <>
+                    <div className="flex justify-between text-xs text-[#6b7280]">
+                      <span>Circle Size</span>
+                      <span className="font-mono text-[#fb6b6a] font-bold">{Math.round(circleSizePct)}%</span>
+                    </div>
+                    <Slider
+                      value={[circleSizePct]}
+                      min={4}
+                      max={60}
+                      step={0.5}
+                      onValueChange={(v) => handleCircleSizeChange(v[0])}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between text-xs text-[#6b7280]">
+                      <span>Box Width</span>
+                      <span className="font-mono text-[#fb6b6a] font-bold">{selectedBox.width}%</span>
+                    </div>
+                    <Slider
+                      value={[selectedBox.width]}
+                      min={4}
+                      max={60}
+                      step={1}
+                      onValueChange={(v) => updateSelectedBox({ width: v[0] })}
+                    />
 
-                <div className="flex justify-between text-xs text-[#6b7280] pt-1">
-                  <span>Box Height</span>
-                  <span className="font-mono text-[#fb6b6a] font-bold">{selectedBox.height}%</span>
-                </div>
-                <Slider
-                  value={[selectedBox.height]}
-                  min={3}
-                  max={35}
-                  step={1}
-                  onValueChange={(v) => updateSelectedBox({ height: v[0] })}
-                />
+                    <div className="flex justify-between text-xs text-[#6b7280] pt-1">
+                      <span>Box Height</span>
+                      <span className="font-mono text-[#fb6b6a] font-bold">{selectedBox.height}%</span>
+                    </div>
+                    <Slider
+                      value={[selectedBox.height]}
+                      min={3}
+                      max={45}
+                      step={1}
+                      onValueChange={(v) => updateSelectedBox({ height: v[0] })}
+                    />
+                  </>
+                )}
               </div>
 
               {/* Optional Advanced Settings Toggle */}
@@ -1202,7 +1428,7 @@ export default function RemoveVideoWatermarkPage() {
                 >
                   <span className="flex items-center gap-1.5">
                     <SlidersHorizontal className="h-3 w-3" />
-                    Advanced (Multi-Box & Softness)
+                    Advanced (Shape, Multi-Select & Softness)
                   </span>
                   {showAdvanced ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                 </button>
@@ -1210,7 +1436,35 @@ export default function RemoveVideoWatermarkPage() {
                 {showAdvanced && (
                   <div className="space-y-3 pt-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-[#6b7280]">Multiple Boxes:</span>
+                      <span className="text-[11px] text-[#6b7280]">Selection Shape:</span>
+                      <div className="flex items-center p-0.5 rounded-[5px] border glass-subtle">
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedBox({ shape: "circle" })}
+                          className={`px-2 py-0.5 text-[10px] rounded-[4px] ${
+                            (selectedBox.shape || "circle") === "circle"
+                              ? "bg-[#fb6b6a] text-white font-semibold"
+                              : "text-[#6b7280]"
+                          }`}
+                        >
+                          Circle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedBox({ shape: "rect" })}
+                          className={`px-2 py-0.5 text-[10px] rounded-[4px] ${
+                            selectedBox.shape === "rect"
+                              ? "bg-[#fb6b6a] text-white font-semibold"
+                              : "text-[#6b7280]"
+                          }`}
+                        >
+                          Rectangle
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-[#6b7280]">Multiple Regions:</span>
                       <Button
                         size="sm"
                         variant="outline"
@@ -1222,20 +1476,22 @@ export default function RemoveVideoWatermarkPage() {
                             y: 84,
                             width: 22,
                             height: 11,
+                            shape: "circle",
                             mode: "clone",
                             cloneDirection: "auto",
-                            feather: 4,
+                            feather: 2,
                             blurIntensity: 14,
                             mosaicSize: 12,
                             enabled: true,
                           };
+                          setShowBoxOverlay(true);
                           setBoxes([...boxes, newBox]);
                           setSelectedBoxId(newBox.id);
                         }}
                         className="h-6 text-[10px] px-2"
                       >
                         <Plus className="h-2.5 w-2.5 mr-1" />
-                        Add 2nd Box (TikTok)
+                        Add 2nd Circle (TikTok)
                       </Button>
                     </div>
 
@@ -1284,15 +1540,58 @@ export default function RemoveVideoWatermarkPage() {
                 )}
               </div>
 
-              {/* Big Clean Export Button */}
-              <div className="pt-2">
+              {/* Primary Action Buttons: Remove Watermark Object + Preview / Download */}
+              <div className="pt-2 space-y-2">
                 <Button
-                  onClick={handleExport}
-                  disabled={isExporting}
+                  onClick={() => void processCleanVideo(false)}
+                  disabled={isExporting || Boolean(transcodeStatus)}
                   className="w-full h-10 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e05655] text-white shadow-sm"
                 >
-                  <Download className="h-4 w-4 mr-1.5" />
-                  {isExporting ? `Exporting (${exportProgress}%)...` : "Export Clean Video"}
+                  <Eraser className="h-4 w-4 mr-1.5" />
+                  {isExporting
+                    ? `Removing Watermark (${exportProgress}%)...`
+                    : hasFreshCleanPreview
+                      ? "Re-Remove Watermark & Preview"
+                      : "Remove Watermark Object"}
+                </Button>
+
+                {exportedClip && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPreviewMode(previewMode === "result" ? "editor" : "result")}
+                    className="w-full h-9 text-xs font-medium border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
+                  >
+                    {previewMode === "result" ? (
+                      <>
+                        <PencilLine className="h-3.5 w-3.5 mr-1.5" />
+                        Back to Box Editor
+                      </>
+                    ) : (
+                      <>
+                        <PlayCircle className="h-3.5 w-3.5 mr-1.5" />
+                        Preview Clean Video
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                <Button
+                  onClick={() => void processCleanVideo(true)}
+                  disabled={isExporting || Boolean(transcodeStatus)}
+                  variant={hasFreshCleanPreview ? "default" : "outline"}
+                  className={`w-full h-9 text-xs font-semibold ${
+                    hasFreshCleanPreview
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      : "text-[#111827] dark:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  {isExporting
+                    ? `Processing (${exportProgress}%)...`
+                    : hasFreshCleanPreview
+                      ? "Download Clean Video"
+                      : "Export & Download Video"}
                 </Button>
               </div>
             </Card>

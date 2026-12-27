@@ -1,15 +1,17 @@
-// Video Watermark Remover Engine: Client-Side Real-Time Frame Processing & Inpainting
+// Video Watermark & Object Remover Engine: Client-Side Real-Time Frame Processing
+// Supports circular/elliptical & rectangular masks with sharp texture cloning and zero-blur ring texture synthesis.
 
 export interface WatermarkBox {
   id: string;
   name: string;
   x: number; // percentage (0 to 100%)
   y: number; // percentage (0 to 100%)
-  width: number; // percentage (2 to 50%)
-  height: number; // percentage (2 to 50%)
+  width: number; // percentage (2 to 60%)
+  height: number; // percentage (2 to 60%)
+  shape?: "circle" | "rect";
   mode: "clone" | "inpaint" | "blur" | "mosaic";
   cloneDirection?: "auto" | "above" | "below" | "left" | "right";
-  feather: number; // in pixels (2 to 20)
+  feather: number; // border blend in pixels (1 to 16)
   blurIntensity: number; // in pixels (4 to 28)
   mosaicSize: number; // pixel size (6 to 24)
   enabled: boolean;
@@ -25,9 +27,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 4,
         width: 22,
         height: 10,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 4,
+        feather: 3,
         blurIntensity: 14,
         mosaicSize: 10,
         enabled: true,
@@ -38,9 +41,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 84,
         width: 23,
         height: 11,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 4,
+        feather: 3,
         blurIntensity: 14,
         mosaicSize: 10,
         enabled: true,
@@ -56,9 +60,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 3,
         width: 25,
         height: 11,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 4,
+        feather: 3,
         blurIntensity: 16,
         mosaicSize: 12,
         enabled: true,
@@ -74,9 +79,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 83,
         width: 25,
         height: 12,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 4,
+        feather: 3,
         blurIntensity: 16,
         mosaicSize: 12,
         enabled: true,
@@ -92,9 +98,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 85,
         width: 26,
         height: 10,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 4,
+        feather: 3,
         blurIntensity: 14,
         mosaicSize: 10,
         enabled: true,
@@ -110,9 +117,10 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
         y: 42,
         width: 40,
         height: 16,
+        shape: "circle",
         mode: "clone",
         cloneDirection: "auto",
-        feather: 5,
+        feather: 3,
         blurIntensity: 18,
         mosaicSize: 12,
         enabled: true,
@@ -120,6 +128,29 @@ export const WATERMARK_PRESETS: { name: string; boxes: Omit<WatermarkBox, "id">[
     ],
   },
 ];
+
+/**
+ * Computes normalized ellipse inclusion & boundary distance for a local coordinate `(lx, ly)`
+ * within a `[0..bw, 0..bh]` bounding box. Returns `-1` when outside the mask.
+ */
+function getMaskEdgeDistance(
+  lx: number,
+  ly: number,
+  bw: number,
+  bh: number,
+  isCircle: boolean
+): number {
+  if (!isCircle) {
+    return Math.min(lx, bw - 1 - lx, ly, bh - 1 - ly);
+  }
+  const rx = Math.max(1, bw * 0.5);
+  const ry = Math.max(1, bh * 0.5);
+  const nx = (lx + 0.5 - rx) / rx;
+  const ny = (ly + 0.5 - ry) / ry;
+  const r = Math.hypot(nx, ny);
+  if (r > 1.0) return -1;
+  return (1.0 - r) * Math.min(rx, ry);
+}
 
 /**
  * Apply real-time watermark removal to a video frame on a 2D canvas context.
@@ -137,31 +168,39 @@ export function applyWatermarkRemovalToFrame(
     const by = Math.max(0, Math.round((box.y / 100) * height));
     const bw = Math.min(width - bx, Math.round((box.width / 100) * width));
     const bh = Math.min(height - by, Math.round((box.height / 100) * height));
+    const isCircle = box.shape !== "rect";
 
     if (bw <= 2 || bh <= 2) continue;
 
     switch (box.mode) {
       case "clone": {
-        // High-Fidelity Color-Healed Video Texture Patch (0% Blur)
-        applyAdjacentPatchClone(ctx, bx, by, bw, bh, width, height, box.cloneDirection || "auto", box.feather);
+        applyAdjacentPatchClone(
+          ctx,
+          bx,
+          by,
+          bw,
+          bh,
+          width,
+          height,
+          box.cloneDirection || "auto",
+          box.feather,
+          isCircle
+        );
         break;
       }
 
       case "inpaint": {
-        // High-Speed Bilateral Delogo Streamline Inpainting
-        applyDelogoInpaint(ctx, bx, by, bw, bh, width, height, box.feather);
+        applySharpTextureInpaint(ctx, bx, by, bw, bh, width, height, box.feather, isCircle);
         break;
       }
 
       case "blur": {
-        // Hardware Accelerated Soft Gaussian Defocus Camouflage
-        applySoftCamouflage(ctx, bx, by, bw, bh, box.blurIntensity);
+        applySoftCamouflage(ctx, bx, by, bw, bh, box.blurIntensity, isCircle);
         break;
       }
 
       case "mosaic": {
-        // Crisp Pixelation Censoring
-        applyMosaicCensor(ctx, bx, by, bw, bh, box.mosaicSize);
+        applyMosaicCensor(ctx, bx, by, bw, bh, box.mosaicSize, isCircle);
         break;
       }
     }
@@ -169,13 +208,12 @@ export function applyWatermarkRemovalToFrame(
 }
 
 /**
- * High-Fidelity Background-Matched Inpainting:
- * 1. Samples clean background pixels outside the watermark box (zero watermark bleed).
- * 2. Bilateral edge-weighting prevents cross-color bleeding (e.g., white car vs yellow stripe vs black tire).
- * 3. Injects matching camera sensor ISO micro-grain to eliminate flat/blurry patches completely.
- * 4. Hermite smoothstep boundary dissolve ensures 100% invisible edges.
+ * Zero-Blur 4x4 Onion-Peel Texture Synthesis Inpainting:
+ * Builds interior pixels from outermost ring inward using real crisp 4x4 clean texture patches
+ * sampled from the surrounding background ring — ZERO linear interpolation, ZERO radial smear,
+ * ZERO flat color wash. Keeps native pixel sharpness and sensor grain intact.
  */
-function applyDelogoInpaint(
+function applySharpTextureInpaint(
   ctx: CanvasRenderingContext2D,
   bx: number,
   by: number,
@@ -183,177 +221,182 @@ function applyDelogoInpaint(
   bh: number,
   canvasW: number,
   canvasH: number,
-  feather: number
+  feather: number,
+  isCircle: boolean
 ) {
-  const pad = 6; // Generous clean border outside the watermark
-  const sx = Math.max(0, bx - pad);
-  const sy = Math.max(0, by - pad);
-  const sw = Math.min(canvasW - sx, bw + pad * 2);
-  const sh = Math.min(canvasH - sy, bh + pad * 2);
+  const TILE = 4;
+  const ringDepth = Math.min(28, Math.max(12, Math.round(Math.min(bw, bh) * 0.25)));
+  const sx = Math.max(0, bx - ringDepth);
+  const sy = Math.max(0, by - ringDepth);
+  const sw = Math.min(canvasW - sx, bw + ringDepth * 2);
+  const sh = Math.min(canvasH - sy, bh + ringDepth * 2);
 
   const imgData = ctx.getImageData(sx, sy, sw, sh);
   const data = imgData.data;
+  const orig = new Uint8ClampedArray(data);
 
-  // Clean border pixel coordinates
-  const leftX = Math.min(pad - 1, sw - 1);
-  const rightX = Math.max(0, sw - pad);
-  const topY = Math.min(pad - 1, sh - 1);
-  const bottomY = Math.max(0, sh - pad);
+  const localBx = bx - sx;
+  const localBy = by - sy;
 
-  // Extract clean boundary samples
-  const borderTop = new Uint8ClampedArray(sw * 4);
-  const borderBottom = new Uint8ClampedArray(sw * 4);
-  const borderLeft = new Uint8ClampedArray(sh * 4);
-  const borderRight = new Uint8ClampedArray(sh * 4);
-
-  let bgRSum = 0, bgGSum = 0, bgBSum = 0, sampleCount = 0;
-
-  // Top & Bottom clean borders
-  for (let x = 0; x < sw; x++) {
-    const tIdx = (topY * sw + x) * 4;
-    const bIdx = (bottomY * sw + x) * 4;
-    const idx = x * 4;
-
-    borderTop[idx] = data[tIdx];
-    borderTop[idx + 1] = data[tIdx + 1];
-    borderTop[idx + 2] = data[tIdx + 2];
-
-    borderBottom[idx] = data[bIdx];
-    borderBottom[idx + 1] = data[bIdx + 1];
-    borderBottom[idx + 2] = data[bIdx + 2];
-
-    bgRSum += data[tIdx] + data[bIdx];
-    bgGSum += data[tIdx + 1] + data[bIdx + 1];
-    bgBSum += data[tIdx + 2] + data[bIdx + 2];
-    sampleCount += 2;
+  // Track which pixels inside [0..sw, 0..sh] are already known/clean (1) vs masked (0)
+  const known = new Uint8Array(sw * sh);
+  known.fill(1);
+  for (let ly = 0; ly < bh; ly++) {
+    for (let lx = 0; lx < bw; lx++) {
+      if (getMaskEdgeDistance(lx, ly, bw, bh, isCircle) >= 0) {
+        known[(localBy + ly) * sw + (localBx + lx)] = 0;
+      }
+    }
   }
 
-  // Left & Right clean borders
-  for (let y = 0; y < sh; y++) {
-    const lIdx = (y * sw + leftX) * 4;
-    const rIdx = (y * sw + rightX) * 4;
-    const idx = y * 4;
-
-    borderLeft[idx] = data[lIdx];
-    borderLeft[idx + 1] = data[lIdx + 1];
-    borderLeft[idx + 2] = data[lIdx + 2];
-
-    borderRight[idx] = data[rIdx];
-    borderRight[idx + 1] = data[rIdx + 1];
-    borderRight[idx + 2] = data[rIdx + 2];
-
-    bgRSum += data[lIdx] + data[rIdx];
-    bgGSum += data[lIdx + 1] + data[rIdx + 1];
-    bgBSum += data[lIdx + 2] + data[rIdx + 2];
-    sampleCount += 2;
+  // Collect clean candidate 4x4 texture anchors strictly from the outer background ring
+  const candidates: { x: number; y: number; r: number; g: number; b: number }[] = [];
+  const step = Math.max(3, Math.floor(ringDepth / 4));
+  for (let py = 1; py <= sh - TILE - 1; py += step) {
+    for (let px = 1; px <= sw - TILE - 1; px += step) {
+      let clean = true;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      for (let ty = 0; ty < TILE && clean; ty++) {
+        for (let tx = 0; tx < TILE; tx++) {
+          const pIdx = (py + ty) * sw + (px + tx);
+          if (known[pIdx] === 0) {
+            clean = false;
+            break;
+          }
+          const dIdx = pIdx * 4;
+          sumR += orig[dIdx];
+          sumG += orig[dIdx + 1];
+          sumB += orig[dIdx + 2];
+        }
+      }
+      if (clean) {
+        const count = TILE * TILE;
+        candidates.push({
+          x: px,
+          y: py,
+          r: sumR / count,
+          g: sumG / count,
+          b: sumB / count,
+        });
+      }
+    }
   }
 
-  const avgBgR = sampleCount > 0 ? bgRSum / sampleCount : 128;
-  const avgBgG = sampleCount > 0 ? bgGSum / sampleCount : 128;
-  const avgBgB = sampleCount > 0 ? bgBSum / sampleCount : 128;
-
-  // Measure photographic sensor noise variance from clean background
-  let varSum = 0;
-  for (let x = 0; x < sw; x += 3) {
-    const tIdx = (topY * sw + x) * 4;
-    const diff = (data[tIdx] - avgBgR) ** 2 + (data[tIdx + 1] - avgBgG) ** 2 + (data[tIdx + 2] - avgBgB) ** 2;
-    varSum += diff;
+  // Fallback anchor if region touches edge
+  if (candidates.length === 0) {
+    candidates.push({ x: 0, y: 0, r: orig[0], g: orig[1], b: orig[2] });
   }
-  const noiseSigma = Math.min(5, Math.max(1.5, Math.sqrt(varSum / Math.max(1, sw / 3)) * 0.4));
 
-  const fR = Math.max(2, feather);
-  const innerLeft = pad;
-  const innerRight = sw - pad;
-  const innerTop = pad;
-  const innerBottom = sh - pad;
-  const innerW = Math.max(1, innerRight - innerLeft);
-  const innerH = Math.max(1, innerBottom - innerTop);
+  // Order all masked 4x4 blocks inside [bx..bx+bw, by..by+bh] from outer rim inward (onion-peel)
+  const tiles: { lx: number; ly: number; edgeDist: number }[] = [];
+  for (let ly = 0; ly < bh; ly += TILE) {
+    for (let lx = 0; lx < bw; lx += TILE) {
+      const cx = Math.min(bw - 1, lx + (TILE >> 1));
+      const cy = Math.min(bh - 1, ly + (TILE >> 1));
+      let dist = getMaskEdgeDistance(cx, cy, bw, bh, isCircle);
+      if (dist < 0) {
+        let touches = false;
+        for (let ty = 0; ty < TILE && !touches; ty++) {
+          for (let tx = 0; tx < TILE; tx++) {
+            if (lx + tx < bw && ly + ty < bh && getMaskEdgeDistance(lx + tx, ly + ty, bw, bh, isCircle) >= 0) {
+              touches = true;
+              break;
+            }
+          }
+        }
+        if (!touches) continue;
+        dist = 0;
+      }
+      tiles.push({ lx, ly, edgeDist: dist });
+    }
+  }
+  tiles.sort((a, b) => a.edgeDist - b.edgeDist);
 
-  // Inpaint interior pixels matching exact background color and grain
-  for (let y = innerTop; y < innerBottom; y++) {
-    const yRatio = (y - innerTop) / innerH;
-    const dTop = y - innerTop;
-    const dBottom = innerBottom - 1 - y;
+  // Fill tiles from rim inward by copying closest matching real crisp 4x4 texture block + gentle luma alignment
+  for (const tile of tiles) {
+    const pxBase = localBx + tile.lx;
+    const pyBase = localBy + tile.ly;
 
-    const tIdx = y * 4;
-    const lR = borderLeft[tIdx];
-    const lG = borderLeft[tIdx + 1];
-    const lB = borderLeft[tIdx + 2];
+    let nbR = 0;
+    let nbG = 0;
+    let nbB = 0;
+    let nbCount = 0;
+    const yMin = Math.max(0, pyBase - 2);
+    const yMax = Math.min(sh - 1, pyBase + TILE + 1);
+    const xMin = Math.max(0, pxBase - 2);
+    const xMax = Math.min(sw - 1, pxBase + TILE + 1);
 
-    const rR = borderRight[tIdx];
-    const rG = borderRight[tIdx + 1];
-    const rB = borderRight[tIdx + 2];
+    for (let ny = yMin; ny <= yMax; ny++) {
+      for (let nx = xMin; nx <= xMax; nx++) {
+        const kIdx = ny * sw + nx;
+        if (known[kIdx] === 1) {
+          const dIdx = kIdx * 4;
+          nbR += data[dIdx];
+          nbG += data[dIdx + 1];
+          nbB += data[dIdx + 2];
+          nbCount++;
+        }
+      }
+    }
 
-    // Horizontal streamline color compatibility
-    const hDiffSq = (lR - rR) ** 2 + (lG - rG) ** 2 + (lB - rB) ** 2;
-    const hSim = Math.exp(-hDiffSq / (2 * 28 * 28));
+    const avgNbR = nbCount > 0 ? nbR / nbCount : 128;
+    const avgNbG = nbCount > 0 ? nbG / nbCount : 128;
+    const avgNbB = nbCount > 0 ? nbB / nbCount : 128;
 
-    for (let x = innerLeft; x < innerRight; x++) {
-      const xRatio = (x - innerLeft) / innerW;
-      const dLeft = x - innerLeft;
-      const dRight = innerRight - 1 - x;
+    let bestCand = candidates[0];
+    let bestScore = Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      const colorDiff =
+        (c.r - avgNbR) * (c.r - avgNbR) +
+        (c.g - avgNbG) * (c.g - avgNbG) +
+        (c.b - avgNbB) * (c.b - avgNbB);
+      const spatialDist =
+        ((c.x - pxBase) * (c.x - pxBase) + (c.y - pyBase) * (c.y - pyBase)) * 0.08;
+      const score = colorDiff + spatialDist;
+      if (score < bestScore) {
+        bestScore = score;
+        bestCand = c;
+      }
+    }
 
-      const bIdx = x * 4;
-      const tR = borderTop[bIdx];
-      const tG = borderTop[bIdx + 1];
-      const tB = borderTop[bIdx + 2];
+    const adjR = Math.max(-16, Math.min(16, (avgNbR - bestCand.r) * 0.45));
+    const adjG = Math.max(-16, Math.min(16, (avgNbG - bestCand.g) * 0.45));
+    const adjB = Math.max(-16, Math.min(16, (avgNbB - bestCand.b) * 0.45));
 
-      const bR = borderBottom[bIdx];
-      const bG = borderBottom[bIdx + 1];
-      const bB = borderBottom[bIdx + 2];
+    for (let ty = 0; ty < TILE; ty++) {
+      const ly = tile.ly + ty;
+      if (ly >= bh) continue;
+      for (let tx = 0; tx < TILE; tx++) {
+        const lx = tile.lx + tx;
+        if (lx >= bw) continue;
+        const edgeDist = getMaskEdgeDistance(lx, ly, bw, bh, isCircle);
+        if (edgeDist < 0) continue;
 
-      // Vertical streamline color compatibility
-      const vDiffSq = (tR - bR) ** 2 + (tG - bG) ** 2 + (tB - bB) ** 2;
-      const vSim = Math.exp(-vDiffSq / (2 * 28 * 28));
+        const px = localBx + lx;
+        const py = localBy + ly;
+        const pIdx = py * sw + px;
+        const sIdx = ((bestCand.y + ty) * sw + (bestCand.x + tx)) * 4;
+        const dIdx = pIdx * 4;
 
-      // Inverse distance weighting
-      const wH = (1.0 / (Math.min(dLeft, dRight) + 1.0)) * (hSim + 0.05);
-      const wV = (1.0 / (Math.min(dTop, dBottom) + 1.0)) * (vSim + 0.05);
+        const texR = Math.max(0, Math.min(255, orig[sIdx] + adjR));
+        const texG = Math.max(0, Math.min(255, orig[sIdx + 1] + adjG));
+        const texB = Math.max(0, Math.min(255, orig[sIdx + 2] + adjB));
 
-      const hR = (1 - xRatio) * lR + xRatio * rR;
-      const hG = (1 - xRatio) * lG + xRatio * rG;
-      const hB = (1 - xRatio) * lB + xRatio * rB;
-
-      const vR = (1 - yRatio) * tR + yRatio * bR;
-      const vG = (1 - yRatio) * tG + yRatio * bG;
-      const vB = (1 - yRatio) * tB + yRatio * bB;
-
-      const totalW = wH + wV;
-      let targetR = (wH * hR + wV * vR) / totalW;
-      let targetG = (wH * hG + wV * vG) / totalW;
-      let targetB = (wH * hB + wV * vB) / totalW;
-
-      // Photographic sensor micro-grain injection (prevents flat blur/plastic patch)
-      const noise = (((x * 12.9898 + y * 78.233) % 1) - 0.5) * noiseSigma * 2;
-      targetR = Math.max(0, Math.min(255, targetR + noise));
-      targetG = Math.max(0, Math.min(255, targetG + noise));
-      targetB = Math.max(0, Math.min(255, targetB + noise));
-
-      // Cubic Hermite smoothstep at outer rim to dissolve boundary seamlessly
-      const distToEdge = Math.min(dTop, dBottom, dLeft, dRight);
-      const pIdx = (y * sw + x) * 4;
-
-      if (distToEdge < fR) {
-        // Hermite smoothstep curve: 3t^2 - 2t^3
-        const t = distToEdge / fR;
-        const alpha = t * t * (3 - 2 * t);
-
-        // Sample clean outside border pixel for the outer blend (NOT the watermark!)
-        const nearEdgeX = x < innerLeft + fR ? leftX : x > innerRight - fR ? rightX : x;
-        const nearEdgeY = y < innerTop + fR ? topY : y > innerBottom - fR ? bottomY : y;
-        const cleanBorderIdx = (nearEdgeY * sw + nearEdgeX) * 4;
-
-        const cleanR = data[cleanBorderIdx];
-        const cleanG = data[cleanBorderIdx + 1];
-        const cleanB = data[cleanBorderIdx + 2];
-
-        data[pIdx] = Math.round(cleanR * (1 - alpha) + targetR * alpha);
-        data[pIdx + 1] = Math.round(cleanG * (1 - alpha) + targetG * alpha);
-        data[pIdx + 2] = Math.round(cleanB * (1 - alpha) + targetB * alpha);
-      } else {
-        data[pIdx] = Math.round(targetR);
-        data[pIdx + 1] = Math.round(targetG);
-        data[pIdx + 2] = Math.round(targetB);
+        const rimBlend = Math.min(1.5, Math.max(0.5, feather * 0.4));
+        if (edgeDist < rimBlend && nbCount > 0) {
+          const alpha = edgeDist / rimBlend;
+          data[dIdx] = Math.round(avgNbR * (1 - alpha) + texR * alpha);
+          data[dIdx + 1] = Math.round(avgNbG * (1 - alpha) + texG * alpha);
+          data[dIdx + 2] = Math.round(avgNbB * (1 - alpha) + texB * alpha);
+        } else {
+          data[dIdx] = Math.round(texR);
+          data[dIdx + 1] = Math.round(texG);
+          data[dIdx + 2] = Math.round(texB);
+        }
+        known[pIdx] = 1;
       }
     }
   }
@@ -362,7 +405,7 @@ function applyDelogoInpaint(
 }
 
 /**
- * Soft Camouflage: Clips to watermark rectangle and applies a smooth Gaussian blur.
+ * Soft Camouflage: Clips to watermark circle/rectangle and applies Gaussian blur.
  */
 function applySoftCamouflage(
   ctx: CanvasRenderingContext2D,
@@ -370,15 +413,19 @@ function applySoftCamouflage(
   by: number,
   bw: number,
   bh: number,
-  blurIntensity: number
+  blurIntensity: number,
+  isCircle: boolean
 ) {
   ctx.save();
   ctx.beginPath();
-  ctx.rect(bx, by, bw, bh);
+  if (isCircle) {
+    ctx.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+  } else {
+    ctx.rect(bx, by, bw, bh);
+  }
   ctx.clip();
 
   ctx.filter = `blur(${Math.max(4, blurIntensity)}px)`;
-  // Draw slightly expanded region to eliminate dark edge fringes
   ctx.drawImage(
     ctx.canvas,
     Math.max(0, bx - 6),
@@ -394,12 +441,9 @@ function applySoftCamouflage(
 }
 
 /**
- * Photoshop-Grade Seamless Video Patch Clone (Zero Blur):
- * 1. Automatically tests clean surrounding background directions (Above, Below, Left, Right).
- * 2. Never samples off-screen or from the watermark itself (immune to corner bugs).
- * 3. Color-Heals the texture patch by aligning mean color and luminance with the watermark's clean perimeter.
- * 4. Fills the watermark 100% with authentic video texture and applies a 2-3px Hermite outer boundary dissolve.
- * 5. Result: 100% sharp photographic video texture, matching background color, and ZERO blur!
+ * Seamless Color-Healed Video Patch Clone (Zero Blur):
+ * Samples candidate clean patches around the object/watermark, scores background color continuity,
+ * transfers local brightness/color cleanly, and composites strictly inside the circle/ellipse mask.
  */
 function applyAdjacentPatchClone(
   ctx: CanvasRenderingContext2D,
@@ -410,11 +454,11 @@ function applyAdjacentPatchClone(
   canvasW: number,
   canvasH: number,
   direction: "auto" | "above" | "below" | "left" | "right" = "auto",
-  feather: number = 4
+  feather: number = 3,
+  isCircle: boolean = true
 ) {
-  const gap = 4; // slight gap to stay clear of watermark edge
+  const gap = 4;
 
-  // Determine candidate source coordinates and validity
   const candidates: { dir: "above" | "below" | "left" | "right"; x: number; y: number; valid: boolean }[] = [
     { dir: "above", x: bx, y: by - bh - gap, valid: by - bh - gap >= 0 },
     { dir: "below", x: bx, y: by + bh + gap, valid: by + bh + gap + bh <= canvasH },
@@ -422,10 +466,8 @@ function applyAdjacentPatchClone(
     { dir: "right", x: bx + bw + gap, y: by, valid: bx + bw + gap + bw <= canvasW },
   ];
 
-  // If user requested a specific direction and it's valid, use it; otherwise auto-detect best match
   let chosen = direction !== "auto" ? candidates.find((c) => c.dir === direction && c.valid) : null;
 
-  // Extract clean 4px perimeter around the watermark box to measure target background color
   const pad = 4;
   const areaSx = Math.max(0, bx - pad);
   const areaSy = Math.max(0, by - pad);
@@ -440,8 +482,11 @@ function applyAdjacentPatchClone(
     for (let px = 0; px < areaSw; px++) {
       const realX = areaSx + px;
       const realY = areaSy + py;
-      // Only measure clean outer perimeter (pixels outside the watermark box)
-      if (realX < bx || realX >= bx + bw || realY < by || realY >= by + bh) {
+      const lx = realX - bx;
+      const ly = realY - by;
+      const inside =
+        lx >= 0 && lx < bw && ly >= 0 && ly < bh && getMaskEdgeDistance(lx, ly, bw, bh, isCircle) >= 0;
+      if (!inside) {
         const idx = (py * areaSw + px) * 4;
         destR += destData[idx];
         destG += destData[idx + 1];
@@ -456,7 +501,6 @@ function applyAdjacentPatchClone(
   const avgDestB = destCount > 0 ? destB / destCount : 128;
 
   if (!chosen) {
-    // Auto direction scoring: find the candidate whose texture color best matches the destination background
     let bestScore = Infinity;
     let bestCand = candidates.find((c) => c.valid) || candidates[0];
 
@@ -486,11 +530,9 @@ function applyAdjacentPatchClone(
   const srcX = Math.max(0, Math.min(canvasW - bw, chosen.x));
   const srcY = Math.max(0, Math.min(canvasH - bh, chosen.y));
 
-  // Extract authentic photographic texture from the clean source region
   const srcImgData = ctx.getImageData(srcX, srcY, bw, bh);
   const srcData = srcImgData.data;
 
-  // Measure average color of the sampled texture
   let srcR = 0, srcG = 0, srcB = 0, srcCount = 0;
   for (let i = 0; i < srcData.length; i += 16) {
     srcR += srcData[i];
@@ -502,38 +544,44 @@ function applyAdjacentPatchClone(
   const avgSrcG = srcCount > 0 ? srcG / srcCount : 128;
   const avgSrcB = srcCount > 0 ? srcB / srcCount : 128;
 
-  // Color & Lighting Transfer Shift (Photoshop Healing)
   const shiftR = avgDestR - avgSrcR;
   const shiftG = avgDestG - avgSrcG;
   const shiftB = avgDestB - avgSrcB;
 
-  // Blend onto destination: 100% color-healed texture inside, 2-3px Hermite outer transition
-  const blendDist = Math.max(2, Math.min(5, feather || 4));
+  const blendDist = Math.min(2, Math.max(1, feather * 0.5));
+  const rx = Math.max(1, bw * 0.5);
+  const ry = Math.max(1, bh * 0.5);
 
   for (let y = 0; y < bh; y++) {
-    const destLocalY = (by - areaSy) + y;
-    const distY = Math.min(y, bh - 1 - y);
-
+    const destLocalY = by - areaSy + y;
     for (let x = 0; x < bw; x++) {
-      const destLocalX = (bx - areaSx) + x;
-      const distX = Math.min(x, bw - 1 - x);
-      const edgeDist = Math.min(distX, distY);
+      const edgeDist = getMaskEdgeDistance(x, y, bw, bh, isCircle);
+      if (edgeDist < 0) continue;
 
+      const destLocalX = bx - areaSx + x;
       const srcIdx = (y * bw + x) * 4;
       const destIdx = (destLocalY * areaSw + destLocalX) * 4;
 
-      // Color-healed authentic video texture (ZERO BLUR)
       const healedR = Math.max(0, Math.min(255, srcData[srcIdx] + shiftR));
       const healedG = Math.max(0, Math.min(255, srcData[srcIdx + 1] + shiftG));
       const healedB = Math.max(0, Math.min(255, srcData[srcIdx + 2] + shiftB));
 
       if (edgeDist < blendDist) {
-        // Hermite smoothstep blend with clean OUTER video pixels (never the watermark)
         const t = edgeDist / blendDist;
         const alpha = t * t * (3 - 2 * t);
 
-        const cleanOuterX = x < blendDist ? Math.max(0, (bx - areaSx) - 1) : x >= bw - blendDist ? Math.min(areaSw - 1, (bx - areaSx) + bw) : destLocalX;
-        const cleanOuterY = y < blendDist ? Math.max(0, (by - areaSy) - 1) : y >= bh - blendDist ? Math.min(areaSh - 1, (by - areaSy) + bh) : destLocalY;
+        let cleanOuterX: number;
+        let cleanOuterY: number;
+        if (isCircle) {
+          const nx = (x + 0.5 - rx) / rx;
+          const ny = (y + 0.5 - ry) / ry;
+          const r = Math.max(1e-4, Math.hypot(nx, ny));
+          cleanOuterX = Math.max(0, Math.min(areaSw - 1, Math.round(bx - areaSx + rx + (nx / r) * (rx + 2))));
+          cleanOuterY = Math.max(0, Math.min(areaSh - 1, Math.round(by - areaSy + ry + (ny / r) * (ry + 2))));
+        } else {
+          cleanOuterX = x < blendDist ? Math.max(0, bx - areaSx - 1) : x >= bw - blendDist ? Math.min(areaSw - 1, bx - areaSx + bw) : destLocalX;
+          cleanOuterY = y < blendDist ? Math.max(0, by - areaSy - 1) : y >= bh - blendDist ? Math.min(areaSh - 1, by - areaSy + bh) : destLocalY;
+        }
         const cleanIdx = (cleanOuterY * areaSw + cleanOuterX) * 4;
 
         const baseR = destData[cleanIdx];
@@ -555,7 +603,7 @@ function applyAdjacentPatchClone(
 }
 
 /**
- * Crisp Mosaic Censoring: Downscales then upscales nearest-neighbor.
+ * Crisp Mosaic Censoring: Downscales then upscales nearest-neighbor within circle or rect.
  */
 function applyMosaicCensor(
   ctx: CanvasRenderingContext2D,
@@ -563,7 +611,8 @@ function applyMosaicCensor(
   by: number,
   bw: number,
   bh: number,
-  mosaicSize: number
+  mosaicSize: number,
+  isCircle: boolean
 ) {
   const mSize = Math.max(4, mosaicSize);
   const cols = Math.max(1, Math.round(bw / mSize));
@@ -578,8 +627,14 @@ function applyMosaicCensor(
   oCtx.drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, cols, rows);
 
   ctx.save();
+  ctx.beginPath();
+  if (isCircle) {
+    ctx.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+  } else {
+    ctx.rect(bx, by, bw, bh);
+  }
+  ctx.clip();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, cols, rows, bx, by, bw, bh);
   ctx.restore();
 }
-
