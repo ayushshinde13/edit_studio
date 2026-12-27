@@ -1611,11 +1611,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
     <div className="space-y-4">
       {/* File Upload Zone */}
       {toolId !== "blank" && toolId !== "merger" && (
-        <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="p-4 glass-card">
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
-            className="flex items-center justify-between p-3 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors"
+            className="flex items-center justify-between p-3 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
           >
             <div className="flex items-center gap-3">
               <div className="h-7 w-7 rounded-[4px] bg-[#fb6b6a]/10 text-[#fb6b6a] flex items-center justify-center">
@@ -1638,7 +1638,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 )}
               </div>
               <div>
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   {file
                     ? file.name
                     : toolId === "video-to-audio"
@@ -1647,7 +1647,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         ? "Select or drag any song to remove vocals"
                         : "Select or drag an audio file"}
                 </span>
-                <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   {file
                     ? `${formatBytes(file.size)} • Ready for processing`
                     : toolId === "video-to-audio"
@@ -1656,7 +1656,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 </span>
               </div>
             </div>
-            <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] border border-[#e5e7eb] dark:border-[#27272a] px-2 py-0.5 rounded-[4px]">
+            <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] border border-[#e5e7eb] dark:border-[var(--border)] px-2 py-0.5 rounded-[4px]">
               Browser Only
             </span>
             <input
@@ -1670,11 +1670,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       )}
 
       {/* Main Tool Editor Card */}
-      <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <Card className="p-4 glass-card space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)]">
           <div className="flex items-center gap-2">
             <Sliders className="h-4 w-4 text-[#fb6b6a]" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               {toolName} Workspace
             </span>
           </div>
@@ -1724,21 +1724,21 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "vocal-remover" && (
           <div className="space-y-4">
             {isSeparating && (
-              <div className="p-4 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-2">
+              <div className="p-4 rounded-[6px] border glass-subtle space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                  <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-[#fb6b6a] animate-spin" />
                     Separating Vocals & Instrumental
                   </span>
                   <span className="font-mono text-[#fb6b6a]">{separationProgress}%</span>
                 </div>
-                <div className="w-full bg-[#e5e7eb] dark:bg-[#27272a] h-1.5 rounded-full overflow-hidden">
+                <div className="w-full bg-[#e5e7eb] dark:bg-[var(--border)] h-1.5 rounded-full overflow-hidden">
                   <div
                     className="bg-[#fb6b6a] h-full transition-all duration-300"
                     style={{ width: `${separationProgress}%` }}
                   />
                 </div>
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] font-mono">
+                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] font-mono">
                   {separationStage}
                 </p>
               </div>
@@ -1747,17 +1747,17 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             {/* Dual Stem Faders (Vocals vs Music/Karaoke) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Vocal Stem Track */}
-              <div className="p-3.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-3">
+              <div className="p-3.5 rounded-[6px] border glass-subtle space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="h-6 w-6 rounded-[4px] bg-[#fb6b6a]/10 text-[#fb6b6a] flex items-center justify-center">
                       <Mic2 className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                      <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                         Vocals / Acapella
                       </span>
-                      <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         {vocalMuted || vocalVolume === 0 ? "MUTED (Karaoke Mode)" : `${vocalVolume}% Level`}
                       </span>
                     </div>
@@ -1773,7 +1773,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       }}
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${vocalMuted || vocalVolume === 0
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                        : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                         }`}
                     >
                       {vocalMuted || vocalVolume === 0 ? "Muted" : "Mute"}
@@ -1795,17 +1795,17 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
 
               {/* Music / Instrumental Track */}
-              <div className="p-3.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-3">
+              <div className="p-3.5 rounded-[6px] border glass-subtle space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="h-6 w-6 rounded-[4px] bg-[#38bdf8]/10 text-[#38bdf8] flex items-center justify-center">
                       <Music className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                      <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                         Instrumental / Music
                       </span>
-                      <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         {musicMuted ? "MUTED" : `${musicVolume}% Level`}
                       </span>
                     </div>
@@ -1816,7 +1816,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       onClick={() => setMusicMuted(!musicMuted)}
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] border transition-colors ${musicMuted
                         ? "bg-[#38bdf8] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                        : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                         }`}
                     >
                       {musicMuted ? "Muted" : "Mute"}
@@ -1839,12 +1839,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             </div>
 
             {/* Karaoke Key Transpose */}
-            <div className="flex items-center justify-between p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+            <div className="flex items-center justify-between p-3 rounded-[6px] border glass-subtle">
               <div className="space-y-0.5">
-                <Label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <Label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Sing in Your Key (Pitch Transpose)
                 </Label>
-                <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Adjust semitones to fit your vocal range without altering song tempo.
                 </span>
               </div>
@@ -1855,7 +1855,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={() => setPitchSemitones(st)}
                     className={`h-7 px-2 rounded-[3px] border transition-colors ${pitchSemitones === st
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                      : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                       }`}
                   >
                     {st > 0 ? `+${st}` : st}
@@ -1865,10 +1865,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             </div>
 
             {/* Song Notes & Lyrics (PRD Rehearsal Teleprompter & Live Karaoke) */}
-            <div className="p-4 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-3">
+            <div className="p-4 rounded-[6px] border glass-subtle space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                  <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                     <FileText className="h-4 w-4 text-[#fb6b6a]" />
                     Song Notes & Lyrics
                   </span>
@@ -1880,13 +1880,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 </div>
                 <div className="flex items-center gap-2">
                   {showLyricsPanel && syncedLyrics.length > 0 && (
-                    <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-white dark:bg-[#121215]">
+                    <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] p-0.5 bg-white dark:bg-[var(--bg-card)]">
                       <button
                         type="button"
                         onClick={() => setLyricsMode("karaoke")}
                         className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors ${lyricsMode === "karaoke"
                           ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                           }`}
                       >
                         Karaoke Sync
@@ -1896,7 +1896,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         onClick={() => setLyricsMode("edit")}
                         className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsMode === "edit"
                           ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                           }`}
                       >
                         Full / Edit
@@ -1904,13 +1904,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     </div>
                   )}
                   {showLyricsPanel && lyricsData?.hasHindiOption && (
-                    <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-white dark:bg-[#121215]">
+                    <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] p-0.5 bg-white dark:bg-[var(--bg-card)]">
                       <button
                         type="button"
                         onClick={() => handleSwitchScript("hinglish")}
                         className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsScript === "hinglish"
                           ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                           }`}
                       >
                         Hinglish
@@ -1920,7 +1920,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         onClick={() => handleSwitchScript("hindi")}
                         className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer ${lyricsScript === "hindi"
                           ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                           }`}
                       >
                         हिंदी (Hindi)
@@ -1947,7 +1947,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           setIsExportingPdf(false);
                         }
                       }}
-                      className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50"
+                      className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border glass-card text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50"
                       title="Download printable PDF of lyrics"
                     >
                       {isExportingPdf ? (
@@ -1961,7 +1961,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <button
                     type="button"
                     onClick={() => setShowLyricsPanel(!showLyricsPanel)}
-                    className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors cursor-pointer"
+                    className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors cursor-pointer"
                   >
                     {showLyricsPanel ? (
                       <>
@@ -1981,7 +1981,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {/* Quick Online Lyrics Search Bar */}
               <div className="flex items-center gap-1.5">
                 <div className="relative flex-1">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa]" />
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[var(--text-muted)]" />
                   <input
                     type="text"
                     value={lyricsSearchInput}
@@ -1995,7 +1995,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       }
                     }}
                     placeholder="Search song title or artist for real lyrics (e.g. Kesariya, Shape of You, Tum Hi Ho)..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border glass-card text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:border-[#fb6b6a]"
                   />
                 </div>
                 <button
@@ -2038,7 +2038,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {showLyricsPanel ? (
                 <div className="space-y-2">
                   {lyricsMode === "karaoke" && syncedLyrics.length > 0 ? (
-                    <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+                    <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border glass-card">
                       {syncedLyrics.map((line, idx) => {
                         const nextTime = syncedLyrics[idx + 1]?.time ?? Infinity;
                         const isActive = currentTime >= line.time && currentTime < nextTime;
@@ -2048,7 +2048,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             onClick={() => playAudio(line.time)}
                             className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${isActive
                               ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
-                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                              : "text-[#6b7280] dark:text-[var(--text-muted)] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                               }`}
                           >
                             <span>{line.text}</span>
@@ -2063,11 +2063,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       onChange={(e) => setSongNotes(e.target.value)}
                       placeholder="Paste song lyrics, chords, or rehearsal notes here..."
                       rows={7}
-                      className="w-full text-xs font-mono p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
+                      className="w-full text-xs font-mono p-2.5 rounded-[6px] border glass-card text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
                     />
                   )}
 
-                  <div className="flex items-center justify-between pt-1 text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex items-center justify-between pt-1 text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>
                       {syncedLyrics.length > 0
                         ? `${syncedLyrics.length} synchronized lines • tap line to jump`
@@ -2093,7 +2093,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             setIsExportingPdf(false);
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border glass-card text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
                         title="Download formatted printable PDF of these lyrics"
                       >
                         {isExportingPdf ? (
@@ -2118,7 +2118,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           setLyricsCopied(true);
                           setTimeout(() => setLyricsCopied(false), 2000);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border glass-card text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
                       >
                         {lyricsCopied ? (
                           <>
@@ -2138,7 +2138,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               ) : (
                 <p
                   onClick={() => setShowLyricsPanel(true)}
-                  className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[#f4f4f5] transition-colors"
+                  className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[var(--text-primary)] transition-colors"
                 >
                   {songNotes || "No lyrics loaded yet. Click to expand or type song name above to fetch real lyrics."}
                 </p>
@@ -2146,8 +2146,8 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             </div>
 
             {/* One-Click Download Actions */}
-            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-              <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa] block mb-2">
+            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+              <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] block mb-2">
                 Export Vocal Remover Results
               </Label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2189,7 +2189,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Output Audio Format</Label>
+                <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Output Audio Format</Label>
                 <div className="grid grid-cols-5 gap-1.5 mt-1.5">
                   {["mp3", "wav", "aac", "flac", "ogg"].map((fmt) => (
                     <button
@@ -2198,7 +2198,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       onClick={() => setFormat(fmt)}
                       className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${format === fmt
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                         }`}
                     >
                       {fmt}
@@ -2208,7 +2208,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
 
               <div>
-                <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Audio Bitrate (Quality)</Label>
+                <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Audio Bitrate (Quality)</Label>
                 <div className="grid grid-cols-4 gap-1.5 mt-1.5">
                   {["128", "192", "256", "320"].map((br) => (
                     <button
@@ -2217,7 +2217,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       onClick={() => setBitrate(br)}
                       className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${bitrate === br
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                         }`}
                     >
                       {br}k
@@ -2227,16 +2227,16 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
               <div>
-                <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Channel Configuration</Label>
+                <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Channel Configuration</Label>
                 <div className="flex gap-2 mt-1.5">
                   <button
                     type="button"
                     onClick={() => setVideoChannels("stereo")}
                     className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${videoChannels === "stereo"
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                   >
                     Stereo (2.0)
@@ -2246,7 +2246,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={() => setVideoChannels("mono")}
                     className={`flex-1 py-1 text-xs font-mono rounded-[4px] border transition-colors ${videoChannels === "mono"
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                   >
                     Mono (1.0)
@@ -2256,7 +2256,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Volume Boost</Label>
+                  <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Volume Boost</Label>
                   <span className="font-mono text-[#fb6b6a]">{videoVolumeBoost > 0 ? `+${videoVolumeBoost} dB` : "0 dB (Original)"}</span>
                 </div>
                 <Slider
@@ -2311,7 +2311,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             >
               {/* Top Heading + Selection Bracket Label (matches reference UI #1) */}
               <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <Scissors className="h-4 w-4 text-[#fb6b6a]" />
                   <span>Select the part to trim</span>
                 </div>
@@ -2337,11 +2337,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     style={{ left: `${startPct}%`, width: `${Math.max(8, endPct - startPct)}%` }}
                     title="Drag left or right to slide selected trim window"
                   >
-                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#f4f4f5] dark:bg-[#1f1f27] border border-[#e5e7eb] dark:border-[#3f3f46] text-[11px] font-medium lowercase text-[#6b7280] dark:text-[#d4d4d8]">
+                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[var(--border)]" />
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)] text-[11px] font-medium lowercase text-[#6b7280] dark:text-[var(--text-primary)]">
                       {cutterMode}
                     </span>
-                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[#3f3f46]" />
+                    <div className="h-[2px] flex-1 bg-[#d1d5db] dark:bg-[var(--border)]" />
                   </div>
                 </div>
               </div>
@@ -2349,7 +2349,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {/* Interactive Mirrored Waveform Stage with Touch-Friendly Handles & Time Badges */}
               <div
                 ref={cutterWaveRef}
-                className="relative h-32 sm:h-36 bg-[#fbfbfb] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] overflow-visible select-none touch-none cursor-pointer"
+                className="relative h-32 sm:h-36 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] overflow-visible select-none touch-none cursor-pointer"
                 onPointerDown={(e) => {
                   e.preventDefault();
                   try {
@@ -2510,13 +2510,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   className="absolute top-0 bottom-0 w-[1.5px] bg-[#111827] dark:bg-white z-10 pointer-events-none"
                   style={{ left: `${playheadPct}%` }}
                 >
-                  <span className="absolute bottom-2 left-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#111827] text-white dark:bg-[#09090b] dark:text-[#f4f4f5] border border-[#27272a] font-mono text-[10px] leading-none shadow-sm whitespace-nowrap">
+                  <span className="absolute bottom-2 left-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#111827] text-white dark:bg-[var(--bg-secondary)] dark:text-[var(--text-primary)] border border-[#27272a] font-mono text-[10px] leading-none shadow-sm whitespace-nowrap">
                     {formatTime(currentTime)}
                   </span>
                 </div>
 
                 {/* Total Duration Corner Badge */}
-                <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-[3px] bg-white/90 dark:bg-[#121215]/90 border border-[#e5e7eb] dark:border-[#27272a] text-[#111827] dark:text-[#f4f4f5] font-mono text-[10px] leading-none pointer-events-none">
+                <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-[3px] bg-white/90 dark:bg-[var(--bg-card)]/90 border border-[#e5e7eb] dark:border-[var(--border)] text-[#111827] dark:text-[var(--text-primary)] font-mono text-[10px] leading-none pointer-events-none">
                   {formatTime(duration)}
                 </span>
               </div>
@@ -2529,7 +2529,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={togglePlayPause}
                     disabled={isDecoding}
                     aria-label={isPlaying ? "Pause audio" : "Play audio"}
-                    className="h-10 w-10 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] disabled:opacity-50 text-white flex items-center justify-center shadow-sm transition-colors"
+                    className="h-10 w-10 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white flex items-center justify-center shadow-sm transition-colors"
                   >
                     {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
                   </button>
@@ -2553,7 +2553,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <button
                     type="button"
                     onClick={() => setCutterMuted((m) => !m)}
-                    className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                    className="text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors"
                     title={cutterMuted ? "Unmute" : "Mute"}
                   >
                     {cutterMuted || cutterVolume === 0 ? (
@@ -2578,11 +2578,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
 
               {/* Single-Row Control Strip (Mode | Start -/+ | End -/+ | Fade In - fade - Fade Out | Output Format) */}
-              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3 rounded-[6px] border glass-subtle">
                 {/* Mode Toggle: KEEP / REMOVE */}
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">Mode:</span>
-                  <div className="inline-flex rounded-full border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)]">Mode:</span>
+                  <div className="inline-flex rounded-full border glass-card p-0.5">
                     {(["keep", "remove"] as const).map((m) => (
                       <button
                         key={m}
@@ -2590,7 +2590,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         onClick={() => setCutterMode(m)}
                         className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase transition-colors ${cutterMode === m
                           ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                           }`}
                       >
                         {m}
@@ -2601,12 +2601,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                 {/* Start: - [ input ] + */}
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">Start:</span>
-                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)]">Start:</span>
+                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
                     <button
                       type="button"
                       onClick={() => nudgeHandle("start", -0.5)}
-                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-sm font-bold flex items-center justify-center transition-colors"
                     >
                       -
                     </button>
@@ -2625,12 +2625,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           setCurrentTime(clamped);
                         }
                       }}
-                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none"
+                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[var(--bg-card)] text-[#111827] dark:text-[var(--text-primary)] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => nudgeHandle("start", 0.5)}
-                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-sm font-bold flex items-center justify-center transition-colors"
                     >
                       +
                     </button>
@@ -2639,12 +2639,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                 {/* End: - [ input ] + */}
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">End:</span>
-                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)]">End:</span>
+                  <div className="inline-flex items-center rounded-[4px] overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
                     <button
                       type="button"
                       onClick={() => nudgeHandle("end", -0.5)}
-                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-sm font-bold flex items-center justify-center transition-colors"
                     >
                       -
                     </button>
@@ -2662,12 +2662,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           setTrimEnd(clamped);
                         }
                       }}
-                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[#121215] text-[#111827] dark:text-[#f4f4f5] focus:outline-none"
+                      className="w-20 h-7 px-1.5 text-center font-mono text-xs bg-white dark:bg-[var(--bg-card)] text-[#111827] dark:text-[var(--text-primary)] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => nudgeHandle("end", 0.5)}
-                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-sm font-bold flex items-center justify-center transition-colors"
+                      className="h-7 w-7 bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-sm font-bold flex items-center justify-center transition-colors"
                     >
                       +
                     </button>
@@ -2685,9 +2685,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         setFadeInDuration(Number(e.target.value));
                         setFadeIn(true);
                       }}
-                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeIn
-                        ? "text-[#111827] dark:text-[#f4f4f5]"
-                        : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                      className={`h-6 px-1 rounded-[4px] border glass-card text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeIn
+                        ? "text-[#111827] dark:text-[var(--text-primary)]"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)] opacity-60"
                         }`}
                     >
                       {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
@@ -2697,7 +2697,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       ))}
                     </select>
                   </div>
-                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                     - fade -
                   </span>
                   <div className="flex items-center gap-1" title="Fade Out duration (up to 5s)">
@@ -2709,9 +2709,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         setFadeOutDuration(Number(e.target.value));
                         setFadeOut(true);
                       }}
-                      className={`h-6 px-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeOut
-                        ? "text-[#111827] dark:text-[#f4f4f5]"
-                        : "text-[#6b7280] dark:text-[#a1a1aa] opacity-60"
+                      className={`h-6 px-1 rounded-[4px] border glass-card text-[11px] font-mono focus:outline-none focus:border-[#fb6b6a] ${fadeOut
+                        ? "text-[#111827] dark:text-[var(--text-primary)]"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)] opacity-60"
                         }`}
                     >
                       {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((sec) => (
@@ -2725,13 +2725,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                 {/* Output Format Selector */}
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa]">
+                  <span className="text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)]">
                     Output Format
                   </span>
                   <select
                     value={format}
                     onChange={(e) => setFormat(e.target.value)}
-                    className="h-7 px-2 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-xs font-mono uppercase text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
+                    className="h-7 px-2 rounded-[4px] border glass-card text-xs font-mono uppercase text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:border-[#fb6b6a]"
                   >
                     <option value="mp3">MP3</option>
                     <option value="wav">WAV</option>
@@ -2744,11 +2744,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 <div className="flex-1 w-full space-y-2">
                   {(isDecoding || isExporting) && (
                     <div className="space-y-1 max-w-md">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                         <span>{isDecoding ? "Loading waveform..." : "Exporting audio..."}</span>
                         <span>{isDecoding ? "..." : `${cutterExportProgress}%`}</span>
                       </div>
-                      <div className="w-full h-3.5 rounded-[4px] bg-[#f4f4f5] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden">
+                      <div className="w-full h-3.5 rounded-[4px] bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)] overflow-hidden">
                         <div
                           className="h-full bg-[#fb6b6a] transition-all duration-200 flex items-center justify-center text-[9px] font-mono font-semibold text-white"
                           style={{ width: `${isDecoding ? 45 : Math.max(10, cutterExportProgress)}%` }}
@@ -2758,7 +2758,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       </div>
                     </div>
                   )}
-                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                  <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                     Click and drag the handles to define the part you want to {cutterMode}. Fine tune your selection using your keyboard&apos;s arrow keys or input boxes above. When you are ready, press Crop!
                   </p>
                 </div>
@@ -2781,7 +2781,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "converter" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Output Audio Format</Label>
+              <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Output Audio Format</Label>
               <div className="grid grid-cols-5 gap-1.5 mt-1.5">
                 {["mp3", "wav", "aac", "flac", "ogg"].map((fmt) => (
                   <button
@@ -2790,7 +2790,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={() => setFormat(fmt)}
                     className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${format === fmt
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                   >
                     {fmt}
@@ -2800,7 +2800,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             </div>
 
             <div>
-              <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Bitrate Quality</Label>
+              <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Bitrate Quality</Label>
               <div className="grid grid-cols-4 gap-1.5 mt-1.5">
                 {["128", "192", "256", "320"].map((br) => (
                   <button
@@ -2809,7 +2809,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={() => setBitrate(br)}
                     className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${bitrate === br
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                      : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                   >
                     {br}k
@@ -2827,10 +2827,10 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <Label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <Label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Audio Tracks to Merge ({mergeFiles.length})
                 </Label>
-                <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Add 2 or more songs to join sequentially with smooth crossfades.
                 </span>
               </div>
@@ -2848,7 +2848,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             </div>
 
             {mergeFiles.length === 0 ? (
-              <label className="block p-6 text-center rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer hover:border-[#fb6b6a] transition-colors">
+              <label className="block p-6 text-center rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer hover:border-[#fb6b6a] transition-colors">
                 <input
                   type="file"
                   multiple
@@ -2856,11 +2856,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   onChange={handleAddMergeFile}
                   className="hidden"
                 />
-                <Layers className="h-6 w-6 text-[#6b7280] dark:text-[#a1a1aa] mx-auto mb-1.5" />
-                <span className="text-xs text-[#111827] dark:text-[#f4f4f5] font-medium block">
+                <Layers className="h-6 w-6 text-[#6b7280] dark:text-[var(--text-muted)] mx-auto mb-1.5" />
+                <span className="text-xs text-[#111827] dark:text-[var(--text-primary)] font-medium block">
                   Click or drag audio tracks here to merge
                 </span>
-                <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5 block">
+                <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5 block">
                   Supports multiple MP3, WAV, AAC, FLAC files.
                 </span>
               </label>
@@ -2878,17 +2878,17 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     return (
                       <div
                         key={`${f.name}_${idx}`}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] gap-2"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-[6px] border glass-subtle gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <span className="font-mono text-[10px] text-[#fb6b6a] px-1.5 py-0.5 rounded bg-[#fb6b6a]/10 font-bold shrink-0">
                             #{idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <span className="text-xs text-[#111827] dark:text-[#f4f4f5] font-medium truncate block">
+                            <span className="text-xs text-[#111827] dark:text-[var(--text-primary)] font-medium truncate block">
                               {f.name}
                             </span>
-                            <div className="flex items-center gap-2 text-[10px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+                            <div className="flex items-center gap-2 text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                               <span>{formatBytes(f.size)}</span>
                               {dur > 0 && (
                                 <>
@@ -2940,9 +2940,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             )}
 
             {/* Crossfade Settings */}
-            <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-1">
+            <div className="p-3 rounded-[6px] border glass-subtle space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Crossfade Overlap Duration</Label>
+                <Label className="text-xs text-[#111827] dark:text-[var(--text-primary)]">Crossfade Overlap Duration</Label>
                 <span className="font-mono text-[#fb6b6a] font-semibold">{crossfadeSecs}s</span>
               </div>
               <Slider
@@ -2956,21 +2956,21 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 }}
                 className="mt-1"
               />
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block pt-0.5">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block pt-0.5">
                 Smoothly blends the ending of each track into the beginning of the next track.
               </span>
             </div>
 
             {/* Estimated Wait Time Banner */}
             {mergeFiles.length > 0 && (
-              <div className="flex items-center justify-between p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-xs">
+              <div className="flex items-center justify-between p-3 rounded-[6px] border glass-subtle text-xs">
                 <div className="flex items-center gap-2.5">
                   <Clock className="h-4 w-4 text-[#fb6b6a] shrink-0" />
                   <div>
-                    <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] block">
+                    <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] block">
                       Estimated Processing Wait Time: ~{getEstimatedWaitText(mergeFiles)}
                     </span>
-                    <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block">
+                    <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block">
                       {mergeFiles.length} tracks ({formatBytes(mergeFiles.reduce((acc, f) => acc + f.size, 0))}) • 100% processed securely in your browser.
                     </span>
                   </div>
@@ -2983,32 +2983,32 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
             {/* Live Progress & Wait Timer (Active while merging) */}
             {isMerging && (
-              <div className="p-4 rounded-[6px] border border-[#fb6b6a]/40 bg-[#fb6b6a]/5 dark:bg-[#fb6b6a]/10 space-y-3 animate-in fade-in">
+              <div className="p-4 rounded-[6px] border border-[#fb6b6a]/40 bg-[#fb6b6a]/5 dark:bg-[var(--bg-burgundy)] space-y-3 animate-in fade-in">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                   <div className="flex items-center gap-2">
                     <Loader2 className="h-4 w-4 text-[#fb6b6a] animate-spin" />
-                    <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                       Merging Audio Tracks in Progress...
                     </span>
                   </div>
                   <div className="flex items-center gap-2 font-mono text-[11px] text-[#fb6b6a] font-bold">
-                    <span className="bg-white dark:bg-[#18181c] px-2 py-0.5 rounded border border-[#fb6b6a]/30">
+                    <span className="bg-white dark:bg-[var(--bg-elevated)] px-2 py-0.5 rounded border border-[#fb6b6a]/30">
                       ⏱️ Expected Wait: {getEstimatedWaitText(mergeFiles)}
                     </span>
-                    <span className="bg-white dark:bg-[#18181c] px-2 py-0.5 rounded border border-[#fb6b6a]/30">
+                    <span className="bg-white dark:bg-[var(--bg-elevated)] px-2 py-0.5 rounded border border-[#fb6b6a]/30">
                       ⏳ Elapsed: {formatTime(mergeElapsedTime)}
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-[#e5e7eb] dark:bg-[#27272a] h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-[#e5e7eb] dark:bg-[var(--border)] h-2 rounded-full overflow-hidden">
                   <div
                     className="bg-[#fb6b6a] h-full transition-all duration-300 rounded-full"
                     style={{ width: `${mergeProgress}%` }}
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span className="truncate max-w-[280px] sm:max-w-md font-mono">{mergeStage}</span>
                   <span className="font-mono font-bold text-[#fb6b6a]">{mergeProgress}%</span>
                 </div>
@@ -3021,7 +3021,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 text-[#10b981]">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                       All Tracks Merged Successfully!
                     </span>
                   </div>
@@ -3031,14 +3031,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                 </div>
 
                 {/* Interactive Merged Audio Track Waveform */}
-                <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
+                <div className="p-3 rounded-[6px] border glass-card space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div className="flex items-center gap-2">
                       <AudioLines className="h-3.5 w-3.5 text-[#10b981]" />
-                      <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                      <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                         Merged Audio Track
                       </span>
-                      <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                         ({mergeFiles.length} tracks joined)
                       </span>
                     </div>
@@ -3049,7 +3049,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                   {/* Track Segment Timeline Bar */}
                   {mergedTrackSegments.length > 0 && (
-                    <div className="relative h-5 w-full rounded-[4px] bg-[#fbfbfb] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden flex items-center">
+                    <div className="relative h-5 w-full rounded-[4px] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)] overflow-hidden flex items-center">
                       {mergedTrackSegments.map((seg) => (
                         <button
                           key={`seg-${seg.idx}`}
@@ -3059,7 +3059,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             playAudio(seg.startSec);
                           }}
                           title={`Jump to #${seg.idx + 1} ${seg.name} (${formatTime(seg.startSec)})`}
-                          className="absolute top-0 bottom-0 flex items-center px-1.5 text-[9px] font-mono truncate border-r border-[#fb6b6a]/40 hover:bg-[#10b981]/15 transition-colors text-[#6b7280] dark:text-[#a1a1aa]"
+                          className="absolute top-0 bottom-0 flex items-center px-1.5 text-[9px] font-mono truncate border-r border-[#fb6b6a]/40 hover:bg-[#10b981]/15 transition-colors text-[#6b7280] dark:text-[var(--text-muted)]"
                           style={{
                             left: `${seg.startPct}%`,
                             width: `${Math.min(100 - seg.startPct, seg.widthPct)}%`,
@@ -3074,7 +3074,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                   {/* Scrubbable Waveform Track (Explicit height + crisp SVG bars) */}
                   <div
-                    className="relative w-full rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] overflow-hidden select-none cursor-pointer touch-none"
+                    className="relative w-full rounded-[6px] border glass-subtle overflow-hidden select-none cursor-pointer touch-none"
                     style={{ height: "96px", minHeight: "96px" }}
                     onPointerDown={(e) => {
                       e.currentTarget.setPointerCapture(e.pointerId);
@@ -3164,7 +3164,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Click or drag anywhere on the waveform to scrub the merged track</span>
                     <span>Crossfade: {crossfadeSecs}s</span>
                   </div>
@@ -3195,12 +3195,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       setCurrentTime(0);
                       playAudio(0);
                     }}
-                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a]"
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[var(--border)]"
                   >
                     <RotateCcw className="h-3.5 w-3.5 mr-1" />
                     Restart
                   </Button>
-                  <div className="inline-flex items-center rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] p-0.5 h-8">
+                  <div className="inline-flex items-center rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] bg-white dark:bg-[var(--bg-elevated)] p-0.5 h-8">
                     {(["mp3", "wav"] as const).map((fmtOpt) => (
                       <button
                         key={fmtOpt}
@@ -3209,7 +3209,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         onClick={() => setFormat(fmtOpt)}
                         className={`px-2 h-full text-[10px] font-mono uppercase rounded-[4px] transition-colors ${format.toLowerCase() === fmtOpt
                           ? "bg-[#10b981] text-white font-bold"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-white"
                           }`}
                       >
                         {fmtOpt}
@@ -3243,7 +3243,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             <Button
               onClick={() => executeMerge(false)}
               disabled={isMerging || mergeFiles.length < 2}
-              className="w-full h-10 bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-xs font-semibold rounded-[6px] flex items-center justify-center gap-2 transition-all shadow-sm"
+              className="w-full h-10 bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-xs font-semibold rounded-[6px] flex items-center justify-center gap-2 transition-all shadow-sm"
             >
               {isMerging ? (
                 <>
@@ -3269,7 +3269,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Target Bitrate</Label>
+                <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Target Bitrate</Label>
                 <div className="grid grid-cols-4 gap-1.5 mt-1.5">
                   {["64", "96", "128", "160"].map((br) => (
                     <button
@@ -3278,7 +3278,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       onClick={() => setCompressBitrate(br)}
                       className={`py-1 text-xs font-mono rounded-[4px] border transition-colors ${compressBitrate === br
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                         }`}
                     >
                       {br}k
@@ -3289,7 +3289,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Compression Ratio</Label>
+                  <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Compression Ratio</Label>
                   <span className="font-mono text-[#fb6b6a] font-semibold">~{compressionRatio}% smaller</span>
                 </div>
                 <Slider
@@ -3303,16 +3303,16 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
             </div>
 
-            <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between text-xs">
+            <div className="p-3 rounded-[6px] border glass-subtle flex items-center justify-between text-xs">
               <div>
-                <span className="text-[#6b7280] dark:text-[#a1a1aa] block text-[10px]">Estimated Output Weight</span>
-                <span className="font-mono text-sm font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <span className="text-[#6b7280] dark:text-[var(--text-muted)] block text-[10px]">Estimated Output Weight</span>
+                <span className="font-mono text-sm font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   {file ? formatBytes(Math.round(file.size * (1 - compressionRatio / 100))) : "1.2 MB"}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[#6b7280] dark:text-[#a1a1aa] block text-[10px]">Original Size</span>
-                <span className="font-mono text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="text-[#6b7280] dark:text-[var(--text-muted)] block text-[10px]">Original Size</span>
+                <span className="font-mono text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   {file ? formatBytes(file.size) : "4.8 MB"}
                 </span>
               </div>
@@ -3326,7 +3326,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "speed" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#111827] dark:text-[#f4f4f5]">Speed Factor</span>
+              <span className="text-[#111827] dark:text-[var(--text-primary)]">Speed Factor</span>
               <span className="font-mono text-[#fb6b6a] font-semibold">{speedVal.toFixed(2)}x</span>
             </div>
             <Slider
@@ -3339,7 +3339,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2">
                 <Switch checked={preservePitch} onCheckedChange={setPreservePitch} />
-                <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Preserve Pitch</Label>
+                <Label className="text-xs text-[#111827] dark:text-[var(--text-primary)]">Preserve Pitch</Label>
               </div>
               <div className="flex gap-1 font-mono text-[11px]">
                 {[0.75, 1.0, 1.25, 1.5].map((s) => (
@@ -3348,7 +3348,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onClick={() => setSpeedVal(s)}
                     className={`px-1.5 py-0.5 rounded-[3px] border ${speedVal === s
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                      : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                       }`}
                   >
                     {s}x
@@ -3365,7 +3365,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "volume" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#111827] dark:text-[#f4f4f5]">Gain Adjustment</span>
+              <span className="text-[#111827] dark:text-[var(--text-primary)]">Gain Adjustment</span>
               <span className="font-mono text-[#fb6b6a] font-semibold">
                 {gainDb > 0 ? `+${gainDb} dB` : `${gainDb} dB`}
               </span>
@@ -3379,7 +3379,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
             />
             <div className="flex items-center gap-2 pt-1">
               <Switch checked={normalize} onCheckedChange={setNormalize} />
-              <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Peak Normalization</Label>
+              <Label className="text-xs text-[#111827] dark:text-[var(--text-primary)]">Peak Normalization</Label>
             </div>
           </div>
         )}
@@ -3390,7 +3390,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "blank" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#111827] dark:text-[#f4f4f5]">Silence Length</span>
+              <span className="text-[#111827] dark:text-[var(--text-primary)]">Silence Length</span>
               <span className="font-mono text-[#fb6b6a] font-semibold">{silenceDuration}s</span>
             </div>
             <Slider
@@ -3416,7 +3416,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
           return (
             <div className="space-y-4">
               {/* Mode Switcher Tabs */}
-              <div className="flex items-center gap-1.5 p-1 bg-[#f4f4f5] dark:bg-[#18181c] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] text-xs">
+              <div className="flex items-center gap-1.5 p-1 bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] text-xs">
                 {[
                   { id: "point", label: "Split Point" },
                   { id: "equal", label: "Equal Parts" },
@@ -3431,7 +3431,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     }}
                     className={`flex-1 py-1.5 rounded-[4px] font-medium transition-colors ${splitMode === m.id
                       ? "bg-[#fb6b6a] text-white"
-                      : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                      : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                       }`}
                   >
                     {m.label}
@@ -3440,9 +3440,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               </div>
 
               {splitMode === "point" ? (
-                <div className="rounded-[8px] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden bg-white dark:bg-[#121215]">
+                <div className="rounded-[8px] overflow-hidden glass-card">
                   {/* Top Vinyl Preview Stage + Scrub Bar */}
-                  <div className="bg-[#fbfbfb] dark:bg-[#09090b] px-4 pt-6 pb-4 space-y-5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="bg-[#fbfbfb] dark:bg-[var(--bg-secondary)] px-4 pt-6 pb-4 space-y-5 border-b border-[#e5e7eb] dark:border-[var(--border)]">
                     {/* Centered Vinyl Record Disc */}
                     <div className="flex justify-center">
                       <div
@@ -3469,7 +3469,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           setSplitActiveClip(null);
                           togglePlayPause();
                         }}
-                        className="h-7 w-7 rounded-full flex items-center justify-center text-[#111827] dark:text-[#f4f4f5] hover:text-[#fb6b6a] transition-colors disabled:opacity-40 shrink-0"
+                        className="h-7 w-7 rounded-full flex items-center justify-center text-[#111827] dark:text-[var(--text-primary)] hover:text-[#fb6b6a] transition-colors disabled:opacity-40 shrink-0"
                         title={isPlaying ? "Pause" : "Play"}
                       >
                         {isPlaying && splitActiveClip === null ? (
@@ -3479,7 +3479,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         )}
                       </button>
 
-                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[#a1a1aa] tabular-nums shrink-0">
+                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] tabular-nums shrink-0">
                         {formatTime(currentTime)}
                       </span>
 
@@ -3498,19 +3498,19 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         />
                       </div>
 
-                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[#a1a1aa] tabular-nums shrink-0">
+                      <span className="font-mono text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] tabular-nums shrink-0">
                         {formatTime(duration)}
                       </span>
                     </div>
                   </div>
 
                   {/* Middle Split Point Slider + Floating Timestamp Pill */}
-                  <div className="px-4 py-5 space-y-5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="px-4 py-5 space-y-5 border-b border-[#e5e7eb] dark:border-[var(--border)]">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-[#fb6b6a]">
                         Split Point
                       </span>
-                      <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      <span className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                         2 Clips
                       </span>
                     </div>
@@ -3540,7 +3540,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   </div>
 
                   {/* Audio 1 & Audio 2 Clip Rows */}
-                  <div className="divide-y divide-[#e5e7eb] dark:divide-[#27272a]">
+                  <div className="divide-y divide-[#e5e7eb] dark:divide-[var(--border)]">
                     {[
                       {
                         idx: 0 as const,
@@ -3561,13 +3561,13 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                       return (
                         <div
                           key={clip.label}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 hover:bg-[#fbfbfb] dark:hover:bg-[#18181c]/70 transition-colors"
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 hover:bg-[#fbfbfb] dark:hover:bg-[var(--bg-elevated)]/70 transition-colors"
                         >
                           <div className="flex items-center gap-2 text-xs">
                             <span className="font-semibold text-[#fb6b6a]">
                               {clip.label}
                             </span>
-                            <span className="font-mono text-[#111827] dark:text-[#f4f4f5] tabular-nums">
+                            <span className="font-mono text-[#111827] dark:text-[var(--text-primary)] tabular-nums">
                               {formatTime(clip.startSec)} - {formatTime(clip.endSec)}
                             </span>
                           </div>
@@ -3581,7 +3581,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                                 handleSplitSingleDownload(clip.startSec, clip.endSec, "mp3", clip.tag)
                               }
                               title={`Download ${clip.label.replace(":", "")} as MP3`}
-                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
                             >
                               <Download className="h-3 w-3 mr-1" />
                               MP3
@@ -3594,7 +3594,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                                 handleSplitSingleDownload(clip.startSec, clip.endSec, "wav", clip.tag)
                               }
                               title={`Download ${clip.label.replace(":", "")} as WAV`}
-                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                              className="h-7 px-2.5 text-[11px] font-mono border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
                             >
                               <Download className="h-3 w-3 mr-1" />
                               WAV
@@ -3610,7 +3610,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                                   playAudio(clip.startSec, clip.idx);
                                 }
                               }}
-                              className="h-7 px-5 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] text-white text-xs font-semibold"
+                              className="h-7 px-5 rounded-full bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
                             >
                               {isClipPlaying ? "Pause" : "Play"}
                             </Button>
@@ -3623,7 +3623,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               ) : splitMode === "equal" ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#111827] dark:text-[#f4f4f5]">Number of Equal Segments</span>
+                    <span className="text-[#111827] dark:text-[var(--text-primary)]">Number of Equal Segments</span>
                     <span className="font-mono text-[#fb6b6a] font-semibold">{equalParts} Parts (~{(duration / equalParts).toFixed(1)}s each)</span>
                   </div>
                   <Slider
@@ -3638,7 +3638,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     {Array.from({ length: equalParts }).map((_, idx) => (
                       <div
                         key={idx}
-                        className="flex-1 py-1 text-center rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]"
+                        className="flex-1 py-1 text-center rounded-[3px] border glass-subtle text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]"
                       >
                         Part {idx + 1}
                       </div>
@@ -3648,7 +3648,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#111827] dark:text-[#f4f4f5]">Silence Threshold</span>
+                    <span className="text-[#111827] dark:text-[var(--text-primary)]">Silence Threshold</span>
                     <span className="font-mono text-[#fb6b6a] font-semibold">{silenceThresholdDb} dB</span>
                   </div>
                   <Slider
@@ -3659,7 +3659,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     onValueChange={(v) => setSilenceThresholdDb(v[0])}
                   />
                   <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-[#111827] dark:text-[#f4f4f5]">Min Silence Duration</span>
+                    <span className="text-[#111827] dark:text-[var(--text-primary)]">Min Silence Duration</span>
                     <span className="font-mono text-[#fb6b6a] font-semibold">{silenceMinSeconds}s</span>
                   </div>
                   <Slider
@@ -3673,11 +3673,11 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               )}
 
               {/* All Download Options: Format, Quality, Individual MP3/WAV & ZIP */}
-              <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-3">
+              <div className="p-3 rounded-[6px] border glass-subtle space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-xs">
                     <FolderArchive className="h-3.5 w-3.5 text-[#fb6b6a] shrink-0" />
-                    <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                       Download Split Tracks
                     </span>
                     {isExporting && (
@@ -3689,7 +3689,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
                   {/* Output Format & Bitrate Options (used for ZIP archive) */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center rounded-[5px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5 h-7">
+                    <div className="inline-flex items-center rounded-[5px] border glass-card p-0.5 h-7">
                       {(["mp3", "wav"] as const).map((fmtOpt) => (
                         <button
                           key={`split-fmt-${fmtOpt}`}
@@ -3698,7 +3698,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                           onClick={() => setFormat(fmtOpt)}
                           className={`px-2 h-full text-[10px] font-mono uppercase rounded-[3px] transition-colors ${format.toLowerCase() === fmtOpt
                             ? "bg-[#fb6b6a] text-white font-bold"
-                            : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                            : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-white"
                             }`}
                         >
                           {fmtOpt}
@@ -3707,7 +3707,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     </div>
 
                     {format.toLowerCase() !== "wav" && (
-                      <div className="inline-flex items-center rounded-[5px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-0.5 h-7">
+                      <div className="inline-flex items-center rounded-[5px] border glass-card p-0.5 h-7">
                         {["128", "192", "320"].map((kbpsOpt) => (
                           <button
                             key={`split-kbps-${kbpsOpt}`}
@@ -3716,7 +3716,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                             onClick={() => setBitrate(kbpsOpt)}
                             className={`px-2 h-full text-[10px] font-mono rounded-[3px] transition-colors ${bitrate === kbpsOpt
                               ? "bg-[#fb6b6a] text-white font-bold"
-                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                              : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-white"
                               }`}
                           >
                             {kbpsOpt}k
@@ -3734,7 +3734,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     variant="outline"
                     disabled={isDecoding || isExporting || !decodedBuffer}
                     onClick={() => handleSplitDownloadAll("mp3")}
-                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
                   >
                     <Download className="h-3.5 w-3.5 mr-1.5" />
                     Download All (MP3)
@@ -3744,7 +3744,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     variant="outline"
                     disabled={isDecoding || isExporting || !decodedBuffer}
                     onClick={() => handleSplitDownloadAll("wav")}
-                    className="h-8 text-xs border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                    className="h-8 text-xs border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
                   >
                     <Download className="h-3.5 w-3.5 mr-1.5" />
                     Download All (WAV)
@@ -3753,14 +3753,14 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     size="sm"
                     disabled={isDecoding || isExporting || !decodedBuffer}
                     onClick={() => handleExport()}
-                    className="h-8 text-xs bg-[#fb6b6a] hover:bg-[#ea5857] text-white"
+                    className="h-8 text-xs bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white"
                   >
                     <FolderArchive className="h-3.5 w-3.5 mr-1.5" />
                     {`Download ZIP (${format.toLowerCase() === "wav" ? "WAV" : "MP3"})`}
                   </Button>
                 </div>
 
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Download individual clips in MP3 or WAV, export all clips at once, or bundle every split track into a single ZIP archive.
                 </p>
               </div>
@@ -3774,9 +3774,9 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
         {toolId === "mix" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#111827] dark:text-[#f4f4f5]">Multi-Track Overlays</span>
+              <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)]">Multi-Track Overlays</span>
               <label className="cursor-pointer">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] transition-colors">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border glass-subtle text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] transition-colors">
                   <Plus className="h-3 w-3 text-[#fb6b6a]" />
                   Add Track Layer
                 </span>
@@ -3809,12 +3809,12 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               {mixTracks.map((trk, idx) => (
                 <div
                   key={trk.id}
-                  className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] space-y-2"
+                  className="p-3 rounded-[6px] border glass-subtle space-y-2"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <Music className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                      <span className="font-medium text-[#111827] dark:text-[#f4f4f5] truncate max-w-[180px] sm:max-w-xs">
+                      <span className="font-medium text-[#111827] dark:text-[var(--text-primary)] truncate max-w-[180px] sm:max-w-xs">
                         {trk.file ? trk.file.name : trk.name}
                       </span>
                     </div>
@@ -3828,7 +3828,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         }
                         className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${trk.muted
                           ? "bg-red-500 text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                           }`}
                       >
                         Mute
@@ -3842,7 +3842,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                         }
                         className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${trk.solo
                           ? "bg-[#38bdf8] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                           }`}
                       >
                         Solo
@@ -3862,7 +3862,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div className="space-y-1">
                       <div className="flex justify-between text-[10px]">
-                        <span className="text-[#6b7280] dark:text-[#a1a1aa]">Volume Level</span>
+                        <span className="text-[#6b7280] dark:text-[var(--text-muted)]">Volume Level</span>
                         <span className="font-mono text-[#fb6b6a]">{trk.volume}%</span>
                       </div>
                       <Slider
@@ -3879,7 +3879,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
                     </div>
                     <div className="space-y-1">
                       <div className="flex justify-between text-[10px]">
-                        <span className="text-[#6b7280] dark:text-[#a1a1aa]">Time Offset</span>
+                        <span className="text-[#6b7280] dark:text-[var(--text-muted)]">Time Offset</span>
                         <span className="font-mono text-[#fb6b6a]">{trk.offset.toFixed(1)}s</span>
                       </div>
                       <Slider
@@ -3903,7 +3903,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
 
         {/* Player Transport Bar */}
         {toolId !== "blank" && toolId !== "cutter" && !(toolId === "split" && splitMode === "point") && (
-          <div className="flex items-center justify-between pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="flex items-center justify-between pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)]">
             <div className="flex items-center gap-2">
               <Button
                 size="icon"
@@ -3924,7 +3924,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </Button>
-              <span className="font-mono text-xs text-[#6b7280] dark:text-[#a1a1aa] ml-2">
+              <span className="font-mono text-xs text-[#6b7280] dark:text-[var(--text-muted)] ml-2">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
               {isDecoding && (

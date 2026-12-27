@@ -780,15 +780,15 @@ export default function MakeCollagePage() {
       />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Grid className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Photo Collage Maker
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Choose Grid or Scrapbook Templates, pick aspect ratios, drop photos into slots, pan/zoom crops, and export in HD.
           </p>
         </div>
@@ -814,7 +814,7 @@ export default function MakeCollagePage() {
               Shuffle
             </Button>
           )}
-          <div className="flex items-center border border-[#e5e7eb] dark:border-[#27272a] rounded-[6px] overflow-hidden h-8">
+          <div className="flex items-center border border-[#e5e7eb] dark:border-[var(--border)] rounded-[6px] overflow-hidden h-8">
             {(["png", "jpeg"] as const).map((fmt) => (
               <button
                 key={fmt}
@@ -823,7 +823,7 @@ export default function MakeCollagePage() {
                 className={`px-2 h-full text-[10px] font-mono uppercase transition-colors ${
                   exportFormat === fmt
                     ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                    : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fbfbfb] dark:hover:bg-[#18181c]"
+                    : "text-[#6b7280] dark:text-[var(--text-muted)] hover:bg-[#fbfbfb] dark:hover:bg-[var(--bg-elevated)]"
                 }`}
               >
                 {fmt}
@@ -858,13 +858,13 @@ export default function MakeCollagePage() {
                 handleBatchFiles(e.dataTransfer.files);
               }
             }}
-            className={`p-4 border bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[480px] transition-colors ${
+            className={`p-4 border bg-white dark:bg-[var(--bg-card)] flex flex-col items-center justify-center min-h-[480px] transition-colors ${
               isDraggingOverStage
                 ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
-                : "border-[#e5e7eb] dark:border-[#27272a]"
+                : "border-[#e5e7eb] dark:border-[var(--border)]"
             }`}
           >
-            <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
               <canvas
                 ref={canvasRef}
                 onPointerDown={handleCanvasPointerDown}
@@ -878,9 +878,9 @@ export default function MakeCollagePage() {
             {/* Selected Slot Quick Crop & Transform Bar */}
             <div className="mt-3 w-full space-y-2">
               {selectedSlotIndex !== null && selectedSlotIndex < activeSlotCount && (
-                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-[6px] border glass-subtle">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                       Slot {selectedSlotIndex + 1}
                     </span>
                     <Button
@@ -954,7 +954,7 @@ export default function MakeCollagePage() {
 
                   {selectedSlot?.url && (
                     <div className="flex items-center gap-2 flex-1 min-w-[170px] max-w-xs">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] shrink-0">
                         Zoom
                       </span>
                       <Slider
@@ -979,7 +979,7 @@ export default function MakeCollagePage() {
                 </div>
               )}
 
-              <div className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {swapSourceIndex !== null
                     ? `Swap active for Slot ${swapSourceIndex + 1} — click any destination slot.`
@@ -996,9 +996,9 @@ export default function MakeCollagePage() {
         {/* Right Controls Panel (4 cols) — Grid | Template + Aspect Ratios + Styling */}
         <div className="lg:col-span-4 space-y-4">
           {/* 1. Grid / Template Tabs + Aspect Ratios + Layout Thumbnails */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
+          <Card className="p-4 glass-card space-y-4">
             {/* Top Mode Switcher: Grid | Template */}
-            <div className="grid grid-cols-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="grid grid-cols-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
               <button
                 type="button"
                 onClick={() => {
@@ -1007,8 +1007,8 @@ export default function MakeCollagePage() {
                 }}
                 className={`pb-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
                   mode === "grid"
-                    ? "border-[#fb6b6a] text-[#111827] dark:text-[#f4f4f5]"
-                    : "border-transparent text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                    ? "border-[#fb6b6a] text-[#111827] dark:text-[var(--text-primary)]"
+                    : "border-transparent text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Grid className="h-3.5 w-3.5" />
@@ -1022,8 +1022,8 @@ export default function MakeCollagePage() {
                 }}
                 className={`pb-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
                   mode === "template"
-                    ? "border-[#fb6b6a] text-[#111827] dark:text-[#f4f4f5]"
-                    : "border-transparent text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                    ? "border-[#fb6b6a] text-[#111827] dark:text-[var(--text-primary)]"
+                    : "border-transparent text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                 }`}
               >
                 <LayoutTemplate className="h-3.5 w-3.5" />
@@ -1033,7 +1033,7 @@ export default function MakeCollagePage() {
 
             {/* Aspect Ratio Selector Strip (1:1, 4:5, 9:16, 16:9, 2:3, 3:4) */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>Aspect Ratio</span>
                 {filledCount > 0 && (
                   <button
@@ -1056,7 +1056,7 @@ export default function MakeCollagePage() {
                       className={`py-1.5 px-1 rounded-[6px] border flex flex-col items-center justify-center gap-1 transition-colors ${
                         active
                           ? "border-[#fb6b6a] bg-[#fb6b6a]/12 text-[#fb6b6a]"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/50"
+                          : "glass-subtle text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/50"
                       }`}
                     >
                       <span
@@ -1077,7 +1077,7 @@ export default function MakeCollagePage() {
             {/* Layout Selector: Visual Grids OR Aesthetic Scrapbook Templates */}
             {mode === "grid" ? (
               <div className="space-y-1.5">
-                <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] block">
+                <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] block">
                   Grid Layouts ({COLLAGE_GRIDS.length})
                 </span>
                 <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-0.5">
@@ -1094,8 +1094,8 @@ export default function MakeCollagePage() {
                         }}
                         className={`p-1.5 rounded-[6px] border transition-all flex flex-col items-center gap-1 ${
                           active
-                            ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#111827] dark:text-[#f4f4f5]"
-                            : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/50"
+                            ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#111827] dark:text-[var(--text-primary)]"
+                            : "glass-subtle text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/50"
                         }`}
                       >
                         <GridThumbnailSvg grid={grid} active={active} />
@@ -1110,7 +1110,7 @@ export default function MakeCollagePage() {
             ) : (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] flex items-center gap-1">
+                  <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] flex items-center gap-1">
                     <Sparkles className="h-3 w-3 text-[#fb6b6a]" />
                     Scrapbook &amp; Studio Templates ({COLLAGE_TEMPLATES.length})
                   </span>
@@ -1125,15 +1125,15 @@ export default function MakeCollagePage() {
                           className={`p-2 rounded-[6px] border text-left flex items-center gap-2.5 transition-all ${
                             active
                               ? "border-[#fb6b6a] bg-[#fb6b6a]/10"
-                              : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a]/50"
+                              : "glass-subtle hover:border-[#fb6b6a]/50"
                           }`}
                         >
                           <TemplateThumbnailSvg template={tpl} active={active} />
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] truncate">
+                            <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate">
                               {tpl.name}
                             </div>
-                            <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                            <div className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                               {tpl.subtitle} • {tpl.slots.length} photos
                             </div>
                           </div>
@@ -1143,9 +1143,9 @@ export default function MakeCollagePage() {
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                   <div className="space-y-1">
-                    <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] block">
+                    <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] block">
                       Primary Headline Text
                     </span>
                     <Input
@@ -1157,7 +1157,7 @@ export default function MakeCollagePage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] block">
+                    <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] block">
                       Secondary Subtitle Text
                     </span>
                     <Input
@@ -1174,13 +1174,13 @@ export default function MakeCollagePage() {
           </Card>
 
           {/* 2. Border, Spacing, Corner Radius & Frame Color */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-            <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
+          <Card className="p-4 glass-card space-y-3">
+            <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
               Spacing &amp; Frame Style
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>Tile Gap</span>
                 <span className="font-mono text-[#fb6b6a]">{spacing}px</span>
               </div>
@@ -1194,7 +1194,7 @@ export default function MakeCollagePage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>Outer Border</span>
                 <span className="font-mono text-[#fb6b6a]">{outerMargin}px</span>
               </div>
@@ -1208,7 +1208,7 @@ export default function MakeCollagePage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>Corner Radius</span>
                 <span className="font-mono text-[#fb6b6a]">{borderRadius}px</span>
               </div>
@@ -1221,8 +1221,8 @@ export default function MakeCollagePage() {
               />
             </div>
 
-            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>Frame &amp; Backdrop Color</span>
                 <span className="font-mono text-[10px] uppercase">{bgColor}</span>
               </div>
@@ -1237,14 +1237,14 @@ export default function MakeCollagePage() {
                     className={`h-6 w-6 rounded-[4px] border transition-transform ${
                       bgColor.toLowerCase() === swatch.hex.toLowerCase()
                         ? "border-[#111827] dark:border-white ring-1 ring-[#fb6b6a] scale-110"
-                        : "border-[#d1d5db] dark:border-[#3f3f46]"
+                        : "border-[#d1d5db] dark:border-[var(--border)]"
                     }`}
                     style={{ backgroundColor: swatch.hex }}
                   />
                 ))}
                 <label
                   title="Pick custom frame color"
-                  className="h-6 px-2 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] inline-flex items-center cursor-pointer hover:border-[#fb6b6a]"
+                  className="h-6 px-2 rounded-[4px] border glass-subtle text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] inline-flex items-center cursor-pointer hover:border-[#fb6b6a]"
                 >
                   <input
                     type="color"

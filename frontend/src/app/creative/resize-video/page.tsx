@@ -550,15 +550,15 @@ export default function ResizeVideoPage() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Maximize className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Video Resizer & Aspect Ratio Converter
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Resize videos for TikTok, Reels, YouTube, or exact dimensions. 100% client-side with zero uploads.
           </p>
         </div>
@@ -593,12 +593,12 @@ export default function ResizeVideoPage() {
       </div>
 
       {transcodeStatus && (
-        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[var(--bg-burgundy)]/45 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
             <span>{transcodeStatus.message}</span>
             <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
           </div>
-          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
             <div
               className="bg-[#fb6b6a] h-full transition-all duration-150"
               style={{ width: `${transcodeStatus.percent}%` }}
@@ -631,20 +631,20 @@ export default function ResizeVideoPage() {
       )}
 
       {!videoSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               loadVideoFile(e.dataTransfer.files?.[0]);
             }}
-            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center"
           >
             <Upload className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select or drop a video file to resize
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports MP4, WebM, MOV, MKV · Processed privately in your browser
             </span>
             <input
@@ -659,8 +659,8 @@ export default function ResizeVideoPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left: Live Resized Output Preview */}
           <div className="lg:col-span-8 space-y-3">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center overflow-hidden">
-              <div className="w-full flex items-center justify-between text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-2.5">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center overflow-hidden">
+              <div className="w-full flex items-center justify-between text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] mb-2.5">
                 <span className="truncate max-w-[260px]">
                   {fileName} ({formatBytes(fileSize)})
                 </span>
@@ -672,7 +672,7 @@ export default function ResizeVideoPage() {
                 </span>
               </div>
 
-              <div className="relative w-full flex items-center justify-center bg-[#09090b] rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] p-2 min-h-[340px]">
+              <div className="relative w-full flex items-center justify-center bg-[#09090b] rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] p-2 min-h-[340px]">
                 <video
                   ref={videoRef}
                   src={videoSrc}
@@ -707,7 +707,7 @@ export default function ResizeVideoPage() {
               </div>
 
               {/* Transport Bar */}
-              <div className="w-full flex items-center justify-between gap-3 mt-3 pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="w-full flex items-center justify-between gap-3 mt-3 pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                 <Button
                   size="icon"
                   className="h-8 w-8 rounded-[6px] shrink-0"
@@ -728,7 +728,7 @@ export default function ResizeVideoPage() {
                   />
                 </div>
 
-                <span className="font-mono text-xs text-[#6b7280] dark:text-[#a1a1aa] shrink-0">
+                <span className="font-mono text-xs text-[#6b7280] dark:text-[var(--text-muted)] shrink-0">
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </span>
 
@@ -753,8 +753,8 @@ export default function ResizeVideoPage() {
             </Card>
 
             {isExporting && (
-              <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[var(--bg-burgundy)]/45 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <span>
                     Rendering resized video ({computedSize.w}×{computedSize.h}) — {exportProgress}%
                   </span>
@@ -768,7 +768,7 @@ export default function ResizeVideoPage() {
                     Cancel
                   </button>
                 </div>
-                <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
                   <div
                     className="bg-[#fb6b6a] h-full transition-all duration-100"
                     style={{ width: `${exportProgress}%` }}
@@ -780,14 +780,14 @@ export default function ResizeVideoPage() {
 
           {/* Right: Resize Settings */}
           <div className="lg:col-span-4 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-4">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <Video className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Resize Parameters</span>
               </div>
 
               {/* Mode Selector */}
-              <div className="grid grid-cols-3 gap-1 bg-[#fbfbfb] dark:bg-[#18181c] p-0.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="grid grid-cols-3 gap-1 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] p-0.5 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
                 {(["preset", "exact", "percent"] as const).map((m) => (
                   <button
                     key={m}
@@ -795,7 +795,7 @@ export default function ResizeVideoPage() {
                     className={`py-1 text-[11px] rounded-[4px] font-medium transition-colors ${
                       mode === m
                         ? "bg-[#fb6b6a] text-white"
-                        : "text-[#6b7280] dark:text-[#a1a1aa]"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
                     {m === "preset" ? "Presets" : m === "exact" ? "Exact Px" : "Scale %"}
@@ -816,11 +816,11 @@ export default function ResizeVideoPage() {
                       className={`w-full text-left p-2 rounded-[4px] text-xs flex items-center justify-between border transition-colors ${
                         targetWidth === p.w && targetHeight === p.h
                           ? "bg-[#fb6b6a]/10 border-[#fb6b6a] text-[#fb6b6a] font-medium"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                          : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                     >
                       <span className="truncate">{p.label}</span>
-                      <span className="font-mono text-[10px] text-[#6b7280] dark:text-[#a1a1aa] shrink-0 ml-2">
+                      <span className="font-mono text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] shrink-0 ml-2">
                         {p.ratio} · {p.w}×{p.h}
                       </span>
                     </button>
@@ -833,7 +833,7 @@ export default function ResizeVideoPage() {
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         Width (px)
                       </Label>
                       <Input
@@ -847,7 +847,7 @@ export default function ResizeVideoPage() {
                       />
                     </div>
                     <div>
-                      <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         Height (px)
                       </Label>
                       <Input
@@ -864,7 +864,7 @@ export default function ResizeVideoPage() {
                   <button
                     type="button"
                     onClick={() => setLockAspect(!lockAspect)}
-                    className="flex items-center gap-1.5 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                    className="flex items-center gap-1.5 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                   >
                     {lockAspect ? (
                       <Lock className="h-3 w-3 text-[#fb6b6a]" />
@@ -879,7 +879,7 @@ export default function ResizeVideoPage() {
               {/* Scale Percentage */}
               {mode === "percent" && (
                 <div className="space-y-1.5">
-                  <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Scale Factor</span>
                     <span className="font-mono text-[#fb6b6a] font-semibold">
                       {percentScale}% ({computedSize.w}×{computedSize.h})
@@ -896,8 +896,8 @@ export default function ResizeVideoPage() {
               )}
 
               {/* Fit Mode */}
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
+                <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Framing Mode
                 </Label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -914,7 +914,7 @@ export default function ResizeVideoPage() {
                       className={`py-1.5 px-1 text-[11px] rounded-[4px] border transition-colors ${
                         fitMode === fm.id
                           ? "bg-[#fb6b6a] text-white border-transparent font-medium"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                          : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                     >
                       {fm.label}
@@ -926,7 +926,7 @@ export default function ResizeVideoPage() {
               {/* Backdrop Fill when Contain */}
               {fitMode === "contain" && (
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     Padding Backdrop
                   </Label>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -944,7 +944,7 @@ export default function ResizeVideoPage() {
                         className={`py-1 text-[11px] rounded-[4px] border transition-colors ${
                           backdrop === bg.id
                             ? "bg-[#fb6b6a] text-white border-transparent font-medium"
-                            : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                         }`}
                       >
                         {bg.label}
@@ -955,9 +955,9 @@ export default function ResizeVideoPage() {
               )}
 
               {/* Export Quality & Audio */}
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2.5">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2.5">
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     Output Quality
                   </Label>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -968,7 +968,7 @@ export default function ResizeVideoPage() {
                         className={`py-1 text-[11px] capitalize rounded-[4px] border transition-colors ${
                           quality === q
                             ? "bg-[#fb6b6a] text-white border-transparent font-medium"
-                            : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                         }`}
                       >
                         {q}
@@ -978,7 +978,7 @@ export default function ResizeVideoPage() {
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">
+                  <Label className="text-xs text-[#111827] dark:text-[var(--text-primary)]">
                     Mute Audio Track
                   </Label>
                   <Switch checked={muteAudio} onCheckedChange={setMuteAudio} />

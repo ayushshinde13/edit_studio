@@ -72,7 +72,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
   ];
 
   return (
-    <footer className="w-full border-t border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#0c0c0e] text-[var(--text-primary)] dark:text-[#f4f4f5] transition-colors pb-16 md:pb-6">
+    <footer className="relative z-10 w-full border-t glass-footer text-[var(--text-primary)] dark:text-[var(--text-primary)] transition-colors pb-16 md:pb-6">
       {/* Main Multi-Column Links Section */}
       <div className="container mx-auto max-w-7xl px-4 py-10">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-8">
@@ -86,12 +86,12 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 height={25}
                 className="h-6.5 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
               />
-              <span className="font-bold text-lg tracking-tight text-[var(--text-primary)] dark:text-white leading-none select-none">
+              <span className="font-bold text-lg tracking-tight text-[var(--text-primary)] dark:text-[var(--text-primary)] leading-none select-none">
                 EditsHub
               </span>
             </Link>
 
-            <p className="text-xs text-[var(--text-muted)] dark:text-[#a1a1aa] leading-relaxed">
+            <p className="text-xs text-[var(--text-muted)] dark:text-[var(--text-muted)] leading-relaxed">
               The free, browser-based creative suite for musicians, producers, podcasters, and content creators. Powered by client-side neural engines, WebAudio, and WebAssembly.
             </p>
 
@@ -100,7 +100,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <button
                   type="button"
                   onClick={onOpenQuickCreate}
-                  className="w-full h-8 px-3 rounded-[4px] bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full h-8 px-3 rounded-[4px] bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Zap className="h-3.5 w-3.5" />
                   <span>Quick Start (Drop File)</span>
@@ -108,9 +108,9 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
               )}
               <Link
                 href="/studio"
-                className="w-full h-8 px-3 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#121215] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-[#121215] dark:hover:border-[#fb6b6a] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors text-[var(--text-primary)] dark:text-[#d4d4d8]"
+                className="w-full h-8 px-3 rounded-[4px] glass-subtle text-xs font-medium flex items-center justify-center gap-1.5 text-[var(--text-primary)] dark:text-[var(--text-primary)]"
               >
-                <FolderHeart className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+                <FolderHeart className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[var(--accent-text)]" />
                 <span>Open Multitrack Studio</span>
               </Link>
             </div>
@@ -118,8 +118,8 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
           {/* Column 2: Audio Studio */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-white flex items-center gap-1.5">
-              <AudioLines className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-[var(--text-primary)] flex items-center gap-1.5">
+              <AudioLines className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[var(--accent-text)]" />
               <span>Audio Tools</span>
             </h3>
             <ul className="space-y-2 text-xs">
@@ -127,7 +127,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <li key={t.label}>
                   <Link
                     href={t.href}
-                    className="text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[var(--accent-text)] dark:hover:text-[#fb6b6a] transition-colors flex items-center justify-between group"
+                    className="text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[var(--accent-text)] dark:hover:text-[var(--accent-hover)] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
                   </Link>
@@ -138,8 +138,8 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
           {/* Column 3: Photo Studio */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-white flex items-center gap-1.5">
-              <Wand2 className="h-3.5 w-3.5 text-[#0369a1] dark:text-[#38bdf8]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-[var(--text-primary)] flex items-center gap-1.5">
+              <Wand2 className="h-3.5 w-3.5 text-[#0369a1] dark:text-[var(--accent-text)]" />
               <span>Photo Studio</span>
             </h3>
             <ul className="space-y-2 text-xs">
@@ -147,7 +147,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <li key={t.label}>
                   <Link
                     href={t.href}
-                    className="text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[#0369a1] dark:hover:text-[#38bdf8] transition-colors flex items-center justify-between group"
+                    className="text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[#0369a1] dark:hover:text-[var(--accent-hover)] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
                   </Link>
@@ -158,8 +158,8 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
           {/* Column 4: Video Studio */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-white flex items-center gap-1.5">
-              <Video className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[#fb6b6a]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-[var(--text-primary)] flex items-center gap-1.5">
+              <Video className="h-3.5 w-3.5 text-[var(--accent-text)] dark:text-[var(--accent-text)]" />
               <span>Video Studio</span>
             </h3>
             <ul className="space-y-2 text-xs">
@@ -167,7 +167,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <li key={t.label}>
                   <Link
                     href={t.href}
-                    className="text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[var(--accent-text)] dark:hover:text-[#fb6b6a] transition-colors flex items-center justify-between group"
+                    className="text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[var(--accent-text)] dark:hover:text-[var(--accent-hover)] transition-colors flex items-center justify-between group"
                   >
                     <span className="truncate">{t.label}</span>
                   </Link>
@@ -178,8 +178,8 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
           {/* Column 4: Studio Features */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-white flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-[#7e22ce] dark:text-[#a855f7]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-[var(--text-primary)] flex items-center gap-1.5">
+              <Sliders className="h-3.5 w-3.5 text-[#7e22ce] dark:text-[var(--accent-text)]" />
               <span>Studio Features</span>
             </h3>
             <ul className="space-y-2 text-xs">
@@ -187,7 +187,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <li key={f.label}>
                   <Link
                     href={f.href}
-                    className="text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[#7e22ce] dark:hover:text-[#a855f7] transition-colors flex items-center justify-between"
+                    className="text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[#7e22ce] dark:hover:text-[var(--accent-hover)] transition-colors flex items-center justify-between"
                   >
                     <span className="truncate">{f.label}</span>
                   </Link>
@@ -198,7 +198,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
 
           {/* Column 5: Platform & Admin */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-white flex items-center gap-1.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] dark:text-[var(--text-primary)] flex items-center gap-1.5">
               <Cpu className="h-3.5 w-3.5 text-[#0F6B3F] dark:text-[#10b981]" />
               <span>Platform & Privacy</span>
             </h3>
@@ -207,7 +207,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
                 <li key={p.label}>
                   <Link
                     href={p.href}
-                    className="text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[#0F6B3F] dark:hover:text-[#10b981] transition-colors flex items-center gap-1.5"
+                    className="text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[#0F6B3F] dark:hover:text-[#10b981] transition-colors flex items-center gap-1.5"
                   >
                     {p.icon && <p.icon className="h-3 w-3" />}
                     <span>{p.label}</span>
@@ -220,12 +220,12 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
       </div>
 
       {/* Bottom Sub-Footer: Copyright & Privacy */}
-      <div className="border-t border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b] py-4 px-4">
-        <div className="container mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-muted)] dark:text-[#a1a1aa]">
+      <div className="border-t border-[var(--glass-nav-border)] bg-white/35 dark:bg-black/25 py-4 px-4">
+        <div className="container mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-muted)] dark:text-[var(--text-muted)]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>© {new Date().getFullYear()} <strong className="text-[var(--text-primary)] dark:text-white font-medium">EditsHub</strong>. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} <strong className="text-[var(--text-primary)] dark:text-[var(--text-primary)] font-medium">EditsHub</strong>. All rights reserved.</span>
             <span>•</span>
-            <Link href="/privacy" className="hover:text-[var(--accent-text)] dark:hover:text-[#fb6b6a] transition-colors font-medium">
+            <Link href="/privacy" className="hover:text-[var(--accent-text)] dark:hover:text-[var(--accent-hover)] transition-colors font-medium">
               Privacy Policy (100% Zero-Data)
             </Link>
           </div>

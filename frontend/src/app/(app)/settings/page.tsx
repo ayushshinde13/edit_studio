@@ -47,13 +47,13 @@ export default function SettingsPage() {
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8 space-y-6">
-      <div className="flex items-center gap-2.5 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex items-center gap-2.5 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <SettingsIcon className="h-5 w-5 text-[#fb6b6a]" />
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
             Application Preferences
           </h1>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Configure client-side execution parameters, telemetry toggles, and cache retention.
           </p>
         </div>
@@ -61,18 +61,18 @@ export default function SettingsPage() {
 
       <div className="space-y-4">
         {/* Diagnostics Card */}
-        <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="p-4 glass-card">
           <div className="flex items-center gap-2 mb-3">
             <Cpu className="h-4 w-4 text-[#fb6b6a]" />
-            <h2 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <h2 className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Hardware Diagnostics
             </h2>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">WebGPU Acceleration</span>
-              <div className="text-xs font-semibold mt-1 flex items-center gap-1.5 text-[#111827] dark:text-[#f4f4f5]">
+            <div className="p-2.5 rounded-[6px] border glass-subtle">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">WebGPU Acceleration</span>
+              <div className="text-xs font-semibold mt-1 flex items-center gap-1.5 text-[#111827] dark:text-[var(--text-primary)]">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     capabilities?.webgpu ? "bg-[#10b981]" : "bg-[#6b7280]"
@@ -82,9 +82,9 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">SharedArrayBuffer</span>
-              <div className="text-xs font-semibold mt-1 flex items-center gap-1.5 text-[#111827] dark:text-[#f4f4f5]">
+            <div className="p-2.5 rounded-[6px] border glass-subtle">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">SharedArrayBuffer</span>
+              <div className="text-xs font-semibold mt-1 flex items-center gap-1.5 text-[#111827] dark:text-[var(--text-primary)]">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     capabilities?.sharedArrayBuffer ? "bg-[#10b981]" : "bg-[#f59e0b]"
@@ -94,16 +94,16 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">Hardware Threads</span>
-              <div className="text-xs font-semibold mt-1 text-[#111827] dark:text-[#f4f4f5] font-mono">
+            <div className="p-2.5 rounded-[6px] border glass-subtle">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">Hardware Threads</span>
+              <div className="text-xs font-semibold mt-1 text-[#111827] dark:text-[var(--text-primary)] font-mono">
                 {capabilities?.hardwareConcurrency || 4} Cores
               </div>
             </div>
 
-            <div className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">Device Class</span>
-              <div className="text-xs font-semibold mt-1 capitalize text-[#111827] dark:text-[#f4f4f5]">
+            <div className="p-2.5 rounded-[6px] border glass-subtle">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">Device Class</span>
+              <div className="text-xs font-semibold mt-1 capitalize text-[#111827] dark:text-[var(--text-primary)]">
                 {capabilities?.deviceClass || "Desktop"}
               </div>
             </div>
@@ -111,13 +111,13 @@ export default function SettingsPage() {
         </Card>
 
         {/* Performance Mode */}
-        <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="p-4 glass-card">
           <div className="flex items-center justify-between">
             <div>
-              <Label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                 Fast Mode (WebGPU Acceleration)
               </Label>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+              <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                 Leverages GPU tensor pipelines for faster-than-realtime stem isolation and inpainting.
               </p>
             </div>
@@ -129,13 +129,13 @@ export default function SettingsPage() {
         </Card>
 
         {/* Privacy & Diagnostics */}
-        <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="p-4 glass-card">
           <div className="flex items-center justify-between">
             <div>
-              <Label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                 Opt-out of Anonymous Diagnostic Counts
               </Label>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+              <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                 Disable anonymous tool action counters. File contents and file names are never tracked.
               </p>
             </div>
@@ -144,12 +144,12 @@ export default function SettingsPage() {
         </Card>
 
         {/* Storage Reset */}
-        <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <Card className="p-4 glass-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <h3 className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Local Storage Purge
             </h3>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+            <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
               Reset cached neural model weights, saved projects, and preferences in this browser.
             </p>
             {clearedNotice && (

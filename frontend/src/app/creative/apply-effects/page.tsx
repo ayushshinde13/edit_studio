@@ -145,15 +145,15 @@ export default function ApplyEffectsPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Flame className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Online Photo Filters & WebGL Effects
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Aesthetic LUT shaders: Vintage 1980, Cyberpunk, Vignette, and RGB Glitch.
           </p>
         </div>
@@ -167,13 +167,13 @@ export default function ApplyEffectsPage() {
       </div>
 
       {!imageSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
+          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center">
             <Flame className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select an image to apply aesthetic filters
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports JPG, PNG, WebP (Real-time Canvas Shaders)
             </span>
             <input
@@ -187,8 +187,8 @@ export default function ApplyEffectsPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-8">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[440px]">
-              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[440px]">
+              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
                 <canvas
                   ref={canvasRef}
                   className="max-w-full rounded-[4px]"
@@ -198,9 +198,9 @@ export default function ApplyEffectsPage() {
           </div>
 
           <div className="lg:col-span-4 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
+            <Card className="p-4 glass-card space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <Sliders className="h-3.5 w-3.5 text-[#fb6b6a]" />
                   <span>Effect Intensity</span>
                 </div>
@@ -212,7 +212,7 @@ export default function ApplyEffectsPage() {
                     <button
                       type="button"
                       onClick={() => setIntensity(100)}
-                      className="text-[10px] font-medium text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                      className="text-[10px] font-medium text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors"
                     >
                       Reset
                     </button>
@@ -227,15 +227,15 @@ export default function ApplyEffectsPage() {
                 aria-label="Effect intensity"
                 onValueChange={(v) => setIntensity(v[0])}
               />
-              <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                 <span>0% (Original)</span>
                 <span>100%</span>
                 <span>200% (Max)</span>
               </div>
             </Card>
 
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
+            <Card className="p-4 glass-card space-y-2">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
                 Select Filter Preset
               </div>
 
@@ -256,13 +256,13 @@ export default function ApplyEffectsPage() {
                     className={`w-full text-left p-2.5 rounded-[6px] border transition-colors ${
                       activeShader === s.id
                         ? "bg-[#fb6b6a]/10 border-[#fb6b6a]"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a]/50"
+                        : "glass-subtle hover:border-[#fb6b6a]/50"
                     }`}
                   >
-                    <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                    <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                       {s.name}
                     </div>
-                    <div className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+                    <div className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                       {s.desc}
                     </div>
                   </button>

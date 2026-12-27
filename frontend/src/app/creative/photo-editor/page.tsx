@@ -132,7 +132,7 @@ function ColorSwatchPicker({
   return (
     <div className="space-y-1.5">
       <div
-        className={`flex items-center justify-between text-[#6b7280] dark:text-[#a1a1aa] ${
+        className={`flex items-center justify-between text-[#6b7280] dark:text-[var(--text-muted)] ${
           smallLabel ? "text-[11px]" : "text-xs"
         }`}
       >
@@ -149,14 +149,14 @@ function ColorSwatchPicker({
             className={`h-5 w-5 rounded-[3px] border transition-transform ${
               value.toLowerCase() === c.toLowerCase()
                 ? "border-[#111827] dark:border-white ring-1 ring-[#fb6b6a] scale-110"
-                : "border-[#d1d5db] dark:border-[#3f3f46]"
+                : "border-[#d1d5db] dark:border-[var(--border)]"
             }`}
             style={{ backgroundColor: c }}
           />
         ))}
         <label
           title={`Pick custom ${label.toLowerCase()}`}
-          className="h-5 px-1.5 rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] inline-flex items-center gap-1 cursor-pointer hover:border-[#fb6b6a]"
+          className="h-5 px-1.5 rounded-[3px] border glass-subtle text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] inline-flex items-center gap-1 cursor-pointer hover:border-[#fb6b6a]"
         >
           <input
             type="color"
@@ -973,15 +973,15 @@ export default function PhotoEditorPage() {
       />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Wand2 className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Photo Canvas Editor
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Pen sketch, custom text &amp; emojis, photo frames, transforms, and color levels inside canvas memory.
           </p>
         </div>
@@ -1016,7 +1016,7 @@ export default function PhotoEditorPage() {
       </div>
 
       {!imageSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
           <div
             role="button"
             tabIndex={0}
@@ -1041,14 +1041,14 @@ export default function PhotoEditorPage() {
             className={`flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed cursor-pointer transition-colors text-center ${
               isDraggingFile
                 ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
-                : "border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                : "border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)]"
             }`}
           >
             <Upload className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select or drop an image file to edit
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports JPG, PNG, WebP, AVIF (Zero server transfer)
             </span>
           </div>
@@ -1057,8 +1057,8 @@ export default function PhotoEditorPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Main Stage (8 cols) */}
           <div className="lg:col-span-8 space-y-3">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[440px] overflow-hidden">
-              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[440px] overflow-hidden">
+              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
                 <canvas
                   ref={canvasRef}
                   onPointerDown={handlePointerDown}
@@ -1076,9 +1076,9 @@ export default function PhotoEditorPage() {
                 return (
                   <div className="mt-2.5 space-y-2 w-full">
                     {selectedOverlay && (
-                      <div className="space-y-2.5 p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                      <div className="space-y-2.5 p-2.5 rounded-[6px] border glass-subtle">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5] truncate max-w-[190px]">
+                          <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate max-w-[190px]">
                             {selectedOverlay.kind === "text"
                               ? `Text: "${selectedOverlay.content}"`
                               : selectedOverlay.content}
@@ -1180,7 +1180,7 @@ export default function PhotoEditorPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {/* Size slider */}
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-10 shrink-0">
+                            <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-10 shrink-0">
                               Size
                             </span>
                             <Button
@@ -1221,7 +1221,7 @@ export default function PhotoEditorPage() {
 
                           {/* Rotation slider */}
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-10 shrink-0">
+                            <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-10 shrink-0">
                               Angle
                             </span>
                             <Slider
@@ -1247,7 +1247,7 @@ export default function PhotoEditorPage() {
 
                           {/* Opacity slider */}
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-11 shrink-0">
+                            <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-11 shrink-0">
                               Opacity
                             </span>
                             <Slider
@@ -1266,7 +1266,7 @@ export default function PhotoEditorPage() {
                         </div>
                       </div>
                     )}
-                    <div className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <div className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                       {drawingMode
                         ? "Pen active — draw directly on the photo."
                         : overlays.length > 0
@@ -1279,9 +1279,9 @@ export default function PhotoEditorPage() {
             </Card>
 
             {/* All Applied Edit Types Overview */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2.5">
+            <Card className="p-4 glass-card space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
                   All Active Edits ({appliedEdits.length})
                 </span>
@@ -1289,14 +1289,14 @@ export default function PhotoEditorPage() {
                   <button
                     type="button"
                     onClick={handleResetAll}
-                    className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                    className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors"
                   >
                     Clear All
                   </button>
                 )}
               </div>
               {appliedEdits.length === 0 ? (
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   No edits applied yet. Adjustments, pen strokes, text, emojis, and frames you add will appear here.
                 </p>
               ) : (
@@ -1304,7 +1304,7 @@ export default function PhotoEditorPage() {
                   {appliedEdits.map((edit) => (
                     <span
                       key={edit.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#111827] dark:text-[#f4f4f5]"
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] border glass-subtle text-[11px] text-[#111827] dark:text-[var(--text-primary)]"
                     >
                       <span>{edit.label}</span>
                       {edit.onClear && (
@@ -1312,7 +1312,7 @@ export default function PhotoEditorPage() {
                           type="button"
                           onClick={edit.onClear}
                           aria-label={`Remove ${edit.label}`}
-                          className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                          className="text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -1327,9 +1327,9 @@ export default function PhotoEditorPage() {
           {/* Right Parameters Pane (4 cols) — All Edit Types Shown */}
           <div className="lg:col-span-4 space-y-4">
             {/* 1. Canvas Pen */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                   <Pencil className="h-3.5 w-3.5 text-[#fb6b6a]" />
                   Canvas Pen
                 </span>
@@ -1359,7 +1359,7 @@ export default function PhotoEditorPage() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Brush Size</span>
                   <span className="font-mono text-[#fb6b6a]">{brushSize}px</span>
                 </div>
@@ -1381,8 +1381,8 @@ export default function PhotoEditorPage() {
             </Card>
 
             {/* 2. Text & Emojis */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <Type className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Add Text &amp; Emojis</span>
               </div>
@@ -1404,7 +1404,7 @@ export default function PhotoEditorPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Text Size</span>
                     <span className="font-mono text-[#fb6b6a]">{textSize}px</span>
                   </div>
@@ -1450,9 +1450,9 @@ export default function PhotoEditorPage() {
               </form>
 
               {/* Realistic Studio Stickers */}
-              <div className="pt-2.5 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
-                  <span className="flex items-center gap-1 font-medium text-[#111827] dark:text-[#f4f4f5]">
+              <div className="pt-2.5 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                  <span className="flex items-center gap-1 font-medium text-[#111827] dark:text-[var(--text-primary)]">
                     <Smile className="h-3 w-3 text-[#fb6b6a]" />
                     Realistic Stickers
                   </span>
@@ -1485,7 +1485,7 @@ export default function PhotoEditorPage() {
                     className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-medium transition-colors ${
                       stickerCategory === "all"
                         ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a]"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/50"
+                        : "glass-subtle text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/50"
                     }`}
                   >
                     All Stickers ({REALISTIC_STICKERS.length})
@@ -1498,7 +1498,7 @@ export default function PhotoEditorPage() {
                       className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-medium transition-colors ${
                         stickerCategory === cat.id
                           ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a]"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/50"
+                          : "glass-subtle text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/50"
                       }`}
                     >
                       {cat.label}
@@ -1510,7 +1510,7 @@ export default function PhotoEditorPage() {
                     className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-medium transition-colors ${
                       stickerCategory === "emojis"
                         ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a]"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/50"
+                        : "glass-subtle text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/50"
                     }`}
                   >
                     Classic Emojis ({CLASSIC_EMOJIS.length})
@@ -1524,7 +1524,7 @@ export default function PhotoEditorPage() {
                         key={em}
                         type="button"
                         onClick={() => handleAddCustomBadge(em)}
-                        className="h-7 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a] hover:scale-105 transition-all text-sm flex items-center justify-center"
+                        className="h-7 rounded-[4px] border glass-subtle hover:border-[#fb6b6a] hover:scale-105 transition-all text-sm flex items-center justify-center"
                       >
                         {em}
                       </button>
@@ -1541,7 +1541,7 @@ export default function PhotoEditorPage() {
                         type="button"
                         title={sticker.name}
                         onClick={() => handleAddSticker(sticker)}
-                        className="p-1.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a] hover:scale-[1.03] transition-all flex flex-col items-center gap-1"
+                        className="p-1.5 rounded-[6px] border glass-subtle hover:border-[#fb6b6a] hover:scale-[1.03] transition-all flex flex-col items-center gap-1"
                       >
                         <NextImage
                           src={getStickerDataUrl(sticker)}
@@ -1551,7 +1551,7 @@ export default function PhotoEditorPage() {
                           unoptimized
                           className="w-11 h-11 object-contain pointer-events-none"
                         />
-                        <span className="text-[9px] leading-tight text-[#6b7280] dark:text-[#a1a1aa] truncate w-full text-center">
+                        <span className="text-[9px] leading-tight text-[#6b7280] dark:text-[var(--text-muted)] truncate w-full text-center">
                           {sticker.name}
                         </span>
                       </button>
@@ -1581,13 +1581,13 @@ export default function PhotoEditorPage() {
             </Card>
 
             {/* 3. Photo Frames */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2.5">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between">
+            <Card className="p-4 glass-card space-y-2.5">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <FrameIcon className="h-3.5 w-3.5 text-[#fb6b6a]" />
                   <span>Photo Frames</span>
                 </span>
-                <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                   {FRAME_STYLES.length} styles
                 </span>
               </div>
@@ -1601,18 +1601,18 @@ export default function PhotoEditorPage() {
                     className={`p-2 rounded-[6px] border text-left transition-colors flex items-center gap-2 ${
                       frameStyle === f.id
                         ? "border-[#fb6b6a] bg-[#fb6b6a]/10"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a]/50"
+                        : "glass-subtle hover:border-[#fb6b6a]/50"
                     }`}
                   >
                     <span
-                      className="h-4 w-4 rounded-[3px] border border-[#d1d5db] dark:border-[#3f3f46] shrink-0"
+                      className="h-4 w-4 rounded-[3px] border border-[#d1d5db] dark:border-[var(--border)] shrink-0"
                       style={{ background: f.swatch }}
                     />
                     <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5] truncate">
+                      <div className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate">
                         {f.name}
                       </div>
-                      <div className="text-[9px] text-[#6b7280] dark:text-[#a1a1aa] truncate">
+                      <div className="text-[9px] text-[#6b7280] dark:text-[var(--text-muted)] truncate">
                         {f.desc}
                       </div>
                     </div>
@@ -1622,14 +1622,14 @@ export default function PhotoEditorPage() {
             </Card>
 
             {/* 4. Color Levels & Orientation */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-4">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <Sliders className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Color Levels &amp; Orientation</span>
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Brightness</span>
                   <span className="font-mono text-[#fb6b6a]">{brightness}%</span>
                 </div>
@@ -1643,7 +1643,7 @@ export default function PhotoEditorPage() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Contrast</span>
                   <span className="font-mono text-[#fb6b6a]">{contrast}%</span>
                 </div>
@@ -1657,7 +1657,7 @@ export default function PhotoEditorPage() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Saturation</span>
                   <span className="font-mono text-[#fb6b6a]">{saturation}%</span>
                 </div>
@@ -1670,8 +1670,8 @@ export default function PhotoEditorPage() {
                 />
               </div>
 
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                <span className="text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa] block mb-2">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                <span className="text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)] block mb-2">
                   Orientation
                 </span>
                 <div className="grid grid-cols-2 gap-2">

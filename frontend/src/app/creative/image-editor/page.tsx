@@ -537,7 +537,7 @@ function ColorSwatchPicker({
       <div
         className={`flex items-center justify-between ${
           smallLabel ? "text-[11px]" : "text-xs"
-        } text-[#6b7280] dark:text-[#a1a1aa]`}
+        } text-[#6b7280] dark:text-[var(--text-muted)]`}
       >
         <span>{label}</span>
         <span className="font-mono text-[10px] uppercase">{value}</span>
@@ -552,14 +552,14 @@ function ColorSwatchPicker({
             className={`h-5 w-5 rounded-[3px] border transition-transform ${
               value.toLowerCase() === c.toLowerCase()
                 ? "border-[#111827] dark:border-white ring-1 ring-[#fb6b6a] scale-110"
-                : "border-[#d1d5db] dark:border-[#3f3f46]"
+                : "border-[#d1d5db] dark:border-[var(--border)]"
             }`}
             style={{ backgroundColor: c }}
           />
         ))}
         <label
           title={`Pick custom ${label.toLowerCase()}`}
-          className="h-5 px-1.5 rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] inline-flex items-center gap-1 cursor-pointer hover:border-[#fb6b6a]"
+          className="h-5 px-1.5 rounded-[3px] border glass-subtle text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] inline-flex items-center gap-1 cursor-pointer hover:border-[#fb6b6a]"
         >
           <input
             type="color"
@@ -1794,15 +1794,15 @@ export default function ImageEditorPage() {
       />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Type className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Photo Editor
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Edit existing text inside images, bold or recolor specific words, overlay brand logos, and export PNG/JPG/WebP.
           </p>
         </div>
@@ -1828,7 +1828,7 @@ export default function ImageEditorPage() {
               <RotateCcw className="h-3 w-3 mr-1" />
               Reset All
             </Button>
-            <div className="flex items-center rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] p-0.5">
+            <div className="flex items-center rounded-[6px] border glass-subtle p-0.5">
               {(
                 [
                   { id: "image/png", label: "PNG" },
@@ -1843,7 +1843,7 @@ export default function ImageEditorPage() {
                   className={`px-2 py-1 text-[10px] font-mono rounded-[4px] transition-colors ${
                     exportFormat === fmt.id
                       ? "bg-[#fb6b6a] text-white font-semibold"
-                      : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                      : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {fmt.label}
@@ -1864,7 +1864,7 @@ export default function ImageEditorPage() {
       </div>
 
       {!imageSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
           <div
             role="button"
             tabIndex={0}
@@ -1889,14 +1889,14 @@ export default function ImageEditorPage() {
             className={`flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed cursor-pointer transition-colors text-center ${
               isDraggingFile
                 ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
-                : "border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                : "border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)]"
             }`}
           >
             <Upload className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Upload any photo, banner, or card to edit text &amp; add logos
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports JPG, PNG, WebP, AVIF (100% browser-side, zero uploads)
             </span>
           </div>
@@ -1906,7 +1906,7 @@ export default function ImageEditorPage() {
           {/* Main Stage (8 cols) */}
           <div className="lg:col-span-8 space-y-3">
             {/* Compact Interactive Mode Toolbar */}
-            <Card className="p-2.5 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-wrap items-center justify-between gap-2">
+            <Card className="p-2.5 glass-card flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
@@ -1954,7 +1954,7 @@ export default function ImageEditorPage() {
                   Pick Color
                 </Button>
               </div>
-              <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                 {activeTool === "replaceText"
                   ? "Drag a rectangle over existing text in the photo to replace or erase it"
                   : activeTool === "recolorArea"
@@ -1966,8 +1966,8 @@ export default function ImageEditorPage() {
             </Card>
 
             {/* Preview Canvas */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[380px] overflow-hidden">
-              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[380px] overflow-hidden">
+              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
                 <canvas
                   ref={canvasRef}
                   onPointerDown={handlePointerDown}
@@ -1981,9 +1981,9 @@ export default function ImageEditorPage() {
 
               {/* Selected Overlay Live Editor Panel */}
               {selectedOverlay && (
-                <div className="mt-3 w-full space-y-2.5 p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                <div className="mt-3 w-full space-y-2.5 p-3 rounded-[6px] border glass-subtle">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5] truncate max-w-[230px]">
+                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate max-w-[230px]">
                       {selectedOverlay.kind === "text"
                         ? selectedOverlay.coverPatch
                           ? `Replaced Text: "${stripRichTextMarkup(selectedOverlay.content) || "(Erased)"}"`
@@ -2084,7 +2084,7 @@ export default function ImageEditorPage() {
                   </div>
 
                   {selectedOverlay.kind === "text" && (
-                    <div className="space-y-2.5 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                    <div className="space-y-2.5 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                       {/* Whole-text formatting row */}
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap items-center gap-1">
@@ -2116,7 +2116,7 @@ export default function ImageEditorPage() {
                             <Italic className="h-3 w-3 mr-1" />
                             Italic
                           </Button>
-                          <div className="flex items-center rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-white dark:bg-[#121215]">
+                          <div className="flex items-center rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] p-0.5 bg-white dark:bg-[var(--bg-card)]">
                             {(
                               [
                                 { id: "left", Icon: AlignLeft },
@@ -2134,7 +2134,7 @@ export default function ImageEditorPage() {
                                 className={`h-5 w-5 flex items-center justify-center rounded-[3px] ${
                                   (selectedOverlay.align || "center") === id
                                     ? "bg-[#fb6b6a] text-white"
-                                    : "text-[#6b7280] dark:text-[#a1a1aa]"
+                                    : "text-[#6b7280] dark:text-[var(--text-muted)]"
                                 }`}
                                 title={`Align ${id}`}
                               >
@@ -2156,7 +2156,7 @@ export default function ImageEditorPage() {
                               className={`px-1.5 h-6 rounded-[4px] border text-[10px] transition-colors ${
                                 (selectedOverlay.fontFamily || FONT_PRESETS[0].css) === fp.css
                                   ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                                  : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                                  : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                               }`}
                               style={{ fontFamily: fp.css }}
                             >
@@ -2174,13 +2174,13 @@ export default function ImageEditorPage() {
                           updateOverlayProps(selectedOverlay.id, { content: e.target.value })
                         }
                         placeholder="Type text (leave empty to only erase existing text in patch mode)..."
-                        className="w-full rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] px-2.5 py-1.5 text-xs text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:ring-1 focus:ring-[#fb6b6a] resize-y"
+                        className="w-full rounded-[6px] border glass-card px-2.5 py-1.5 text-xs text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[#fb6b6a] resize-y"
                       />
 
                       {/* Particular word bold/color + whole text color */}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[#6b7280] dark:text-[#a1a1aa] mr-0.5 font-medium">
+                          <span className="text-[#6b7280] dark:text-[var(--text-muted)] mr-0.5 font-medium">
                             Selected word:
                           </span>
                           <Button
@@ -2207,11 +2207,11 @@ export default function ImageEditorPage() {
                                   color: c,
                                 })
                               }
-                              className="h-4 w-4 rounded-full border border-[#d1d5db] dark:border-[#3f3f46] hover:scale-110 transition-transform"
+                              className="h-4 w-4 rounded-full border border-[#d1d5db] dark:border-[var(--border)] hover:scale-110 transition-transform"
                               style={{ backgroundColor: c }}
                             />
                           ))}
-                          <label className="px-1.5 h-5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[9px] text-[#6b7280] dark:text-[#a1a1aa] cursor-pointer inline-flex items-center">
+                          <label className="px-1.5 h-5 rounded-[4px] border glass-card text-[9px] text-[#6b7280] dark:text-[var(--text-muted)] cursor-pointer inline-flex items-center">
                             <input
                               type="color"
                               value={selectedOverlay.color}
@@ -2228,7 +2228,7 @@ export default function ImageEditorPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[#6b7280] dark:text-[#a1a1aa] mr-0.5 font-medium">
+                          <span className="text-[#6b7280] dark:text-[var(--text-muted)] mr-0.5 font-medium">
                             All text:
                           </span>
                           {TEXT_COLOR_PRESETS.map((c) => (
@@ -2242,12 +2242,12 @@ export default function ImageEditorPage() {
                               className={`h-4 w-4 rounded-full border transition-transform ${
                                 selectedOverlay.color === c
                                   ? "ring-2 ring-[#fb6b6a] scale-110"
-                                  : "border-[#d1d5db] dark:border-[#3f3f46]"
+                                  : "border-[#d1d5db] dark:border-[var(--border)]"
                               }`}
                               style={{ backgroundColor: c }}
                             />
                           ))}
-                          <label className="px-1.5 h-5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[9px] text-[#6b7280] dark:text-[#a1a1aa] cursor-pointer inline-flex items-center">
+                          <label className="px-1.5 h-5 rounded-[4px] border glass-card text-[9px] text-[#6b7280] dark:text-[var(--text-muted)] cursor-pointer inline-flex items-center">
                             <input
                               type="color"
                               value={selectedOverlay.color}
@@ -2266,9 +2266,9 @@ export default function ImageEditorPage() {
 
                       {/* Cover patch settings if replacing image text */}
                       {selectedOverlay.coverPatch && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-[4px] bg-white dark:bg-[#121215] border border-[#e5e7eb] dark:border-[#27272a] text-[10px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-[4px] bg-white dark:bg-[var(--bg-card)] border border-[#e5e7eb] dark:border-[var(--border)] text-[10px]">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                            <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                               <Sparkles className="h-3 w-3 text-[#fb6b6a]" />
                               Old Text Cover:
                             </span>
@@ -2287,7 +2287,7 @@ export default function ImageEditorPage() {
                                 className={`px-1.5 h-5 rounded-[4px] border capitalize ${
                                   selectedOverlay.coverPatch!.fillMode === m
                                     ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                                    : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                                    : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                                 }`}
                               >
                                 {m === "solid" ? "Solid Match" : "Smart Inpaint"}
@@ -2306,7 +2306,7 @@ export default function ImageEditorPage() {
                                       },
                                     })
                                   }
-                                  className="h-5 w-6 rounded cursor-pointer border border-[#e5e7eb] dark:border-[#27272a] bg-transparent p-0"
+                                  className="h-5 w-6 rounded cursor-pointer border border-[#e5e7eb] dark:border-[var(--border)] bg-transparent p-0"
                                   title="Adjust cover background color"
                                 />
                                 <Button
@@ -2327,7 +2327,7 @@ export default function ImageEditorPage() {
                           </div>
 
                           <div className="flex items-center gap-1">
-                            <span className="text-[#6b7280] dark:text-[#a1a1aa]">Mask Box:</span>
+                            <span className="text-[#6b7280] dark:text-[var(--text-muted)]">Mask Box:</span>
                             <Button
                               type="button"
                               size="sm"
@@ -2366,7 +2366,7 @@ export default function ImageEditorPage() {
                       {/* Backdrop Pill & Outline */}
                       <div className="flex flex-wrap items-center gap-3 text-[10px]">
                         <div className="flex items-center gap-1">
-                          <span className="text-[#6b7280] dark:text-[#a1a1aa]">Backdrop:</span>
+                          <span className="text-[#6b7280] dark:text-[var(--text-muted)]">Backdrop:</span>
                           {TEXT_BG_PRESETS.map((bg) => (
                             <button
                               key={bg.label}
@@ -2378,7 +2378,7 @@ export default function ImageEditorPage() {
                               className={`px-1.5 h-5 rounded-[4px] border transition-colors ${
                                 (selectedOverlay.bgColor ?? null) === bg.value
                                   ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                                  : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                                  : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                               }`}
                             >
                               {bg.label}
@@ -2386,7 +2386,7 @@ export default function ImageEditorPage() {
                           ))}
                         </div>
                         <div className="flex items-center gap-1">
-                          <span className="text-[#6b7280] dark:text-[#a1a1aa]">Outline:</span>
+                          <span className="text-[#6b7280] dark:text-[var(--text-muted)]">Outline:</span>
                           {TEXT_STROKE_PRESETS.map((st) => (
                             <button
                               key={st.label}
@@ -2398,7 +2398,7 @@ export default function ImageEditorPage() {
                               className={`px-1.5 h-5 rounded-[4px] border transition-colors ${
                                 (selectedOverlay.strokeColor ?? null) === st.value
                                   ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                                  : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                                  : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                               }`}
                             >
                               {st.label}
@@ -2410,8 +2410,8 @@ export default function ImageEditorPage() {
                   )}
 
                   {selectedOverlay.kind === "logo" && (
-                    <div className="flex items-center gap-2 pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-24 shrink-0">
+                    <div className="flex items-center gap-2 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-24 shrink-0">
                         Corner Roundness
                       </span>
                       <Slider
@@ -2432,7 +2432,7 @@ export default function ImageEditorPage() {
                   {/* Size, Angle, Opacity */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-10 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-10 shrink-0">
                         Size
                       </span>
                       <Button
@@ -2470,7 +2470,7 @@ export default function ImageEditorPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-10 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-10 shrink-0">
                         Angle
                       </span>
                       <Slider
@@ -2492,7 +2492,7 @@ export default function ImageEditorPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-11 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-11 shrink-0">
                         Opacity
                       </span>
                       <Slider
@@ -2514,9 +2514,9 @@ export default function ImageEditorPage() {
 
               {/* Selected Color Region Inspector */}
               {selectedColorRegion && (
-                <div className="mt-3 w-full space-y-2.5 p-3 rounded-[6px] border border-[#38bdf8]/40 bg-[#fbfbfb] dark:bg-[#18181c]">
+                <div className="mt-3 w-full space-y-2.5 p-3 rounded-[6px] border border-[#38bdf8]/40 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                       <PaintBucket className="h-3.5 w-3.5 text-[#38bdf8]" />
                       {selectedColorRegion.label} Color Change
                     </span>
@@ -2531,7 +2531,7 @@ export default function ImageEditorPage() {
                         className={`px-2 h-6 rounded-[4px] border text-[10px] ${
                           selectedColorRegion.preserveShading
                             ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-medium"
-                            : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                            : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                         }`}
                       >
                         Keep Gradient
@@ -2553,9 +2553,9 @@ export default function ImageEditorPage() {
                   </div>
 
                   {/* Color From -> Color To */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         <span>Replace Which Color?</span>
                         <span className="font-mono uppercase">{selectedColorRegion.sourceColor}</span>
                       </div>
@@ -2568,14 +2568,14 @@ export default function ImageEditorPage() {
                               sourceColor: e.target.value,
                             })
                           }
-                          className="h-6 w-8 rounded cursor-pointer border border-[#e5e7eb] dark:border-[#27272a] bg-transparent p-0"
+                          className="h-6 w-8 rounded cursor-pointer border border-[#e5e7eb] dark:border-[var(--border)] bg-transparent p-0"
                         />
                         <button
                           type="button"
                           onClick={() =>
                             updateColorRegion(selectedColorRegion.id, { sourceColor: "#ef0000" })
                           }
-                          className="px-2 h-6 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] hover:border-[#fb6b6a]"
+                          className="px-2 h-6 rounded-[4px] border glass-card text-[10px] hover:border-[#fb6b6a]"
                         >
                           Red
                         </button>
@@ -2584,7 +2584,7 @@ export default function ImageEditorPage() {
                           onClick={() =>
                             updateColorRegion(selectedColorRegion.id, { sourceColor: "#ffffff" })
                           }
-                          className="px-2 h-6 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] hover:border-[#fb6b6a]"
+                          className="px-2 h-6 rounded-[4px] border glass-card text-[10px] hover:border-[#fb6b6a]"
                         >
                           White
                         </button>
@@ -2605,7 +2605,7 @@ export default function ImageEditorPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         <span>New Section Color</span>
                         <span className="font-mono uppercase">{selectedColorRegion.targetColor}</span>
                       </div>
@@ -2620,12 +2620,12 @@ export default function ImageEditorPage() {
                             className={`h-5 w-5 rounded-[3px] border transition-transform ${
                               selectedColorRegion.targetColor.toLowerCase() === c.toLowerCase()
                                 ? "ring-2 ring-[#fb6b6a] scale-110"
-                                : "border-[#d1d5db] dark:border-[#3f3f46]"
+                                : "border-[#d1d5db] dark:border-[var(--border)]"
                             }`}
                             style={{ backgroundColor: c }}
                           />
                         ))}
-                        <label className="px-1.5 h-5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] cursor-pointer inline-flex items-center">
+                        <label className="px-1.5 h-5 rounded-[4px] border glass-card text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] cursor-pointer inline-flex items-center">
                           <input
                             type="color"
                             value={selectedColorRegion.targetColor}
@@ -2645,7 +2645,7 @@ export default function ImageEditorPage() {
                   {/* Bounds + Tolerance */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-14 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-14 shrink-0">
                         Tolerance
                       </span>
                       <Slider
@@ -2663,7 +2663,7 @@ export default function ImageEditorPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-12 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-12 shrink-0">
                         Top %
                       </span>
                       <Slider
@@ -2686,7 +2686,7 @@ export default function ImageEditorPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-14 shrink-0">
+                      <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-14 shrink-0">
                         Bottom %
                       </span>
                       <Slider
@@ -2711,9 +2711,9 @@ export default function ImageEditorPage() {
             </Card>
 
             {/* Active Edits List */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
+            <Card className="p-4 glass-card space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
                   Active Layers &amp; Edits ({appliedEdits.length})
                 </span>
@@ -2721,14 +2721,14 @@ export default function ImageEditorPage() {
                   <button
                     type="button"
                     onClick={handleResetAll}
-                    className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                    className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                   >
                     Clear All
                   </button>
                 )}
               </div>
               {appliedEdits.length === 0 ? (
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Drag over any existing text in the photo to replace it, add new rich text, or upload a logo.
                 </p>
               ) : (
@@ -2747,7 +2747,7 @@ export default function ImageEditorPage() {
                           setActiveTool("select");
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#111827] dark:text-[#f4f4f5] cursor-pointer hover:border-[#fb6b6a]/60"
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] border glass-subtle text-[11px] text-[#111827] dark:text-[var(--text-primary)] cursor-pointer hover:border-[#fb6b6a]/60"
                     >
                       <span>{edit.label}</span>
                       {edit.onClear && (
@@ -2757,7 +2757,7 @@ export default function ImageEditorPage() {
                             e.stopPropagation();
                             edit.onClear?.();
                           }}
-                          className="text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          className="text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -2772,18 +2772,18 @@ export default function ImageEditorPage() {
           {/* Right Panel (4 cols) — Text Replace, New Text, Logo, Adjustments */}
           <div className="lg:col-span-4 space-y-4">
             {/* 1. Replace Existing Image Text & Add Text */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <ScanText className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Edit Existing &amp; Add Text</span>
               </div>
 
               {/* Hero CTA: Edit Text Inside Uploaded Photo */}
               <div className="p-3 rounded-[6px] border border-[#fb6b6a]/30 bg-[#fb6b6a]/5 space-y-2">
-                <div className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Replace Text Already on Image
                 </div>
-                <p className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                <p className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                   Click below and drag a box over any address, name, or line in the photo — we auto-match background &amp; text color so you can edit it cleanly.
                 </p>
                 <Button
@@ -2801,8 +2801,8 @@ export default function ImageEditorPage() {
               </div>
 
               {/* Add New Standalone Text */}
-              <form onSubmit={handleAddText} className="space-y-2.5 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                <div className="text-[11px] font-medium text-[#111827] dark:text-[#f4f4f5]">
+              <form onSubmit={handleAddText} className="space-y-2.5 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                <div className="text-[11px] font-medium text-[#111827] dark:text-[var(--text-primary)]">
                   Add New Text Anywhere
                 </div>
                 <div className="flex gap-1.5">
@@ -2870,7 +2870,7 @@ export default function ImageEditorPage() {
                       className={`px-1.5 h-6 rounded-[4px] border text-[10px] transition-colors ${
                         textFontFamily === fp.css
                           ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-semibold"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                       }`}
                       style={{ fontFamily: fp.css }}
                     >
@@ -2880,7 +2880,7 @@ export default function ImageEditorPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Text Size</span>
                     <span className="font-mono text-[#fb6b6a]">{textSize}px</span>
                   </div>
@@ -2915,12 +2915,12 @@ export default function ImageEditorPage() {
             </Card>
 
             {/* 2. Change Section Color (Header / Middle / Footer / Custom) */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <PaintBucket className="h-3.5 w-3.5 text-[#38bdf8]" />
                 <span>Change Section Color</span>
               </div>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                 Change red/white background colors independently in the Header, Middle body, or Footer — keeping text crisp &amp; untouched.
               </p>
               <div className="grid grid-cols-3 gap-1.5">
@@ -2966,7 +2966,7 @@ export default function ImageEditorPage() {
               </Button>
 
               {colorRegions.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="space-y-1.5 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                   {colorRegions.map((reg) => (
                     <div
                       key={reg.id}
@@ -2977,7 +2977,7 @@ export default function ImageEditorPage() {
                       className={`p-2 rounded-[6px] border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         selectedColorRegionId === reg.id
                           ? "border-[#38bdf8] bg-[#38bdf8]/10"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                          : "glass-subtle"
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -2990,7 +2990,7 @@ export default function ImageEditorPage() {
                           className="h-3.5 w-3.5 rounded-full border border-white/40 shrink-0"
                           style={{ backgroundColor: reg.targetColor }}
                         />
-                        <span className="text-[11px] font-medium text-[#111827] dark:text-[#f4f4f5] truncate">
+                        <span className="text-[11px] font-medium text-[#111827] dark:text-[var(--text-primary)] truncate">
                           {reg.label}
                         </span>
                       </div>
@@ -3012,19 +3012,19 @@ export default function ImageEditorPage() {
             </Card>
 
             {/* 3. Add Logo / Custom Image */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <ImagePlus className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Add Logo / Image Overlay</span>
               </div>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                 Insert your brand logo, watermark, or PNG cutout directly onto the photo.
               </p>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => logoInputRef.current?.click()}
-                className="w-full h-9 text-xs border-dashed border-[#fb6b6a]/50 hover:bg-[#fb6b6a]/10 text-[#111827] dark:text-[#f4f4f5]"
+                className="w-full h-9 text-xs border-dashed border-[#fb6b6a]/50 hover:bg-[#fb6b6a]/10 text-[#111827] dark:text-[var(--text-primary)]"
               >
                 <Upload className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
                 Upload Logo (PNG / JPG / SVG)
@@ -3032,15 +3032,15 @@ export default function ImageEditorPage() {
             </Card>
 
             {/* 3. Quick Color Levels, Transform & Export */}
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center gap-1.5">
+            <Card className="p-4 glass-card space-y-3">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center gap-1.5">
                 <Sliders className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>Adjustments &amp; Export</span>
               </div>
 
               <div className="space-y-2.5">
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Brightness</span>
                     <span className="font-mono text-[#fb6b6a]">{brightness}%</span>
                   </div>
@@ -3053,7 +3053,7 @@ export default function ImageEditorPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Contrast</span>
                     <span className="font-mono text-[#fb6b6a]">{contrast}%</span>
                   </div>
@@ -3066,7 +3066,7 @@ export default function ImageEditorPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Saturation</span>
                     <span className="font-mono text-[#fb6b6a]">{saturation}%</span>
                   </div>
@@ -3103,7 +3103,7 @@ export default function ImageEditorPage() {
 
               {exportFormat !== "image/png" && (
                 <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Export Quality</span>
                     <span className="font-mono text-[#fb6b6a]">{exportQuality}%</span>
                   </div>

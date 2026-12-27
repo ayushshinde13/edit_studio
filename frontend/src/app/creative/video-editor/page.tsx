@@ -582,15 +582,15 @@ export default function VideoEditorPage() {
         className="hidden"
       />
 
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Video className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Browser Video Trimmer &amp; Speed Editor
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Trim video clips, adjust playback rate, mute audio, and export MP4 directly in browser memory.
           </p>
         </div>
@@ -630,12 +630,12 @@ export default function VideoEditorPage() {
       </div>
 
       {transcodeStatus && (
-        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[var(--bg-burgundy)]/45 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
             <span>{transcodeStatus.message}</span>
             <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
           </div>
-          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
             <div
               className="bg-[#fb6b6a] h-full transition-all duration-150"
               style={{ width: `${transcodeStatus.percent}%` }}
@@ -671,20 +671,20 @@ export default function VideoEditorPage() {
       )}
 
       {!videoSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               loadVideoFile(e.dataTransfer.files?.[0]);
             }}
-            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+            className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center"
           >
             <Video className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select or drop a video file to trim
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports MP4, WebM, MOV, MKV (In-browser WebCodecs)
             </span>
             <input
@@ -698,7 +698,7 @@ export default function VideoEditorPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-8">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center overflow-hidden space-y-3">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center overflow-hidden space-y-3">
               <video
                 ref={videoRef}
                 src={videoSrc}
@@ -712,11 +712,11 @@ export default function VideoEditorPage() {
                   }
                 }}
                 muted={muteAudio}
-                className="max-h-[400px] w-auto rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]"
+                className="max-h-[400px] w-auto rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]"
               />
 
               {/* Video Playback + Dual Start/End Trim Timeline Lines */}
-              <div className="w-full pt-3 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
+              <div className="w-full pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
                 <div className="flex items-center gap-3">
                   <Button
                     type="button"
@@ -734,7 +734,7 @@ export default function VideoEditorPage() {
                     onPointerMove={handleTimelinePointerMove}
                     onPointerUp={handleTimelinePointerUp}
                     onPointerCancel={handleTimelinePointerUp}
-                    className="relative flex-1 h-10 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#18181c] select-none touch-none cursor-pointer"
+                    className="relative flex-1 h-10 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] select-none touch-none cursor-pointer"
                   >
                     {/* Subtle timeline tick marks */}
                     <div className="absolute inset-0 flex justify-between items-center px-2 pointer-events-none opacity-35">
@@ -825,7 +825,7 @@ export default function VideoEditorPage() {
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="font-mono text-xs text-[#111827] dark:text-[#f4f4f5]">
+                    <div className="font-mono text-xs text-[#111827] dark:text-[var(--text-primary)]">
                       {formatTime(currentTime)} / {formatTime(duration)}
                     </div>
                     <div className="font-mono text-[10px] text-[#fb6b6a]">
@@ -834,7 +834,7 @@ export default function VideoEditorPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>
                     Drag the <span className="text-emerald-500 font-semibold">green Start line</span> and{" "}
                     <span className="text-[#fb6b6a] font-semibold">coral End line</span> directly on the timeline, or click anywhere to seek.
@@ -845,9 +845,9 @@ export default function VideoEditorPage() {
           </div>
 
           <div className="lg:col-span-4 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <Card className="p-4 glass-card space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Trim &amp; Speed Options
                 </span>
                 <button
@@ -858,7 +858,7 @@ export default function VideoEditorPage() {
                     setTrimEnd(duration);
                     if (videoRef.current) videoRef.current.currentTime = 0;
                   }}
-                  className="inline-flex items-center gap-1 text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] disabled:opacity-50"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Full Clip
@@ -867,14 +867,14 @@ export default function VideoEditorPage() {
 
               {/* Trim In Point — Editable Timer Input + Slider */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Trim In Point (Start)</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={isExporting}
                       onClick={() => applyTrimStart(currentTime, false)}
-                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-emerald-500 hover:text-emerald-500 transition-colors disabled:opacity-50"
+                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border glass-subtle hover:border-emerald-500 hover:text-emerald-500 transition-colors disabled:opacity-50"
                       title="Set Start to current playhead"
                     >
                       Set Now
@@ -912,14 +912,14 @@ export default function VideoEditorPage() {
 
               {/* Trim Out Point — Editable Timer Input + Slider */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Trim Out Point (End)</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={isExporting}
                       onClick={() => applyTrimEnd(currentTime, false)}
-                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors disabled:opacity-50"
+                      className="text-[10px] px-1.5 py-0.5 rounded-[4px] border glass-subtle hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors disabled:opacity-50"
                       title="Set End to current playhead"
                     >
                       Set Now
@@ -953,13 +953,13 @@ export default function VideoEditorPage() {
                   disabled={isExporting}
                   onValueChange={(v) => applyTrimEnd(v[0], true)}
                 />
-                <p className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <p className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Type `MM:SS.d` (e.g. `02:16.5`), `HH:MM:SS`, or seconds and press Enter.
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Playback Speed</span>
                   <span className="font-mono text-[#fb6b6a]">{playbackSpeed}x</span>
                 </div>
@@ -972,7 +972,7 @@ export default function VideoEditorPage() {
                       className={`py-1 text-xs font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
                         playbackSpeed === s
                           ? "bg-[#fb6b6a] text-white border-transparent"
-                          : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                          : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                     >
                       {s}x
@@ -981,8 +981,8 @@ export default function VideoEditorPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                <Label className="text-xs text-[#111827] dark:text-[#f4f4f5]">Mute Audio</Label>
+              <div className="flex items-center justify-between pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                <Label className="text-xs text-[#111827] dark:text-[var(--text-primary)]">Mute Audio</Label>
                 <Switch
                   checked={muteAudio}
                   onCheckedChange={setMuteAudio}
@@ -1004,7 +1004,7 @@ export default function VideoEditorPage() {
                     controls
                     playsInline
                     preload="metadata"
-                    className="w-full max-h-[180px] rounded-[6px] bg-black border border-[#e5e7eb] dark:border-[#27272a]"
+                    className="w-full max-h-[180px] rounded-[6px] bg-black border border-[#e5e7eb] dark:border-[var(--border)]"
                   />
                   <a
                     href={exportedClip.url}
@@ -1014,7 +1014,7 @@ export default function VideoEditorPage() {
                     <Download className="h-3.5 w-3.5" />
                     Download Trimmed Video ({formatBytes(exportedClip.sizeBytes)})
                   </a>
-                  <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     If your browser blocked automatic download after a long trim, click Download above.
                   </p>
                 </Card>

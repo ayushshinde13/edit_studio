@@ -310,14 +310,14 @@ export default function RetouchPage() {
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
       {/* Header */}
       <div className="max-w-2xl mb-6">
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mb-2">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border glass-card text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] mb-2">
           <ShieldCheck className="h-3 w-3 text-[#10b981]" />
           <span>FACE RETOUCH & SKIN SMOOTHING • 100% PRIVATE</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
           Face & Skin Retouch
         </h1>
-        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
           Touch up portraits, smooth skin texture, minimize blemishes, and brighten eyes and smile privately in your browser.
         </p>
       </div>
@@ -333,7 +333,7 @@ export default function RetouchPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Center Canvas Stage */}
         <div className="lg:col-span-8 flex flex-col gap-4">
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden">
+          <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden">
             {!imageSrc ? (
               <div
                 role="button"
@@ -354,17 +354,17 @@ export default function RetouchPage() {
                 className={`flex flex-col items-center justify-center border-2 border-dashed rounded-[8px] p-12 text-center cursor-pointer transition-colors w-full h-[400px] ${
                   isDragging
                     ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
-                    : "border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]"
+                    : "border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]"
                 }`}
               >
-                <Smile className="h-10 w-10 text-[#6b7280] dark:text-[#a1a1aa] mb-3" />
-                <span className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <Smile className="h-10 w-10 text-[#6b7280] dark:text-[var(--text-muted)] mb-3" />
+                <span className="text-sm font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Upload Portrait or Selfie
                 </span>
-                <span className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+                <span className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
                   Supports JPG, PNG, WebP up to 4000px. No upload to server.
                 </span>
-                <span className="mt-4 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] text-[11px] font-medium text-[#111827] dark:text-[#f4f4f5] bg-transparent hover:border-[#fb6b6a] transition-colors">
+                <span className="mt-4 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] text-[11px] font-medium text-[#111827] dark:text-[var(--text-primary)] bg-transparent hover:border-[#fb6b6a] transition-colors">
                   <Upload className="h-3.5 w-3.5" />
                   Select Image
                 </span>
@@ -377,7 +377,7 @@ export default function RetouchPage() {
             ) : (
               <div className="relative w-full flex flex-col items-center">
                 <div className="w-full flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa] truncate max-w-[260px]">
+                  <span className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] truncate max-w-[260px]">
                     {fileName}
                   </span>
                   <Button
@@ -393,11 +393,11 @@ export default function RetouchPage() {
                 </div>
                 <canvas
                   ref={canvasRef}
-                  className="max-w-full max-h-[500px] object-contain rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] shadow-sm"
+                  className="max-w-full max-h-[500px] object-contain rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] shadow-sm"
                 />
                 {/* Before / After Split Controller */}
                 <div className="w-full max-w-md mt-4 space-y-1">
-                  <div className="flex justify-between text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>← Before (Original)</span>
                     <span className="text-[#fb6b6a] font-semibold">Before / After Split: {sliderPosition}%</span>
                     <span>After (Retouched) →</span>
@@ -417,9 +417,9 @@ export default function RetouchPage() {
 
         {/* Right Inspector & Retouch Controls */}
         <div className="lg:col-span-4 space-y-4">
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
-              <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+          <Card className="p-4 glass-card space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
+              <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                 <Sliders className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 Retouch Sliders
               </span>
@@ -438,7 +438,7 @@ export default function RetouchPage() {
             {/* Skin Smoothing */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                <span className="text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                   <Sparkles className="h-3 w-3 text-[#fb6b6a]" />
                   Skin Smoothing
                 </span>
@@ -457,7 +457,7 @@ export default function RetouchPage() {
             {/* Blemish Reduction */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                <span className="text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                   <Eraser className="h-3 w-3 text-[#38bdf8]" />
                   Blemish Reduction
                 </span>
@@ -476,7 +476,7 @@ export default function RetouchPage() {
             {/* Brighten Eyes */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                <span className="text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                   <Eye className="h-3 w-3 text-[#a855f7]" />
                   Brighten Eyes
                 </span>
@@ -495,7 +495,7 @@ export default function RetouchPage() {
             {/* Whiten Smile / Teeth */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                <span className="text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                   <Sun className="h-3 w-3 text-[#f59e0b]" />
                   Smile & Teeth Whitening
                 </span>
@@ -514,7 +514,7 @@ export default function RetouchPage() {
             {/* Warmth & Glow */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1">
+                <span className="text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1">
                   <Flame className="h-3 w-3 text-[#10b981]" />
                   Warm Tone Glow
                 </span>
@@ -532,8 +532,8 @@ export default function RetouchPage() {
           </Card>
 
           {/* Export Settings */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] block">
+          <Card className="p-4 glass-card space-y-3">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] block">
               Export Retouched Photo
             </span>
 
@@ -546,7 +546,7 @@ export default function RetouchPage() {
                   className={`flex-1 py-1 text-[11px] font-mono rounded-[4px] border ${
                     exportFormat === fmt
                       ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                      : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                   }`}
                 >
                   {fmt.toUpperCase()}

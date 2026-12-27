@@ -1,46 +1,51 @@
 /**
- * EditsHub Solid Color Tokens
- * Strict Neo-Minimalist SaaS palette inspired by Linear, Raycast, and Vercel.
- * STRICT RULE: No gradients, no blurs, no glowing halos. Pure solid colors.
+ * EditsHub Color Tokens
+ * Light Mode preserves the existing Warm Alabaster palette;
+ * Dark Mode uses the Black + Deep Burgundy + Maroon + Coral Red palette.
  */
 
 export const colors = {
   // Brand Primary Anchor
   primary: {
-    DEFAULT: "#fb6b6a", // Soft Coral / Sunset Red
+    DEFAULT: "#fb6b6a", // Soft Coral / Sunset Red (Light / Shared)
     hover: "#ea5857",
     active: "#d94746",
-    subtle: "#fb6b6a15", // 8% alpha for tags/subtle highlights
+    subtle: "#fb6b6a15",
     contrast: "#ffffff",
   },
 
-  // Dark Theme Scales (Deep Obsidian & Muted Slabs)
+  // Dark Theme Scales (Black + Deep Burgundy + Maroon + Coral)
   dark: {
-    bg: "#09090b",
-    surface: "#121215",
-    surfaceRaised: "#18181c",
-    border: "#27272a",
-    borderInteractive: "#3f3f46",
-    borderHover: "#fb6b6a",
-    textPrimary: "#f4f4f5",
-    textMuted: "#a1a1aa",
-    textDisabled: "#52525b",
+    bg: "#080809",
+    bgSecondary: "#0D0D0F",
+    surface: "#121214",
+    surfaceRaised: "#18181B",
+    border: "#29292E",
+    borderInteractive: "#741522",
+    borderHover: "#FF5B63",
+    burgundy: "#4A1018",
+    maroon: "#741522",
+    accent: "#FF5B63",
+    accentHover: "#FF737A",
+    textPrimary: "#F5F5F5",
+    textMuted: "#A1A1AA",
+    textDisabled: "#71717A",
   },
 
-  // Light Theme Scales (Pure White & Clean Slabs)
+  // Light Theme Scales (Pure White + Off-White Glass)
   light: {
     bg: "#ffffff",
-    surface: "#fbfbfb",
-    surfaceRaised: "#f4f4f5",
-    border: "#e5e7eb",
-    borderInteractive: "#d1d5db",
-    borderHover: "#fb6b6a",
+    surface: "#F8F8FA",
+    surfaceRaised: "#F8F8FA",
+    border: "rgba(0, 0, 0, 0.08)",
+    borderInteractive: "rgba(0, 0, 0, 0.14)",
+    borderHover: "rgba(0, 0, 0, 0.18)",
     textPrimary: "#111827",
     textMuted: "#6b7280",
     textDisabled: "#9ca3af",
   },
 
-  // Functional Status Colors (Solid flat fills)
+  // Functional Status Colors
   status: {
     success: "#10b981",
     successSubtle: "#10b98115",
@@ -48,8 +53,7 @@ export const colors = {
     warningSubtle: "#f59e0b15",
     error: "#ef4444",
     errorSubtle: "#ef444415",
-    info: "#3b82f6",
-    infoSubtle: "#3b82f615",
+    info: "#FF5B63",
+    infoSubtle: "#4A1018",
   },
 } as const;
-

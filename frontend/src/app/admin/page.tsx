@@ -62,15 +62,15 @@ function formatToolName(slug: string): string {
 
 function getCategoryMeta(cat: string): { label: string; cls: string } {
   if (cat === "image") {
-    return { label: "Photo", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" };
+    return { label: "Photo", cls: "bg-[#4A1018] text-[#FF737A] border-[#741522]" };
   }
   if (cat === "video") {
-    return { label: "Video", cls: "bg-purple-500/15 text-purple-400 border-purple-500/30" };
+    return { label: "Video", cls: "bg-[#18181B] text-[#F5F5F5] border-[#741522]" };
   }
   if (cat === "audio") {
-    return { label: "Audio", cls: "bg-[#fb6b6a]/15 text-[#fb6b6a] border-[#fb6b6a]/30" };
+    return { label: "Audio", cls: "bg-[#FF5B63]/15 text-[#FF5B63] border-[#FF5B63]/35" };
   }
-  return { label: "App", cls: "bg-[#27272a] text-[#a1a1aa] border-[#3f3f46]" };
+  return { label: "App", cls: "bg-[#18181B] text-[#A1A1AA] border-[#29292E]" };
 }
 
 function formatActionLabel(action: string): { label: string; cls: string } {
@@ -78,15 +78,15 @@ function formatActionLabel(action: string): { label: string; cls: string } {
     return { label: "Exported", cls: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" };
   }
   if (action === "tool_process" || action === "process") {
-    return { label: "Processed", cls: "text-purple-400 border-purple-500/30 bg-purple-500/10" };
+    return { label: "Processed", cls: "text-[#FF737A] border-[#741522] bg-[#4A1018]" };
   }
   if (action === "tool_open" || action === "open") {
-    return { label: "Opened", cls: "text-sky-400 border-sky-500/30 bg-sky-500/10" };
+    return { label: "Opened", cls: "text-[#F5F5F5] border-[#29292E] bg-[#18181B]" };
   }
   if (action === "tool_error" || action === "error") {
-    return { label: "Failed", cls: "text-red-400 border-red-500/30 bg-red-500/10" };
+    return { label: "Failed", cls: "text-[#FF5B63] border-[#FF5B63]/40 bg-[#4A1018]" };
   }
-  return { label: "Visited", cls: "text-[#a1a1aa] border-[#27272a] bg-[#18181c]" };
+  return { label: "Visited", cls: "text-[#A1A1AA] border-[#29292E] bg-[#18181B]" };
 }
 
 interface AdminSummary {
@@ -255,12 +255,12 @@ export default function AdminDashboardPage() {
   return (
     <div className="container mx-auto max-w-7xl px-4 py-6 space-y-6">
       {/* Top Banner & Date Range Selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#29292E]">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#F5F5F5] tracking-tight">
             Analytics & Operations Dashboard
           </h1>
-          <p className="text-xs text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Real-time live telemetry, tool performance, and hardware capability insights.
           </p>
         </div>
@@ -271,21 +271,21 @@ export default function AdminDashboardPage() {
             type="button"
             onClick={fetchDashboard}
             disabled={loading}
-            className="h-7 px-2.5 rounded-[6px] border border-[#27272a] bg-[#121215] text-xs text-[#a1a1aa] hover:text-white inline-flex items-center gap-1"
+            className="h-7 px-2.5 rounded-[6px] glass-subtle text-xs text-[#A1A1AA] hover:text-[#F5F5F5] inline-flex items-center gap-1 transition-colors"
             title="Refresh dashboard stats"
           >
             <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
-          <div className="flex items-center gap-1 bg-[#121215] p-1 rounded-[6px] border border-[#27272a]">
+          <div className="flex items-center gap-1 glass-subtle p-1 rounded-[6px]">
             {(["today", "7d"] as const).map((r) => (
               <button
                 key={r}
                 onClick={() => setDateRange(r)}
                 className={`text-xs h-6 px-2.5 rounded-[4px] capitalize font-medium transition-colors ${
                   dateRange === r
-                    ? "bg-[#fb6b6a] text-white"
-                    : "text-[#a1a1aa] hover:text-white"
+                    ? "bg-[#FF5B63] text-white"
+                    : "text-[#A1A1AA] hover:text-[#F5F5F5]"
                 }`}
               >
                 {r === "today" ? "Today" : "7 Days"}
@@ -297,15 +297,15 @@ export default function AdminDashboardPage() {
 
       {/* KPI Cards (Zero Mock: pure live counts) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-3.5 border-[#27272a] bg-[#121215]">
-          <div className="flex items-center justify-between text-[#a1a1aa] mb-1">
+        <Card className="p-3.5 glass-card-hover">
+          <div className="flex items-center justify-between text-[#A1A1AA] mb-1">
             <span className="text-[11px] font-medium">Total Visitors</span>
-            <Eye className="h-3.5 w-3.5 text-[#52525b]" />
+            <Eye className="h-3.5 w-3.5 text-[#A1A1AA]" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">
+          <div className="text-xl font-bold text-[#F5F5F5] font-mono">
             {kpis?.totalVisits ?? 0}
           </div>
-          <div className="text-[10px] text-[#a1a1aa] flex items-center gap-1 mt-1 font-mono">
+          <div className="text-[10px] text-[#A1A1AA] flex items-center gap-1 mt-1 font-mono">
             {(kpis?.totalVisits ?? 0) > 0 ? (
               <span className="text-[#10b981] flex items-center gap-0.5">
                 <TrendingUp className="h-3 w-3" /> Live traffic
@@ -316,77 +316,77 @@ export default function AdminDashboardPage() {
           </div>
         </Card>
 
-        <Card className="p-3.5 border-[#27272a] bg-[#121215]">
-          <div className="flex items-center justify-between text-[#a1a1aa] mb-1">
+        <Card className="p-3.5 glass-card-hover">
+          <div className="flex items-center justify-between text-[#A1A1AA] mb-1">
             <span className="text-[11px] font-medium">Unique Users</span>
-            <Users className="h-3.5 w-3.5 text-[#52525b]" />
+            <Users className="h-3.5 w-3.5 text-[#A1A1AA]" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">
+          <div className="text-xl font-bold text-[#F5F5F5] font-mono">
             {kpis?.uniqueUsers ?? 0}
           </div>
-          <div className="text-[10px] text-[#a1a1aa] mt-1 font-mono">Hashed IP Salted</div>
+          <div className="text-[10px] text-[#A1A1AA] mt-1 font-mono">Hashed IP Salted</div>
         </Card>
 
-        <Card className="p-3.5 border-[#27272a] bg-[#121215]">
-          <div className="flex items-center justify-between text-[#a1a1aa] mb-1">
+        <Card className="p-3.5 glass-card-hover">
+          <div className="flex items-center justify-between text-[#A1A1AA] mb-1">
             <span className="text-[11px] font-medium">Tool Operations</span>
-            <Cpu className="h-3.5 w-3.5 text-[#52525b]" />
+            <Cpu className="h-3.5 w-3.5 text-[#A1A1AA]" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">
+          <div className="text-xl font-bold text-[#F5F5F5] font-mono">
             {kpis?.totalOperations ?? 0}
           </div>
-          <div className="text-[10px] text-[#a1a1aa] mt-1 font-mono">In-browser tasks</div>
+          <div className="text-[10px] text-[#A1A1AA] mt-1 font-mono">In-browser tasks</div>
         </Card>
 
-        <Card className="p-3.5 border-[#27272a] bg-[#121215]">
-          <div className="flex items-center justify-between text-[#a1a1aa] mb-1">
+        <Card className="p-3.5 glass-card-hover">
+          <div className="flex items-center justify-between text-[#A1A1AA] mb-1">
             <span className="text-[11px] font-medium">Successful Exports</span>
-            <Download className="h-3.5 w-3.5 text-[#fb6b6a]" />
+            <Download className="h-3.5 w-3.5 text-[#FF5B63]" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">
+          <div className="text-xl font-bold text-[#F5F5F5] font-mono">
             {kpis?.successfulExports ?? 0}
           </div>
-          <div className="text-[10px] text-[#fb6b6a] font-mono font-medium mt-1">
+          <div className="text-[10px] text-[#FF5B63] font-mono font-medium mt-1">
             {kpis?.exportRate ?? "0.0%"} conversion
           </div>
           {kpis?.exportsByCategory && (
-            <div className="text-[10px] text-[#a1a1aa] font-mono mt-1 flex flex-wrap gap-x-2">
-              <span className="text-sky-400">Photo: {kpis.exportsByCategory.image ?? 0}</span>
-              <span className="text-purple-400">Video: {kpis.exportsByCategory.video ?? 0}</span>
-              <span className="text-[#fb6b6a]">Audio: {kpis.exportsByCategory.audio ?? 0}</span>
+            <div className="text-[10px] text-[#A1A1AA] font-mono mt-1 flex flex-wrap gap-x-2">
+              <span className="text-[#F5F5F5]">Photo: {kpis.exportsByCategory.image ?? 0}</span>
+              <span className="text-[#FF737A]">Video: {kpis.exportsByCategory.video ?? 0}</span>
+              <span className="text-[#FF5B63]">Audio: {kpis.exportsByCategory.audio ?? 0}</span>
             </div>
           )}
         </Card>
 
-        <Card className="p-3.5 border-[#27272a] bg-[#121215] col-span-2 lg:col-span-1">
-          <div className="flex items-center justify-between text-[#a1a1aa] mb-1">
+        <Card className="p-3.5 glass-card-hover col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between text-[#A1A1AA] mb-1">
             <span className="text-[11px] font-medium">Active (Last 24h)</span>
             <Activity className="h-3.5 w-3.5 text-[#10b981]" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">
+          <div className="text-xl font-bold text-[#F5F5F5] font-mono">
             {kpis?.activeLast24h ?? 0}
           </div>
-          <div className="text-[10px] text-[#a1a1aa] mt-1 font-mono">
+          <div className="text-[10px] text-[#A1A1AA] mt-1 font-mono">
             {(kpis?.activeLast24h ?? 0) > 0 ? "Active today" : "0 active today"}
           </div>
         </Card>
       </div>
 
       {/* Previous Week Daily Average Rollup (Mon-Sun, updates when new week starts) */}
-      <Card className="p-4 border-[#27272a] bg-[#121215]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#27272a]">
+      <Card className="p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#29292E]">
           <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-[#fb6b6a]" />
+            <CalendarDays className="h-4 w-4 text-[#FF5B63]" />
             <div>
-              <span className="text-xs font-semibold text-white">
+              <span className="text-xs font-semibold text-[#F5F5F5]">
                 Previous Week Average (Mon–Sun)
               </span>
-              <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272a] text-[#fb6b6a]">
+              <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#4A1018] border border-[#741522] text-[#FF5B63]">
                 {prevWeek?.weekLabel || "Last Week"}
               </span>
             </div>
           </div>
-          <span className="text-[11px] font-mono text-[#a1a1aa]">
+          <span className="text-[11px] font-mono text-[#A1A1AA]">
             {prevWeek?.hasData
               ? `${prevWeek.activeDays ?? 0}/7 active days · Archived automatically on new week`
               : "No visits recorded in last week yet · Updates every Monday"}
@@ -394,9 +394,9 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3">
-          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
-            <span className="text-[11px] text-[#a1a1aa] block">Avg Visitors / Day</span>
-            <div className="text-lg font-bold text-white font-mono mt-0.5">
+          <div className="p-3 rounded-[6px] glass-subtle">
+            <span className="text-[11px] text-[#A1A1AA] block">Avg Visitors / Day</span>
+            <div className="text-lg font-bold text-[#F5F5F5] font-mono mt-0.5">
               {prevWeek?.avgVisitorsPerDay ?? 0}
             </div>
             <span className="text-[10px] font-mono text-[#71717a]">
@@ -404,9 +404,9 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
-            <span className="text-[11px] text-[#a1a1aa] block">Avg Unique Users / Day</span>
-            <div className="text-lg font-bold text-white font-mono mt-0.5">
+          <div className="p-3 rounded-[6px] glass-subtle">
+            <span className="text-[11px] text-[#A1A1AA] block">Avg Unique Users / Day</span>
+            <div className="text-lg font-bold text-[#F5F5F5] font-mono mt-0.5">
               {prevWeek?.avgUniqueUsersPerDay ?? 0}
             </div>
             <span className="text-[10px] font-mono text-[#71717a]">
@@ -414,9 +414,9 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
-            <span className="text-[11px] text-[#a1a1aa] block">Avg Operations / Day</span>
-            <div className="text-lg font-bold text-white font-mono mt-0.5">
+          <div className="p-3 rounded-[6px] glass-subtle">
+            <span className="text-[11px] text-[#A1A1AA] block">Avg Operations / Day</span>
+            <div className="text-lg font-bold text-[#F5F5F5] font-mono mt-0.5">
               {prevWeek?.avgOperationsPerDay ?? 0}
             </div>
             <span className="text-[10px] font-mono text-[#71717a]">
@@ -424,9 +424,9 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-[#09090b] border border-[#27272a]">
-            <span className="text-[11px] text-[#a1a1aa] block">Avg Exports / Day</span>
-            <div className="text-lg font-bold text-[#fb6b6a] font-mono mt-0.5">
+          <div className="p-3 rounded-[6px] glass-subtle">
+            <span className="text-[11px] text-[#A1A1AA] block">Avg Exports / Day</span>
+            <div className="text-lg font-bold text-[#FF5B63] font-mono mt-0.5">
               {prevWeek?.avgExportsPerDay ?? 0}
             </div>
             <span className="text-[10px] font-mono text-[#71717a]">
@@ -439,8 +439,8 @@ export default function AdminDashboardPage() {
       {/* Category Share & Top Tools */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Category Share Donut Chart */}
-        <Card className="p-4 border-[#27272a] bg-[#121215]">
-          <span className="text-xs font-semibold text-white mb-2 block">
+        <Card className="p-4">
+          <span className="text-xs font-semibold text-[#F5F5F5] mb-2 block">
             Category Share (% Operations)
           </span>
           <div className="h-52 w-full flex items-center justify-center">
@@ -455,15 +455,16 @@ export default function AdminDashboardPage() {
                     cy="50%"
                     innerRadius={45}
                     outerRadius={75}
-                    stroke="#121215"
+                    stroke="#121214"
                     strokeWidth={2}
                   >
-                    {charts?.categoryShare?.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
+                    {charts?.categoryShare?.map((_, index) => {
+                      const palette = ["#FF5B63", "#FF737A", "#741522", "#A1A1AA"];
+                      return <Cell key={`cell-${index}`} fill={palette[index % palette.length]} />;
+                    })}
                   </Pie>
                   <Tooltip
-                    contentStyle={{ backgroundColor: "#18181c", borderColor: "#27272a", fontSize: "11px" }}
+                    contentStyle={{ backgroundColor: "#18181B", borderColor: "#29292E", fontSize: "11px", color: "#F5F5F5" }}
                     formatter={(val) => [`${String(val ?? "")}`, "Operations"]}
                   />
                   <Legend verticalAlign="bottom" height={30} iconSize={8} />
@@ -471,8 +472,8 @@ export default function AdminDashboardPage() {
               </ResponsiveContainer>
             ) : (
               <div className="text-center p-4">
-                <span className="text-xs text-[#a1a1aa] block">No operations recorded yet</span>
-                <span className="text-[10px] text-[#52525b] mt-1 block">
+                <span className="text-xs text-[#A1A1AA] block">No operations recorded yet</span>
+                <span className="text-[10px] text-[#71717a] mt-1 block">
                   Category breakdown will display as users process audio, images, or video.
                 </span>
               </div>
@@ -481,27 +482,27 @@ export default function AdminDashboardPage() {
         </Card>
 
         {/* Top Tools Leaderboard Bar Chart */}
-        <Card className="p-4 border-[#27272a] bg-[#121215] lg:col-span-2">
-          <span className="text-xs font-semibold text-white mb-2 block">
+        <Card className="p-4 lg:col-span-2">
+          <span className="text-xs font-semibold text-[#F5F5F5] mb-2 block">
             Top Tools Activity (Opened vs Processed vs Exported)
           </span>
           <div className="h-52 w-full flex items-center justify-center">
             {hasToolData ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.topTools}>
-                  <XAxis dataKey="tool" stroke="#52525b" fontSize={10} tickLine={false} />
-                  <YAxis stroke="#52525b" fontSize={10} tickLine={false} />
-                  <Tooltip contentStyle={{ backgroundColor: "#18181c", borderColor: "#27272a", fontSize: "11px" }} />
+                  <XAxis dataKey="tool" stroke="#A1A1AA" fontSize={10} tickLine={false} />
+                  <YAxis stroke="#A1A1AA" fontSize={10} tickLine={false} />
+                  <Tooltip contentStyle={{ backgroundColor: "#18181B", borderColor: "#29292E", fontSize: "11px", color: "#F5F5F5" }} />
                   <Legend verticalAlign="bottom" height={30} iconSize={8} />
                   <Bar dataKey="opens" name="Opened" fill="#3f3f46" radius={[2, 2, 0, 0]} />
-                  <Bar dataKey="processes" name="Processed" fill="#a855f7" radius={[2, 2, 0, 0]} />
-                  <Bar dataKey="exports" name="Exported" fill="#fb6b6a" radius={[2, 2, 0, 0]} />
+                  <Bar dataKey="processes" name="Processed" fill="#741522" radius={[2, 2, 0, 0]} />
+                  <Bar dataKey="exports" name="Exported" fill="#FF5B63" radius={[2, 2, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
               <div className="text-center p-4">
-                <span className="text-xs text-[#a1a1aa] block">No tool activity recorded yet</span>
-                <span className="text-[10px] text-[#52525b] mt-1 block">
+                <span className="text-xs text-[#A1A1AA] block">No tool activity recorded yet</span>
+                <span className="text-[10px] text-[#71717a] mt-1 block">
                   Activity per tool (opens, processes, exports) will rank here in real time.
                 </span>
               </div>
@@ -511,20 +512,20 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Operations Trend Line */}
-      <Card className="p-4 border-[#27272a] bg-[#121215]">
-        <span className="text-xs font-semibold text-white mb-2 block">
+      <Card className="p-4">
+        <span className="text-xs font-semibold text-[#F5F5F5] mb-2 block">
           Daily Operations Trend
         </span>
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={charts?.trendLine || []}>
-              <XAxis dataKey="date" stroke="#52525b" fontSize={10} tickLine={false} />
-              <YAxis stroke="#52525b" fontSize={10} tickLine={false} />
-              <Tooltip contentStyle={{ backgroundColor: "#18181c", borderColor: "#27272a", fontSize: "11px" }} />
+              <XAxis dataKey="date" stroke="#A1A1AA" fontSize={10} tickLine={false} />
+              <YAxis stroke="#A1A1AA" fontSize={10} tickLine={false} />
+              <Tooltip contentStyle={{ backgroundColor: "#18181B", borderColor: "#29292E", fontSize: "11px", color: "#F5F5F5" }} />
               <Legend verticalAlign="bottom" height={30} iconSize={8} />
-              <Line type="monotone" dataKey="audio" stroke="#fb6b6a" strokeWidth={2} name="Audio Tools" dot={false} />
-              <Line type="monotone" dataKey="image" stroke="#a855f7" strokeWidth={2} name="Photo Tools" dot={false} />
-              <Line type="monotone" dataKey="video" stroke="#38bdf8" strokeWidth={2} name="Video Tools" dot={false} />
+              <Line type="monotone" dataKey="audio" stroke="#FF5B63" strokeWidth={2} name="Audio Tools" dot={false} />
+              <Line type="monotone" dataKey="image" stroke="#FF737A" strokeWidth={2} name="Photo Tools" dot={false} />
+              <Line type="monotone" dataKey="video" stroke="#F5F5F5" strokeWidth={2} name="Video Tools" dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -532,9 +533,9 @@ export default function AdminDashboardPage() {
 
       {/* Geography & Devices */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="p-4 border-[#27272a] bg-[#121215]">
-          <span className="text-xs font-semibold text-white mb-3 flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5 text-[#fb6b6a]" />
+        <Card className="p-4">
+          <span className="text-xs font-semibold text-[#F5F5F5] mb-3 flex items-center gap-1.5">
+            <Globe className="h-3.5 w-3.5 text-[#FF5B63]" />
             Visitor Countries ({rangeLabel})
           </span>
           <div className="space-y-2.5">
@@ -542,85 +543,85 @@ export default function AdminDashboardPage() {
               charts?.geoCountries?.map((c) => (
                 <div key={c.code} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#f4f4f5] font-medium">
-                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272a] text-[#fb6b6a] mr-1.5">
+                    <span className="text-[#F5F5F5] font-medium">
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#4A1018] border border-[#741522] text-[#FF5B63] mr-1.5">
                         {c.code}
                       </span>
                       {c.name}
                     </span>
-                    <span className="font-mono text-white text-[11px]">
+                    <span className="font-mono text-[#F5F5F5] text-[11px]">
                       {c.visits} ({c.percentage}%)
                     </span>
                   </div>
-                  <div className="h-1 w-full bg-[#18181c] rounded-full overflow-hidden">
+                  <div className="h-1 w-full bg-[#18181B] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#fb6b6a] rounded-full"
+                      className="h-full bg-[#FF5B63] rounded-full"
                       style={{ width: `${c.percentage}%` }}
                     />
                   </div>
                 </div>
               ))
             ) : (
-              <p className="text-xs text-[#a1a1aa] italic py-4 text-center">
+              <p className="text-xs text-[#A1A1AA] italic py-4 text-center">
                 No visitor locations recorded yet.
               </p>
             )}
           </div>
         </Card>
 
-        <Card className="p-4 border-[#27272a] bg-[#121215]">
-          <span className="text-xs font-semibold text-white mb-3 block">
+        <Card className="p-4">
+          <span className="text-xs font-semibold text-[#F5F5F5] mb-3 block">
             Top Visitor Cities ({rangeLabel})
           </span>
           <div className="space-y-2">
             {hasTopCities ? (
               charts?.topCities?.map((c) => (
-                <div key={`${c.city}_${c.country}`} className="flex items-center justify-between text-xs py-1 border-b border-[#27272a]/40 last:border-none">
-                  <span className="text-[#f4f4f5]">
-                    {c.city} <span className="text-[#a1a1aa] font-mono text-[10px]">({c.country})</span>
+                <div key={`${c.city}_${c.country}`} className="flex items-center justify-between text-xs py-1 border-b border-[#29292E]/50 last:border-none">
+                  <span className="text-[#F5F5F5]">
+                    {c.city} <span className="text-[#A1A1AA] font-mono text-[10px]">({c.country})</span>
                   </span>
-                  <span className="font-mono text-sky-400 text-[11px] font-semibold">{c.visits} hits</span>
+                  <span className="font-mono text-[#FF737A] text-[11px] font-semibold">{c.visits} hits</span>
                 </div>
               ))
             ) : (
-              <p className="text-xs text-[#a1a1aa] italic py-4 text-center">
+              <p className="text-xs text-[#A1A1AA] italic py-4 text-center">
                 No city traffic recorded yet.
               </p>
             )}
           </div>
         </Card>
 
-        <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
-          <span className="text-xs font-semibold text-white block">
+        <Card className="p-4 space-y-3">
+          <span className="text-xs font-semibold text-[#F5F5F5] block">
             Hardware & Platform Split
           </span>
           {hasDeviceStats ? (
             <div>
-              <div className="h-2 w-full bg-[#18181c] rounded-full flex overflow-hidden border border-[#27272a]">
-                <div style={{ width: `${desktopPct}%` }} className="bg-[#fb6b6a]" title={`Desktop: ${desktopPct}%`} />
-                <div style={{ width: `${mobilePct}%` }} className="bg-sky-400" title={`Mobile: ${mobilePct}%`} />
+              <div className="h-2 w-full bg-[#18181B] rounded-full flex overflow-hidden border border-[#29292E]">
+                <div style={{ width: `${desktopPct}%` }} className="bg-[#FF5B63]" title={`Desktop: ${desktopPct}%`} />
+                <div style={{ width: `${mobilePct}%` }} className="bg-[#741522]" title={`Mobile: ${mobilePct}%`} />
                 <div style={{ width: `${tabletPct}%` }} className="bg-emerald-400" title={`Tablet: ${tabletPct}%`} />
               </div>
-              <div className="flex justify-between text-[10px] text-[#a1a1aa] mt-1 font-mono">
+              <div className="flex justify-between text-[10px] text-[#A1A1AA] mt-1 font-mono">
                 <span>Desktop: {desktopPct}%</span>
                 <span>Mobile: {mobilePct}%</span>
                 <span>Tablet: {tabletPct}%</span>
               </div>
             </div>
           ) : (
-            <p className="text-xs text-[#a1a1aa] italic py-2 text-center">
+            <p className="text-xs text-[#A1A1AA] italic py-2 text-center">
               0 device sessions recorded
             </p>
           )}
 
-          <div className="pt-2 border-t border-[#27272a] text-xs space-y-1">
+          <div className="pt-2 border-t border-[#29292E] text-xs space-y-1">
             <div className="flex justify-between">
               <span className="text-[#10b981] font-mono text-[11px]">● WebGPU Native (Fast)</span>
-              <span className="font-mono text-white text-[11px]">{webgpuSupportedPct}%</span>
+              <span className="font-mono text-[#F5F5F5] text-[11px]">{webgpuSupportedPct}%</span>
             </div>
             <div className="flex justify-between">
               <span className="text-amber-400 font-mono text-[11px]">● WASM Fallback (Safe)</span>
-              <span className="font-mono text-white text-[11px]">{wasmFallbackPct}%</span>
+              <span className="font-mono text-[#F5F5F5] text-[11px]">{wasmFallbackPct}%</span>
             </div>
           </div>
         </Card>
@@ -628,11 +629,11 @@ export default function AdminDashboardPage() {
 
       {/* All Services Used Breakdown + Recent Visitors (Selected Window — Default 7 Days) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#27272a]">
+        <Card className="p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#29292E]">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-[#fb6b6a]" />
+              <span className="text-xs font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-[#FF5B63]" />
                 Services Used ({rangeLabel})
               </span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
@@ -654,26 +655,26 @@ export default function AdminDashboardPage() {
                   onClick={() => setServiceCatFilter(tab.id)}
                   className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
                     serviceCatFilter === tab.id
-                      ? "bg-[#fb6b6a] text-white border-transparent"
-                      : "bg-[#18181c] text-[#a1a1aa] border-[#27272a] hover:text-white"
+                      ? "bg-[#FF5B63] text-white border-transparent"
+                      : "bg-[#18181B] text-[#A1A1AA] border-[#29292E] hover:text-[#F5F5F5] hover:border-[#741522]"
                   }`}
                 >
                   {tab.label}
                 </button>
               ))}
-              <Link href="/admin/logs" className="text-[11px] font-mono text-[#fb6b6a] hover:underline ml-1.5">
+              <Link href="/admin/logs" className="text-[11px] font-mono text-[#FF5B63] hover:text-[#FF737A] hover:underline ml-1.5">
                 Logs &rarr;
               </Link>
             </div>
           </div>
           {filteredServices.length === 0 ? (
-            <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
+            <p className="text-xs text-[#A1A1AA] italic py-6 text-center">
               No {serviceCatFilter === "all" ? "" : getCategoryMeta(serviceCatFilter).label.toLowerCase() + " "}services recorded in {rangeLabel.toLowerCase()} yet.
             </p>
           ) : (
             <div className="overflow-x-auto max-h-80 overflow-y-auto">
-              <table className="w-full text-left text-xs text-[#f4f4f5]">
-                <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
+              <table className="w-full text-left text-xs text-[#F5F5F5]">
+                <thead className="text-[10px] font-mono uppercase text-[#A1A1AA] border-b border-[#29292E]">
                   <tr>
                     <th className="py-1.5 pr-2">Tool Used</th>
                     <th className="py-1.5 px-2">Type</th>
@@ -684,12 +685,12 @@ export default function AdminDashboardPage() {
                     <th className="py-1.5 pl-2 text-right">Hits</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#27272a]/50">
+                <tbody className="divide-y divide-[#29292E]/60">
                   {filteredServices.map((srv) => {
                     const cat = getCategoryMeta(srv.category);
                     return (
-                      <tr key={srv.tool} className="hover:bg-[#18181c]">
-                        <td className="py-2 pr-2 font-medium text-white whitespace-nowrap">
+                      <tr key={srv.tool} className="hover:bg-[#18181B]">
+                        <td className="py-2 pr-2 font-medium text-[#F5F5F5] whitespace-nowrap">
                           {formatToolName(srv.tool)}
                         </td>
                         <td className="py-2 px-2">
@@ -697,13 +698,13 @@ export default function AdminDashboardPage() {
                             {cat.label}
                           </span>
                         </td>
-                        <td className="py-2 px-2 text-right font-mono text-sky-400">
+                        <td className="py-2 px-2 text-right font-mono text-[#F5F5F5]">
                           {srv.uniqueUsers ?? 1}
                         </td>
-                        <td className="py-2 px-2 text-right font-mono text-[#a1a1aa]">{srv.opens}</td>
-                        <td className="py-2 px-2 text-right font-mono text-purple-400">{srv.processes ?? 0}</td>
+                        <td className="py-2 px-2 text-right font-mono text-[#A1A1AA]">{srv.opens}</td>
+                        <td className="py-2 px-2 text-right font-mono text-[#FF737A]">{srv.processes ?? 0}</td>
                         <td className="py-2 px-2 text-right font-mono text-[#10b981]">{srv.exports}</td>
-                        <td className="py-2 pl-2 text-right font-mono text-[#fb6b6a] font-semibold">
+                        <td className="py-2 pl-2 text-right font-mono text-[#FF5B63] font-semibold">
                           {srv.totalHits}
                         </td>
                       </tr>
@@ -715,24 +716,24 @@ export default function AdminDashboardPage() {
           )}
         </Card>
 
-        <Card className="p-4 border-[#27272a] bg-[#121215] space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-[#27272a]">
-            <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-sky-400" />
+        <Card className="p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-[#29292E]">
+            <span className="text-xs font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#FF5B63]" />
               Who Used What ({rangeLabel})
             </span>
-            <Link href="/admin/logs" className="text-[11px] font-mono text-sky-400 hover:underline">
+            <Link href="/admin/logs" className="text-[11px] font-mono text-[#FF5B63] hover:text-[#FF737A] hover:underline">
               Inspect All &rarr;
             </Link>
           </div>
           {filteredActivity.length === 0 ? (
-            <p className="text-xs text-[#a1a1aa] italic py-6 text-center">
+            <p className="text-xs text-[#A1A1AA] italic py-6 text-center">
               No visitor hits recorded in {rangeLabel.toLowerCase()} yet.
             </p>
           ) : (
             <div className="overflow-x-auto max-h-80 overflow-y-auto">
-              <table className="w-full text-left text-xs text-[#f4f4f5]">
-                <thead className="text-[10px] font-mono uppercase text-[#a1a1aa] border-b border-[#27272a]">
+              <table className="w-full text-left text-xs text-[#F5F5F5]">
+                <thead className="text-[10px] font-mono uppercase text-[#A1A1AA] border-b border-[#29292E]">
                   <tr>
                     <th className="py-1.5 pr-2">User (IP & City)</th>
                     <th className="py-1.5 px-2">Type</th>
@@ -742,7 +743,7 @@ export default function AdminDashboardPage() {
                     <th className="py-1.5 pl-2 text-right">Time</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#27272a]/50">
+                <tbody className="divide-y divide-[#29292E]/60">
                   {filteredActivity.map((ev) => {
                     const locParts = [ev.city && ev.city !== "Unknown" ? ev.city : "", ev.region || "", ev.country_code]
                       .filter(Boolean);
@@ -750,12 +751,12 @@ export default function AdminDashboardPage() {
                     const act = formatActionLabel(ev.action);
                     const expCount = ev.exportCount ?? (ev.action === "tool_export" || ev.action === "export" ? 1 : 0);
                     return (
-                      <tr key={ev.id} className="hover:bg-[#18181c]">
+                      <tr key={ev.id} className="hover:bg-[#18181B]">
                         <td className="py-2 pr-2 whitespace-nowrap">
-                          <div className="font-mono text-[11px] text-[#fb6b6a] leading-tight">
+                          <div className="font-mono text-[11px] text-[#FF5B63] leading-tight">
                             {ev.ip_masked}
                           </div>
-                          <div className="text-[10px] text-[#a1a1aa]">
+                          <div className="text-[10px] text-[#A1A1AA]">
                             {locParts.join(", ") || "Unknown"}
                           </div>
                         </td>
@@ -764,7 +765,7 @@ export default function AdminDashboardPage() {
                             {cat.label}
                           </span>
                         </td>
-                        <td className="py-2 px-2 font-medium text-white whitespace-nowrap">
+                        <td className="py-2 px-2 font-medium text-[#F5F5F5] whitespace-nowrap">
                           {formatToolName(ev.tool)}
                         </td>
                         <td className="py-2 px-2">
@@ -777,13 +778,13 @@ export default function AdminDashboardPage() {
                             className={`text-[10px] px-1.5 py-0.5 rounded border ${
                               expCount > 0
                                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-semibold"
-                                : "bg-[#18181c] text-[#71717a] border-[#27272a]"
+                                : "bg-[#18181B] text-[#71717a] border-[#29292E]"
                             }`}
                           >
                             {expCount}
                           </span>
                         </td>
-                        <td className="py-2 pl-2 text-right font-mono text-[10px] text-[#a1a1aa] whitespace-nowrap">
+                        <td className="py-2 pl-2 text-right font-mono text-[10px] text-[#A1A1AA] whitespace-nowrap">
                           {new Date(ev.ts).toLocaleTimeString("en-IN", {
                             timeZone: "Asia/Kolkata",
                             hour: "2-digit",

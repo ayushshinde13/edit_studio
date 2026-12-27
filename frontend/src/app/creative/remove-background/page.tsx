@@ -417,15 +417,15 @@ export default function BackgroundRemoverPage() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 space-y-4">
       {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Background Remover & Transparent PNG
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Automatic object boundary isolation. 100% in-browser, zero server uploads.
           </p>
         </div>
@@ -454,13 +454,13 @@ export default function BackgroundRemoverPage() {
 
       {/* ── Empty state ── */}
       {!hasImages ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
+          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center">
             <Images className="h-9 w-9 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select one or more photos
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports JPG, PNG, WebP · Select multiple at once
             </span>
             <input
@@ -477,8 +477,8 @@ export default function BackgroundRemoverPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* ── Left: Canvas preview ── */}
           <div className="lg:col-span-8 space-y-3">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[460px] overflow-hidden relative">
-              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] max-h-[70vh] overflow-auto">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[460px] overflow-hidden relative">
+              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] max-h-[70vh] overflow-auto">
                 <div className="relative inline-block overflow-hidden rounded-[4px]">
                   <canvas
                     ref={canvasRef}
@@ -504,7 +504,7 @@ export default function BackgroundRemoverPage() {
 
                   {/* AI Scanner Overlay during background detection */}
                   {isProcessing && (
-                    <div className="absolute inset-0 z-20 bg-[#09090b]/45 backdrop-blur-[1px] pointer-events-none">
+                    <div className="absolute inset-0 z-20 bg-[#080809]/55 pointer-events-none">
                       {/* Subtle scanner grid */}
                       <div
                         className="absolute inset-0 opacity-20"
@@ -555,13 +555,13 @@ export default function BackgroundRemoverPage() {
             </Card>
 
             {/* ── Image Queue Strip ── */}
-            <Card className="p-3 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+            <Card className="p-3 glass-card">
               <div className="flex items-center gap-2 mb-2">
                 <Images className="h-3.5 w-3.5 text-[#fb6b6a]" />
-                <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Image Queue
                 </span>
-                <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                   {images.length} photo{images.length !== 1 ? "s" : ""}
                 </span>
               </div>
@@ -573,7 +573,7 @@ export default function BackgroundRemoverPage() {
                     className={`relative flex-shrink-0 group cursor-pointer rounded-[6px] border-2 transition-all ${
                       activeId === item.id
                         ? "border-[#fb6b6a] shadow-[0_0_0_2px_#fb6b6a33]"
-                        : "border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]/60"
+                        : "border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]/60"
                     }`}
                     onClick={() => selectImage(item, bgColor)}
                   >
@@ -601,9 +601,9 @@ export default function BackgroundRemoverPage() {
                   </div>
                 ))}
 
-                <label className="flex-shrink-0 h-16 w-16 rounded-[6px] border-2 border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] flex flex-col items-center justify-center cursor-pointer transition-colors gap-0.5">
+                <label className="flex-shrink-0 h-16 w-16 rounded-[6px] border-2 border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] flex flex-col items-center justify-center cursor-pointer transition-colors gap-0.5">
                   <Plus className="h-5 w-5 text-[#fb6b6a]" />
-                  <span className="text-[9px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">Add</span>
+                  <span className="text-[9px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">Add</span>
                   <input
                     ref={addInputRef}
                     type="file"
@@ -619,11 +619,11 @@ export default function BackgroundRemoverPage() {
 
           {/* ── Right: Controls ── */}
           <div className="lg:col-span-4 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between">
+            <Card className="p-4 glass-card space-y-4">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center justify-between">
                 <span>Background Controls</span>
                 {activeImage && (
-                  <span className="font-normal text-[11px] text-[#6b7280] dark:text-[#a1a1aa] truncate max-w-[130px]">
+                  <span className="font-normal text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] truncate max-w-[130px]">
                     {activeImage.name}
                   </span>
                 )}
@@ -631,7 +631,7 @@ export default function BackgroundRemoverPage() {
 
               {/* Sensitivity & Tolerance */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Cutout Tolerance</span>
                   <span className="font-mono text-[#fb6b6a]">{tolerance}</span>
                 </div>
@@ -656,8 +656,8 @@ export default function BackgroundRemoverPage() {
 
               {/* Simple Touch-Up Brush (only shown once cutout exists) */}
               {activeImage?.processedCanvas && (
-                <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
-                  <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
+                  <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                     Touch-Up Brush (Restore / Erase)
                   </Label>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -693,7 +693,7 @@ export default function BackgroundRemoverPage() {
                   </div>
                   {brushMode !== "none" && (
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                         <span>Brush Size</span>
                         <span className="font-mono text-[#fb6b6a]">{brushSize}px</span>
                       </div>
@@ -710,8 +710,8 @@ export default function BackgroundRemoverPage() {
               )}
 
               {/* ── Replace Canvas Backdrop ── */}
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
-                <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+                <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   Replace Canvas Backdrop
                 </Label>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -731,7 +731,7 @@ export default function BackgroundRemoverPage() {
                       className={`h-7 rounded-[4px] border text-[10px] font-mono transition-all ${
                         bgColor === color.val
                           ? "border-[#fb6b6a] ring-1 ring-[#fb6b6a]"
-                          : "border-[#e5e7eb] dark:border-[#27272a]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)]"
                       }`}
                       style={{
                         backgroundColor: color.val === "transparent" ? "transparent" : color.val,
@@ -746,21 +746,21 @@ export default function BackgroundRemoverPage() {
 
               {/* Quick stats */}
               {images.length > 0 && (
-                <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                  <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                  <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Total images</span>
-                    <span className="text-[#111827] dark:text-[#f4f4f5] font-semibold">
+                    <span className="text-[#111827] dark:text-[var(--text-primary)] font-semibold">
                       {images.length}
                     </span>
                   </div>
-                  <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+                  <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
                     <span>Processed</span>
                     <span className="text-[#10b981] font-semibold">
                       {images.filter((i) => i.processedCanvas).length} / {images.length}
                     </span>
                   </div>
                   {activeImage?.engineUsed && (
-                    <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+                    <div className="flex justify-between text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
                       <span>Detection Engine</span>
                       <span className="text-[#fb6b6a] font-semibold">
                         {activeImage.engineUsed === "ai-isnet"

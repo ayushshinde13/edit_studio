@@ -211,15 +211,15 @@ export default function AdminLogsPage() {
   return (
     <div className="container mx-auto max-w-7xl px-4 py-6 space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#29292E]">
         <div>
           <div className="flex items-center gap-2">
-            <ListOrdered className="h-5 w-5 text-sky-400" />
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            <ListOrdered className="h-5 w-5 text-[#FF5B63]" />
+            <h1 className="text-xl sm:text-2xl font-bold text-[#F5F5F5] tracking-tight">
               Live Activity Stream
             </h1>
           </div>
-          <p className="text-xs text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Real-time feed with masked IP addresses and zero file content exposure.
           </p>
         </div>
@@ -296,16 +296,16 @@ export default function AdminLogsPage() {
       </div>
 
       {statusMessage && (
-        <div className="px-3 py-1.5 rounded-[4px] border border-[#27272a] bg-[#121215] text-[11px] font-mono text-[#a1a1aa]">
+        <div className="px-3 py-1.5 rounded-[4px] border border-[#29292E] bg-[#121214] text-[11px] font-mono text-[#A1A1AA]">
           {statusMessage}
         </div>
       )}
 
       {/* Filter Controls Bar */}
-      <Card className="p-3 border-[#27272a] bg-[#121215]">
+      <Card className="p-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="relative">
-            <Search className="h-3.5 w-3.5 text-[#52525b] absolute left-2.5 top-2.5" />
+            <Search className="h-3.5 w-3.5 text-[#A1A1AA] absolute left-2.5 top-2.5" />
             <Input
               placeholder="Filter IP or Hash..."
               value={ipSearch}
@@ -313,7 +313,7 @@ export default function AdminLogsPage() {
                 setIpSearch(e.target.value);
                 setPage(1);
               }}
-              className="pl-8 h-8 text-xs bg-[#18181c] border-[#27272a]"
+              className="pl-8 h-8 text-xs bg-[#18181B] border-[#29292E]"
             />
           </div>
 
@@ -324,7 +324,7 @@ export default function AdminLogsPage() {
               setToolFilter(e.target.value.trim() || "all");
               setPage(1);
             }}
-            className="h-8 text-xs bg-[#18181c] border-[#27272a]"
+            className="h-8 text-xs bg-[#18181B] border-[#29292E]"
           />
 
           <select
@@ -333,7 +333,7 @@ export default function AdminLogsPage() {
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
+            className="h-8 rounded-[6px] bg-[#18181B] border border-[#29292E] px-2 text-xs text-[#F5F5F5] focus:outline-none focus:border-[#741522]"
           >
             <option value="all">All Categories</option>
             <option value="audio">Audio Hub</option>
@@ -348,7 +348,7 @@ export default function AdminLogsPage() {
               setActionFilter(e.target.value);
               setPage(1);
             }}
-            className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
+            className="h-8 rounded-[6px] bg-[#18181B] border border-[#29292E] px-2 text-xs text-[#F5F5F5] focus:outline-none focus:border-[#741522]"
           >
             <option value="all">All Actions</option>
             <option value="page_view">Page View</option>
@@ -364,7 +364,7 @@ export default function AdminLogsPage() {
               setCountryFilter(e.target.value);
               setPage(1);
             }}
-            className="h-8 rounded-[6px] bg-[#18181c] border border-[#27272a] px-2 text-xs text-[#f4f4f5] focus:outline-none"
+            className="h-8 rounded-[6px] bg-[#18181B] border border-[#29292E] px-2 text-xs text-[#F5F5F5] focus:outline-none focus:border-[#741522]"
           >
             <option value="all">All Countries</option>
             <option value="IN">India (IN)</option>
@@ -391,7 +391,7 @@ export default function AdminLogsPage() {
               setPage(1);
               setStatusMessage("Filters cleared.");
             }}
-            className="text-xs h-8 text-[#a1a1aa] hover:text-white"
+            className="text-xs h-8 text-[#A1A1AA] hover:text-[#F5F5F5]"
           >
             <RotateCcw className="h-3 w-3 mr-1" />
             Reset Filters
@@ -400,10 +400,10 @@ export default function AdminLogsPage() {
       </Card>
 
       {/* Log Activity Table */}
-      <Card className="border-[#27272a] bg-[#121215] overflow-hidden">
+      <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-[#f4f4f5]">
-            <thead className="bg-[#18181c] text-[#a1a1aa] border-b border-[#27272a] uppercase font-mono text-[10px]">
+          <table className="w-full text-left text-xs text-[#F5F5F5]">
+            <thead className="bg-[#18181B] text-[#A1A1AA] border-b border-[#29292E] uppercase font-mono text-[10px]">
               <tr>
                 <th className="p-2.5">Timestamp ({timezone})</th>
                 <th className="p-2.5">Masked IP</th>
@@ -415,10 +415,10 @@ export default function AdminLogsPage() {
                 <th className="p-2.5">Metadata Preview</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#27272a]/60">
+            <tbody className="divide-y divide-[#29292E]/60">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-xs text-[#a1a1aa]">
+                  <td colSpan={8} className="p-8 text-center text-xs text-[#A1A1AA]">
                     No activity logs recorded yet. Events will appear here in real time as visitors use EditsHub tools.
                   </td>
                 </tr>
@@ -427,12 +427,12 @@ export default function AdminLogsPage() {
                   <tr
                     key={log.id}
                     onClick={() => setSelectedRow(log)}
-                    className="hover:bg-[#18181c] cursor-pointer transition-colors"
+                    className="hover:bg-[#18181B] cursor-pointer transition-colors"
                   >
-                  <td className="p-2.5 font-mono text-[#a1a1aa] whitespace-nowrap">
+                  <td className="p-2.5 font-mono text-[#A1A1AA] whitespace-nowrap">
                     {formatTimestamp(log.ts)}
                   </td>
-                  <td className="p-2.5 font-mono text-[#fb6b6a] whitespace-nowrap">
+                  <td className="p-2.5 font-mono text-[#FF5B63] whitespace-nowrap">
                     {log.ip_masked}
                   </td>
                   <td className="p-2.5 whitespace-nowrap">
@@ -443,11 +443,11 @@ export default function AdminLogsPage() {
                     ({log.country_code})
                   </td>
                   <td className="p-2.5 capitalize">{log.category}</td>
-                  <td className="p-2.5 font-semibold text-white whitespace-nowrap">
+                  <td className="p-2.5 font-semibold text-[#F5F5F5] whitespace-nowrap">
                     {log.tool}
                   </td>
                   <td className="p-2.5">
-                    <span className="capitalize px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272a] text-[#a1a1aa] font-mono text-[10px]">
+                    <span className="capitalize px-1.5 py-0.5 rounded bg-[#18181B] border border-[#29292E] text-[#A1A1AA] font-mono text-[10px]">
                       {log.action}
                     </span>
                   </td>
@@ -462,7 +462,7 @@ export default function AdminLogsPage() {
                       </Badge>
                     )}
                   </td>
-                  <td className="p-2.5 font-mono text-[10px] text-[#a1a1aa] max-w-xs truncate">
+                  <td className="p-2.5 font-mono text-[10px] text-[#A1A1AA] max-w-xs truncate">
                     {JSON.stringify(log.metadata)}
                   </td>
                 </tr>
@@ -471,10 +471,10 @@ export default function AdminLogsPage() {
           </table>
         </div>
 
-        <div className="p-3 border-t border-[#27272a] flex items-center justify-between text-xs text-[#a1a1aa] bg-[#18181c]/50">
+        <div className="p-3 border-t border-[#29292E] flex items-center justify-between text-xs text-[#A1A1AA] bg-[#0D0D0F]">
           <span>
-            Page <strong className="text-white font-mono">{page}</strong> of{" "}
-            <strong className="text-white font-mono">{totalPages}</strong> ({total} events)
+            Page <strong className="text-[#F5F5F5] font-mono">{page}</strong> of{" "}
+            <strong className="text-[#F5F5F5] font-mono">{totalPages}</strong> ({total} events)
           </span>
 
           <div className="flex items-center gap-1.5">
@@ -505,8 +505,8 @@ export default function AdminLogsPage() {
       {/* Row Detail Dialog */}
       {selectedRow && (
         <Dialog open={!!selectedRow} onOpenChange={() => setSelectedRow(null)}>
-          <DialogContent className="max-w-md p-4 border border-[#27272a] bg-[#121215] text-[#f4f4f5] rounded-[8px]">
-            <DialogHeader className="pb-2 border-b border-[#27272a]">
+          <DialogContent className="max-w-md p-4 glass-modal text-[#F5F5F5] rounded-[8px]">
+            <DialogHeader className="pb-2 border-b border-[#29292E]">
               <DialogTitle className="text-sm font-semibold flex items-center justify-between">
                 <span>Event Telemetry Detail</span>
                 {selectedRow.ok ? (
@@ -515,28 +515,28 @@ export default function AdminLogsPage() {
                   <Badge variant="error">{selectedRow.error_type}</Badge>
                 )}
               </DialogTitle>
-              <DialogDescription className="font-mono text-[10px] text-[#a1a1aa]">
+              <DialogDescription className="font-mono text-[10px] text-[#A1A1AA]">
                 ID: {selectedRow.id}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-2.5 text-xs pt-2">
-              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-[6px] bg-[#18181c] border border-[#27272a]">
+              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-[6px] bg-[#121214] border border-[#29292E]">
                 <div>
-                  <span className="text-[#a1a1aa] text-[10px]">Tool:</span>
-                  <div className="text-white font-medium">{selectedRow.tool}</div>
+                  <span className="text-[#A1A1AA] text-[10px]">Tool:</span>
+                  <div className="text-[#F5F5F5] font-medium">{selectedRow.tool}</div>
                 </div>
                 <div>
-                  <span className="text-[#a1a1aa] text-[10px]">Action:</span>
-                  <div className="text-white font-medium uppercase font-mono">{selectedRow.action}</div>
+                  <span className="text-[#A1A1AA] text-[10px]">Action:</span>
+                  <div className="text-[#F5F5F5] font-medium uppercase font-mono">{selectedRow.action}</div>
                 </div>
                 <div>
-                  <span className="text-[#a1a1aa] text-[10px]">Masked IP:</span>
-                  <div className="text-[#fb6b6a] font-mono">{selectedRow.ip_masked}</div>
+                  <span className="text-[#A1A1AA] text-[10px]">Masked IP:</span>
+                  <div className="text-[#FF5B63] font-mono">{selectedRow.ip_masked}</div>
                 </div>
                 <div>
-                  <span className="text-[#a1a1aa] text-[10px]">Location:</span>
-                  <div className="text-white">
+                  <span className="text-[#A1A1AA] text-[10px]">Location:</span>
+                  <div className="text-[#F5F5F5]">
                     {[selectedRow.city, selectedRow.metadata?.region, selectedRow.country_code]
                       .filter(Boolean)
                       .join(", ")}
@@ -545,10 +545,10 @@ export default function AdminLogsPage() {
               </div>
 
               <div>
-                <span className="text-[#a1a1aa] text-[10px] block mb-1">
+                <span className="text-[#A1A1AA] text-[10px] block mb-1">
                   Metadata (Zero file content):
                 </span>
-                <pre className="p-2.5 rounded-[6px] bg-[#09090b] border border-[#27272a] text-[10px] font-mono text-[#10b981] overflow-x-auto">
+                <pre className="p-2.5 rounded-[6px] bg-[#0D0D0F] border border-[#29292E] text-[10px] font-mono text-[#10b981] overflow-x-auto">
                   {JSON.stringify(selectedRow.metadata, null, 2)}
                 </pre>
               </div>

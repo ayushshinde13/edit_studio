@@ -784,47 +784,51 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
       {/* Top Scroll Reading Progress Bar */}
       <div className="fixed top-13 left-0 right-0 z-30 h-[2px] bg-transparent pointer-events-none">
         <div
-          className="h-full bg-[#fb6b6a] transition-[width] duration-100"
+          className="h-full bg-[var(--accent-btn)] transition-[width] duration-100"
           style={{ width: `${scrollProgress}%` }}
         />
       </div>
 
       <div className="w-full max-w-7xl mx-auto px-4 py-8 md:py-12 space-y-10">
         {/* Manual Hero Header */}
-        <section className="relative overflow-hidden rounded-[12px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] p-6 sm:p-10">
+        <section className="relative overflow-hidden rounded-[12px] glass-card p-6 sm:p-10">
           <div
             aria-hidden="true"
-            className="animate-glow-pulse pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-[#fb6b6a]/15 blur-3xl"
+            className="pointer-events-none absolute inset-0 hidden dark:block"
+            style={{
+              background:
+                "radial-gradient(ellipse at top right, rgba(116, 21, 34, 0.24) 0%, transparent 50%), radial-gradient(ellipse at bottom left, rgba(74, 16, 24, 0.18) 0%, transparent 45%)",
+            }}
           />
 
           <div className="relative space-y-4">
             <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3">
               <Link
                 href="/overview"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] dark:hover:text-[var(--accent-hover)] transition-colors"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Back to Overview</span>
               </Link>
 
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#18181c] text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
-                <BookOpen className="h-3.5 w-3.5 text-[#fb6b6a]" />
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] bg-white dark:bg-[var(--bg-elevated)] text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
+                <BookOpen className="h-3.5 w-3.5 text-[#fb6b6a] dark:text-[var(--accent-text)]" />
                 <span>{config.badgeLabel}</span>
               </div>
             </div>
 
-            <h1 className="animate-fade-up animate-delay-1 text-2xl sm:text-4xl font-extrabold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="animate-fade-up animate-delay-1 text-2xl sm:text-4xl font-extrabold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               {config.titlePrefix}{" "}
-              <span className="text-[#fb6b6a]">{config.titleAccent}</span>
+              <span className="text-[#fb6b6a] dark:text-[var(--accent-text)]">{config.titleAccent}</span>
             </h1>
 
-            <p className="animate-fade-up animate-delay-2 text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] max-w-3xl leading-relaxed">
+            <p className="animate-fade-up animate-delay-2 text-xs sm:text-sm text-[#6b7280] dark:text-[var(--text-muted)] max-w-3xl leading-relaxed">
               {config.description}
             </p>
 
             <div className="animate-fade-up animate-delay-3 flex flex-wrap items-center gap-2.5 pt-1">
               <Link href={config.primaryCta.href}>
-                <Button className="h-9 px-4 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#ea5857] text-white">
+                <Button className="h-9 px-4 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white">
                   <PrimaryIcon className="h-3.5 w-3.5 mr-1.5" />
                   <span>{config.primaryCta.label}</span>
                   <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
@@ -833,9 +837,9 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
               <Link href={config.secondaryCta.href}>
                 <Button
                   variant="outline"
-                  className="h-9 px-4 text-xs font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]"
+                  className="h-9 px-4 text-xs font-semibold border-[#e5e7eb] dark:border-[var(--border)] dark:bg-[var(--bg-elevated)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)]"
                 >
-                  <SecondaryIcon className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a]" />
+                  <SecondaryIcon className="h-3.5 w-3.5 mr-1.5 text-[#fb6b6a] dark:text-[var(--accent-text)]" />
                   <span>{config.secondaryCta.label}</span>
                 </Button>
               </Link>
@@ -846,10 +850,10 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
         {/* Two-Column Manual Body: Sticky Table of Contents + Scroll-Animated Chapters */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <aside className="lg:col-span-3 lg:sticky lg:top-20 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-[#111827] dark:text-[#f4f4f5]">
+            <Card className="p-4 glass-sidebar space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold text-[#111827] dark:text-[var(--text-primary)]">
                 <span>Manual Chapters</span>
-                <span className="font-mono text-[10px] text-[#fb6b6a]">
+                <span className="font-mono text-[10px] text-[#fb6b6a] dark:text-[var(--accent-text)]">
                   {Math.round(scrollProgress)}%
                 </span>
               </div>
@@ -863,8 +867,8 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                       onClick={() => scrollToSection(cat.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-[6px] text-xs transition-all flex items-center gap-2 ${
                         isCurrent
-                          ? "bg-[#fb6b6a]/10 text-[#fb6b6a] font-semibold"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#f4f4f5] dark:hover:bg-[#18181c] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                          ? "bg-[#fb6b6a]/10 text-[#fb6b6a] dark:bg-[var(--bg-burgundy)] dark:text-[var(--accent-text)] font-semibold"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:bg-[#f4f4f5] dark:hover:bg-[var(--bg-elevated)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                       }`}
                     >
                       <span className="font-mono text-[10px] shrink-0">{cat.number}</span>
@@ -874,12 +878,12 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                 })}
               </nav>
 
-              <div className="pt-3 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
+              <div className="pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#10b981]">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                   <span>{config.sidebarPrivacyTitle}</span>
                 </div>
-                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                   {config.sidebarPrivacyDesc}
                 </p>
               </div>
@@ -891,17 +895,17 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
             {categories.map((category) => (
               <section key={category.id} id={category.id} className="space-y-5 scroll-mt-24">
                 <ScrollReveal direction="left">
-                  <div className="pb-3 border-b border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
-                    <div className="inline-flex items-center gap-2 text-[11px] font-mono text-[#fb6b6a]">
-                      <span className="px-1.5 py-0.5 rounded bg-[#fb6b6a]/10 font-bold">
+                  <div className="pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-[11px] font-mono text-[#fb6b6a] dark:text-[var(--accent-text)]">
+                      <span className="px-1.5 py-0.5 rounded bg-[#fb6b6a]/10 dark:bg-[var(--bg-burgundy)] font-bold">
                         CHAPTER {category.number}
                       </span>
                       <span>{category.subtitle}</span>
                     </div>
-                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
                       {category.title}
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                       {category.description}
                     </p>
                   </div>
@@ -912,22 +916,22 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                     const Icon = tool.icon;
                     return (
                       <ScrollReveal key={tool.id} delayMs={Math.min(idx * 75, 225)} direction="up">
-                        <Card className="group p-5 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a]/70 hover:-translate-y-1 transition-all duration-300 space-y-4">
+                        <Card className="group p-5 glass-card-hover hover:-translate-y-1 space-y-4">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="flex items-start sm:items-center gap-3">
-                              <div className="h-9 w-9 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-center text-[#fb6b6a] group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300 shrink-0">
+                              <div className="h-9 w-9 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] flex items-center justify-center text-[#fb6b6a] dark:text-[var(--accent-text)] group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300 shrink-0">
                                 <Icon className="h-4.5 w-4.5" />
                               </div>
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-sm sm:text-base font-bold text-[#111827] dark:text-[#f4f4f5]">
+                                  <h3 className="text-sm sm:text-base font-bold text-[#111827] dark:text-[var(--text-primary)]">
                                     {tool.name}
                                   </h3>
                                   <Badge variant="outline" className="text-[10px] font-mono">
                                     {tool.badge}
                                   </Badge>
                                 </div>
-                                <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+                                <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                                   {tool.tagline}
                                 </p>
                               </div>
@@ -937,7 +941,7 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 px-3 text-xs border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] hover:text-[#fb6b6a]"
+                                className="h-8 px-3 text-xs border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] hover:text-[#fb6b6a] dark:hover:text-[var(--accent-hover)]"
                               >
                                 <span>Open Tool</span>
                                 <ArrowRight className="h-3.5 w-3.5 ml-1" />
@@ -945,18 +949,18 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                             </Link>
                           </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                             <div className="md:col-span-7 space-y-2">
-                              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#fb6b6a] block">
+                              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#fb6b6a] dark:text-[var(--accent-text)] block">
                                 How to Use
                               </span>
                               <ol className="space-y-1.5">
                                 {tool.howToUse.map((step, sIdx) => (
                                   <li
                                     key={step}
-                                    className="group/step flex items-start gap-2 text-xs text-[#111827] dark:text-[#e4e4e7] leading-relaxed"
+                                    className="group/step flex items-start gap-2 text-xs text-[#111827] dark:text-[var(--text-primary)] leading-relaxed"
                                   >
-                                    <span className="font-mono text-[10px] font-bold text-[#fb6b6a] bg-[#fb6b6a]/10 group-hover/step:bg-[#fb6b6a] group-hover/step:text-white px-1.5 py-0.5 rounded shrink-0 mt-0.5 transition-colors">
+                                    <span className="font-mono text-[10px] font-bold text-[#fb6b6a] dark:text-[var(--accent-text)] bg-[#fb6b6a]/10 dark:bg-[var(--bg-burgundy)] group-hover/step:bg-[#fb6b6a] dark:group-hover/step:bg-[var(--accent-btn)] group-hover/step:text-white px-1.5 py-0.5 rounded shrink-0 mt-0.5 transition-colors">
                                       {sIdx + 1}
                                     </span>
                                     <span>{step}</span>
@@ -965,18 +969,18 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
                               </ol>
                             </div>
 
-                            <div className="md:col-span-5 flex flex-col justify-between gap-3 p-3.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                            <div className="md:col-span-5 flex flex-col justify-between gap-3 p-3.5 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)]">
                               <div className="space-y-1.5">
-                                <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#111827] dark:text-[#f4f4f5]">
-                                  <Zap className="h-3.5 w-3.5 text-[#fb6b6a]" />
+                                <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#111827] dark:text-[var(--text-primary)]">
+                                  <Zap className="h-3.5 w-3.5 text-[#fb6b6a] dark:text-[var(--accent-text)]" />
                                   <span>How It Works</span>
                                 </div>
-                                <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+                                <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                                   {tool.howItWorks}
                                 </p>
                               </div>
 
-                              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-start gap-1.5 text-[11px] text-[#10b981]">
+                              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] flex items-start gap-1.5 text-[11px] text-[#10b981]">
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                                 <span>{tool.outputs}</span>
                               </div>
@@ -992,19 +996,19 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
 
             {/* Quick Footer CTA */}
             <ScrollReveal>
-              <Card className="p-5 border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#121215] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <Card className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#111827] dark:text-[#f4f4f5]">
-                    <FolderArchive className="h-4 w-4 text-[#fb6b6a]" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#111827] dark:text-[var(--text-primary)]">
+                    <FolderArchive className="h-4 w-4 text-[#fb6b6a] dark:text-[var(--accent-text)]" />
                     <span>{config.footerTitle}</span>
                   </div>
-                  <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                  <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                     {config.footerDesc}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link href={config.footerCtaHref}>
-                    <Button size="sm" className="h-8 px-4 text-xs bg-[#fb6b6a] hover:bg-[#ea5857] text-white">
+                    <Button size="sm" className="h-8 px-4 text-xs bg-[#fb6b6a] hover:bg-[#ea5857] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white">
                       <FooterIcon className="h-3.5 w-3.5 mr-1.5" />
                       <span>{config.footerCtaLabel}</span>
                     </Button>

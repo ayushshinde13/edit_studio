@@ -54,27 +54,27 @@ function LoginForm() {
   };
 
   return (
-    <Card className="w-full max-w-sm border-[#27272a] bg-[#121215] p-6 space-y-4">
+    <Card className="w-full max-w-sm p-6 space-y-4">
       <div className="text-center space-y-1">
-        <div className="h-8 w-8 rounded-[4px] bg-[#fb6b6a]/10 border border-[#fb6b6a]/30 text-[#fb6b6a] mx-auto flex items-center justify-center mb-2">
+        <div className="h-8 w-8 rounded-[4px] bg-[#4A1018] border border-[#741522] text-[#FF5B63] mx-auto flex items-center justify-center mb-2">
           <Lock className="h-4 w-4" />
         </div>
-        <CardTitle className="text-base font-bold text-white">Staff Admin Login</CardTitle>
-        <CardDescription className="text-xs text-[#a1a1aa]">
+        <CardTitle className="text-base font-bold text-[#F5F5F5]">Staff Admin Login</CardTitle>
+        <CardDescription className="text-xs text-[#A1A1AA]">
           Protected internal area. Public sign-up is disabled.
         </CardDescription>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && (
-          <div className="p-2.5 rounded-[4px] bg-red-950/40 border border-red-800/50 text-red-300 text-xs flex items-center gap-1.5">
+          <div className="p-2.5 rounded-[4px] bg-[#4A1018] border border-[#741522] text-[#FF737A] text-xs flex items-center gap-1.5">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         <div className="space-y-1">
-          <Label className="text-xs text-[#a1a1aa]">Staff Email</Label>
+          <Label className="text-xs text-[#A1A1AA]">Staff Email</Label>
           <Input
             type="email"
             value={email}
@@ -87,7 +87,7 @@ function LoginForm() {
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-[#a1a1aa]">Password</Label>
+          <Label className="text-xs text-[#A1A1AA]">Password</Label>
           <Input
             type="password"
             value={password}
@@ -101,15 +101,15 @@ function LoginForm() {
         <Button
           type="submit"
           disabled={loading}
-          className="w-full h-8 text-xs font-semibold mt-1 bg-[#fb6b6a] text-white hover:bg-[#ea5857]"
+          className="w-full h-8 text-xs font-semibold mt-1 bg-[#FF5B63] text-white hover:bg-[#FF737A]"
         >
           {loading ? "Authenticating..." : "Enter Console"}
           <ArrowRight className="h-3 w-3 ml-1" />
         </Button>
       </form>
 
-      <div className="pt-3 border-t border-[#27272a] text-center">
-        <span className="text-[10px] text-[#a1a1aa] font-mono flex items-center justify-center gap-1">
+      <div className="pt-3 border-t border-[#29292E] text-center">
+        <span className="text-[10px] text-[#A1A1AA] font-mono flex items-center justify-center gap-1">
           <ShieldCheck className="h-3 w-3 text-[#10b981]" />
           Secured with Row Level Security & token cookies
         </span>

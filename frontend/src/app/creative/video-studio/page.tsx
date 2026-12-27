@@ -2410,21 +2410,21 @@ export default function VideoStudioPage() {
       />
 
       {/* Top Clipchamp-Style Studio Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-[6px] bg-[#a855f7]/15 text-[#a855f7] border border-[#a855f7]/30 flex items-center justify-center">
             <Film className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
                 Video Editor Studio
               </h1>
               <Badge variant="outline" className="text-[10px]">
                 {aspectRatio}
               </Badge>
             </div>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+            <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
               Split clips, apply Zoom In / Zoom Out &amp; motion effects, style animated text, upload media &amp; music.
             </p>
           </div>
@@ -2491,7 +2491,7 @@ export default function VideoStudioPage() {
         <Card
           className={`${
             drawerOpen ? "lg:col-span-8" : "lg:col-span-11"
-          } border-[#e5e7eb] dark:border-[#27272a] bg-[#0b0b0f] p-3 flex flex-col justify-between min-h-[380px]`}
+          } border-[#e5e7eb] dark:border-[var(--border)] bg-[#0b0b0f] p-3 flex flex-col justify-between min-h-[380px]`}
         >
           {/* Stage Top Micro-Toolbar */}
           <div className="flex items-center justify-between gap-2 pb-2 text-[11px] text-[#a1a1aa]">
@@ -2647,14 +2647,14 @@ export default function VideoStudioPage() {
         <Card
           className={`${
             drawerOpen ? "lg:col-span-4" : "lg:col-span-1"
-          } border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex overflow-hidden min-h-[380px]`}
+          } glass-card flex overflow-hidden min-h-[380px]`}
         >
           {/* Tool Drawer Content */}
           {drawerOpen && (
           <div className="flex-1 p-3.5 overflow-y-auto max-h-[54vh] space-y-3 bg-white dark:bg-[#121216]">
             {activeTab === "media" && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Your Media Library
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -2680,7 +2680,7 @@ export default function VideoStudioPage() {
                 </div>
 
                 {assets.length === 0 ? (
-                  <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] py-4 text-center">
+                  <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] py-4 text-center">
                     Uploaded videos, images, and music appear here so you can reuse or re-insert clips anytime.
                   </p>
                 ) : (
@@ -2688,7 +2688,7 @@ export default function VideoStudioPage() {
                     {assets.map((asset) => (
                       <div
                         key={asset.id}
-                        className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between gap-2"
+                        className="p-2 rounded-[6px] border glass-subtle flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {asset.thumbnails[0] ? (
@@ -2705,7 +2705,7 @@ export default function VideoStudioPage() {
                           )}
                           <div className="min-w-0">
                             <div className="text-[11px] font-medium truncate">{asset.name}</div>
-                            <div className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                            <div className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                               {asset.kind.toUpperCase()} • {asset.duration.toFixed(1)}s
                             </div>
                           </div>
@@ -2966,7 +2966,7 @@ export default function VideoStudioPage() {
 
             {activeTab === "audio" && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Audio &amp; Background Music
                 </div>
                 <Button
@@ -2981,7 +2981,7 @@ export default function VideoStudioPage() {
                 </Button>
 
                 {selectedAudio && (
-                  <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                     <div className="text-[11px] font-medium truncate">{selectedAudio.name}</div>
                     <div className="flex justify-between text-[11px] text-[#6b7280]">
                       <span>Track Volume</span>
@@ -3000,7 +3000,7 @@ export default function VideoStudioPage() {
                 )}
 
                 {selectedClip && selectedClip.kind === "video" && (
-                  <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                     <div className="text-[11px] font-medium truncate">
                       Clip Audio: {selectedClip.name}
                     </div>
@@ -3024,7 +3024,7 @@ export default function VideoStudioPage() {
 
             {activeTab === "speed" && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Clip Speed &amp; Duration
                 </div>
                 {selectedClip ? (
@@ -3057,7 +3057,7 @@ export default function VideoStudioPage() {
                       ))}
                     </div>
                     {selectedClip.kind === "image" && (
-                      <div className="space-y-1 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                      <div className="space-y-1 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                         <div className="flex justify-between text-[11px] text-[#6b7280]">
                           <span>Photo Slide Duration</span>
                           <span className="font-mono">{selectedClip.duration.toFixed(1)}s</span>
@@ -3080,7 +3080,7 @@ export default function VideoStudioPage() {
 
             {activeTab === "aspect" && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Canvas Size &amp; Backdrop
                 </div>
                 <div className="space-y-1.5">
@@ -3092,7 +3092,7 @@ export default function VideoStudioPage() {
                       className={`w-full p-2 rounded-[6px] border text-left text-xs flex items-center justify-between ${
                         aspectRatio === ap.id
                           ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
-                          : "border-[#e5e7eb] dark:border-[#27272a]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)]"
                       }`}
                     >
                       <span>{ap.label}</span>
@@ -3126,9 +3126,9 @@ export default function VideoStudioPage() {
                 </div>
 
                 {selectedClip && (
-                  <div className="space-y-2.5 pt-2.5 border-t border-[#e5e7eb] dark:border-[#27272a]">
+                  <div className="space-y-2.5 pt-2.5 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                      <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                         Clip Position &amp; Framing
                       </span>
                       <button
@@ -3150,7 +3150,7 @@ export default function VideoStudioPage() {
                           pushSnapshot();
                           updateClip(selectedClip.id, { scale: 100, panX: 0, panY: 0 });
                         }}
-                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[var(--border)] text-[10px] hover:border-[#a855f7]"
                       >
                         Fit
                       </button>
@@ -3184,7 +3184,7 @@ export default function VideoStudioPage() {
                             panY: 0,
                           });
                         }}
-                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[var(--border)] text-[10px] hover:border-[#a855f7]"
                       >
                         Fill
                       </button>
@@ -3194,7 +3194,7 @@ export default function VideoStudioPage() {
                           pushSnapshot();
                           updateClip(selectedClip.id, { panX: 0, panY: 0 });
                         }}
-                        className="py-1 rounded border border-[#e5e7eb] dark:border-[#27272a] text-[10px] hover:border-[#a855f7]"
+                        className="py-1 rounded border border-[#e5e7eb] dark:border-[var(--border)] text-[10px] hover:border-[#a855f7]"
                       >
                         Center
                       </button>
@@ -3257,7 +3257,7 @@ export default function VideoStudioPage() {
           )}
 
           {/* Far-Right Clipchamp Icon Rail */}
-          <div className="w-14 shrink-0 border-l border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#0e0e12] py-2 flex flex-col items-center gap-1">
+          <div className="w-14 shrink-0 border-l border-[#e5e7eb] dark:border-[var(--border)] bg-[#fbfbfb] dark:bg-[#0e0e12] py-2 flex flex-col items-center gap-1">
             {!drawerOpen && (
               <button
                 type="button"
@@ -3292,7 +3292,7 @@ export default function VideoStudioPage() {
                 className={`w-12 py-1.5 rounded-[6px] flex flex-col items-center gap-0.5 text-[9px] font-medium transition-colors ${
                   activeTab === id
                     ? "bg-[#a855f7]/15 text-[#a855f7]"
-                    : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-white"
+                    : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -3345,9 +3345,9 @@ export default function VideoStudioPage() {
       {/* ========================================================================= */}
       {/* CLIPCHAMP-STYLE MULTI-TRACK TIMELINE DOCK */}
       {/* ========================================================================= */}
-      <Card className="border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] p-3 space-y-2.5">
+      <Card className="glass-card p-3 space-y-2.5">
         {/* Timeline Action Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"

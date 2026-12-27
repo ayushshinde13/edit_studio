@@ -493,10 +493,10 @@ export default function CompressImagePage() {
             <Minimize2 className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Image Compressor
             </h1>
-            <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+            <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
               Shrink photo file weight by quality % or exact target KB (WebP, JPEG, PNG) • Zero uploads.
             </p>
           </div>
@@ -508,7 +508,7 @@ export default function CompressImagePage() {
               variant="outline"
               size="sm"
               onClick={clearAll}
-              className="text-xs h-8 border-[#e5e7eb] dark:border-[#27272a]"
+              className="text-xs h-8 border-[#e5e7eb] dark:border-[var(--border)]"
             >
               Clear All
             </Button>
@@ -517,7 +517,7 @@ export default function CompressImagePage() {
               onClick={() => handleDownloadAsFormat(format)}
               disabled={isExporting}
               size="sm"
-              className="text-xs h-8 border-[#e5e7eb] dark:border-[#27272a]"
+              className="text-xs h-8 border-[#e5e7eb] dark:border-[var(--border)]"
             >
               <Download className="h-3.5 w-3.5 mr-1.5" />
               {items.length > 1
@@ -528,7 +528,7 @@ export default function CompressImagePage() {
               onClick={() => handleDownloadZip(format)}
               disabled={isExporting}
               size="sm"
-              className="text-xs h-8 bg-[#fb6b6a] hover:bg-[#e55352] text-white"
+              className="text-xs h-8 bg-[#fb6b6a] hover:bg-[#e55352] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white"
             >
               <FolderArchive className="h-3.5 w-3.5 mr-1.5" />
               {isExporting ? "Creating ZIP..." : `Download ZIP (${items.length})`}
@@ -540,14 +540,14 @@ export default function CompressImagePage() {
       {/* Upload Dropzone when empty */}
       {items.length === 0 ? (
         <label className="block cursor-pointer">
-          <div className="border-2 border-dashed border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]/60 rounded-[8px] bg-[#fbfbfb] dark:bg-[#121215] p-12 text-center transition-colors">
+          <div className="border-2 border-dashed border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]/60 rounded-[8px] glass-card glass-card-hover p-12 text-center">
             <div className="mx-auto h-12 w-12 rounded-full bg-[#fb6b6a]/10 text-[#fb6b6a] flex items-center justify-center mb-3">
               <Upload className="h-6 w-6" />
             </div>
-            <p className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5] mb-1">
+            <p className="text-sm font-semibold text-[#111827] dark:text-[var(--text-primary)] mb-1">
               Drop photos to compress or click to upload
             </p>
-            <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+            <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
               Supports PNG, JPG, WebP, BMP (up to 50 photos at once • 100% browser-side)
             </p>
           </div>
@@ -564,13 +564,13 @@ export default function CompressImagePage() {
           {/* Left: Image Queue */}
           <div className="lg:col-span-7 space-y-3">
             {/* Total Savings Summary Banner */}
-            <Card className="p-3.5 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-wrap items-center justify-between gap-3">
+            <Card className="p-3.5 glass-card flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="h-8 w-8 rounded-[6px] bg-[#10b981]/10 text-[#10b981] flex items-center justify-center">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                     {items.length} {items.length === 1 ? "Photo" : "Photos"} Ready
                     {isProcessing
                       ? progressCount
@@ -580,9 +580,9 @@ export default function CompressImagePage() {
                       ? " • Compressed"
                       : ""}
                   </div>
-                  <div className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                     {formatBytes(totalOriginalBytes)} &rarr;{" "}
-                    <span className="text-[#111827] dark:text-[#f4f4f5] font-semibold">
+                    <span className="text-[#111827] dark:text-[var(--text-primary)] font-semibold">
                       {formatBytes(totalCompressedBytes)}
                     </span>
                     {totalSavedBytes > 0 && (
@@ -595,7 +595,7 @@ export default function CompressImagePage() {
               </div>
 
               <label className="cursor-pointer">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]/50 text-[#111827] dark:text-[#f4f4f5]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]/50 text-[#111827] dark:text-[var(--text-primary)]">
                   <Upload className="h-3 w-3" /> Add More
                 </span>
                 <input
@@ -622,17 +622,17 @@ export default function CompressImagePage() {
                 return (
                   <Card
                     key={item.id}
-                    className="p-3 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex items-center gap-3"
+                    className="p-3 glass-card flex items-center gap-3"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={item.compressedUrl || item.previewUrl}
                       alt={item.file.name}
-                      className="h-14 w-14 rounded-[4px] object-cover border border-[#e5e7eb] dark:border-[#27272a] shrink-0 bg-[#18181b]"
+                      className="h-14 w-14 rounded-[4px] object-cover border border-[#e5e7eb] dark:border-[var(--border)] shrink-0 bg-[#18181b]"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] truncate">
+                        <p className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate">
                           {item.file.name}
                         </p>
                         {item.compressedBytes !== undefined && (
@@ -648,7 +648,7 @@ export default function CompressImagePage() {
                         )}
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                         <span>
                           {item.originalWidth}x{item.originalHeight}
                           {item.compressedWidth &&
@@ -660,7 +660,7 @@ export default function CompressImagePage() {
                         </span>
                         <span>
                           {formatBytes(item.file.size)} &rarr;{" "}
-                          <strong className="text-[#111827] dark:text-[#f4f4f5]">
+                          <strong className="text-[#111827] dark:text-[var(--text-primary)]">
                             {item.compressedBytes ? formatBytes(item.compressedBytes) : "..."}
                           </strong>
                         </span>
@@ -676,7 +676,7 @@ export default function CompressImagePage() {
                             setCompareItemId(item.id);
                             setShowOriginalInCompare(false);
                           }}
-                          className="h-7 px-2 text-[11px] border-[#e5e7eb] dark:border-[#27272a]"
+                          className="h-7 px-2 text-[11px] border-[#e5e7eb] dark:border-[var(--border)]"
                           title="Compare Original vs Compressed"
                         >
                           <Eye className="h-3.5 w-3.5" />
@@ -687,7 +687,7 @@ export default function CompressImagePage() {
                         size="sm"
                         onClick={() => handleDownloadSingle(item)}
                         disabled={isExporting}
-                        className="h-7 px-2.5 text-[11px] border-[#e5e7eb] dark:border-[#27272a]"
+                        className="h-7 px-2.5 text-[11px] border-[#e5e7eb] dark:border-[var(--border)]"
                         title="Download Compressed File"
                       >
                         <Download className="h-3.5 w-3.5 mr-1" />
@@ -711,9 +711,9 @@ export default function CompressImagePage() {
 
           {/* Right: Compression Controls */}
           <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-6">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
+            <Card className="p-4 glass-card space-y-4">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <SlidersHorizontal className="h-4 w-4 text-[#fb6b6a]" />
                   <span>Compression Settings</span>
                 </div>
@@ -726,17 +726,17 @@ export default function CompressImagePage() {
 
               {/* Mode Switch */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Compression Mode
                 </Label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[6px] bg-[#fbfbfb] dark:bg-[#18181b] border border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[6px] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)]">
                   <button
                     type="button"
                     onClick={() => setMode("quality")}
                     className={`py-1.5 px-2.5 rounded-[4px] text-xs font-medium transition-colors ${
                       mode === "quality"
                         ? "bg-[#fb6b6a] text-white"
-                        : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                     }`}
                   >
                     Quality Slider
@@ -747,7 +747,7 @@ export default function CompressImagePage() {
                     className={`py-1.5 px-2.5 rounded-[4px] text-xs font-medium transition-colors ${
                       mode === "targetSize"
                         ? "bg-[#fb6b6a] text-white"
-                        : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                        : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                     }`}
                   >
                     Target KB Size
@@ -758,7 +758,7 @@ export default function CompressImagePage() {
               {mode === "quality" ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                       Compression Quality
                     </Label>
                     <span className="text-xs font-mono font-semibold text-[#fb6b6a]">
@@ -781,7 +781,7 @@ export default function CompressImagePage() {
                         className={`text-[11px] py-1.5 px-2 rounded-[4px] border text-left transition-colors ${
                           qualityPercent === p.q
                             ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#fb6b6a] font-medium"
-                            : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/40"
+                            : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/40"
                         }`}
                       >
                         {p.label}
@@ -792,10 +792,10 @@ export default function CompressImagePage() {
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                       Target File Size (KB)
                     </Label>
-                    <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                    <span className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                       Auto quality &amp; scale
                     </span>
                   </div>
@@ -824,7 +824,7 @@ export default function CompressImagePage() {
                       }}
                       className="h-8 text-xs font-mono"
                     />
-                    <span className="text-xs font-mono text-[#6b7280] dark:text-[#a1a1aa] shrink-0">
+                    <span className="text-xs font-mono text-[#6b7280] dark:text-[var(--text-muted)] shrink-0">
                       KB
                     </span>
                   </div>
@@ -840,7 +840,7 @@ export default function CompressImagePage() {
                         className={`text-[11px] py-1 px-2 rounded-[4px] border font-mono transition-colors ${
                           targetSizeKB === p.kb
                             ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#fb6b6a] font-semibold"
-                            : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]/40"
+                            : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]/40"
                         }`}
                       >
                         {p.label}
@@ -852,7 +852,7 @@ export default function CompressImagePage() {
 
               {/* Output Format */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Output Format
                 </Label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -870,7 +870,7 @@ export default function CompressImagePage() {
                       className={`py-1.5 px-2 rounded-[4px] border text-center transition-colors ${
                         format === f.id
                           ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#fb6b6a]"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                       }`}
                     >
                       <div className="text-xs font-semibold">{f.label}</div>
@@ -888,7 +888,7 @@ export default function CompressImagePage() {
 
               {/* Max Dimension Cap */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   Max Dimension Cap (Optional)
                 </Label>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -900,7 +900,7 @@ export default function CompressImagePage() {
                       className={`py-1.5 px-1.5 rounded-[4px] border text-[11px] font-medium transition-colors ${
                         maxDimension === cap.px
                           ? "border-[#fb6b6a] bg-[#fb6b6a]/10 text-[#fb6b6a]"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                       }`}
                     >
                       {cap.label}
@@ -914,7 +914,7 @@ export default function CompressImagePage() {
                 <Button
                   onClick={() => handleDownloadZip(format)}
                   disabled={isExporting || items.length === 0}
-                  className="w-full h-9 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e55352] text-white"
+                  className="w-full h-9 text-xs font-semibold bg-[#fb6b6a] hover:bg-[#e55352] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white"
                 >
                   <FolderArchive className="h-4 w-4 mr-1.5" />
                   {isExporting
@@ -925,7 +925,7 @@ export default function CompressImagePage() {
                 </Button>
 
                 <div className="space-y-1">
-                  <Label className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                  <Label className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     Or download {items.length > 1 ? `all (${items.length}) directly` : "directly"} as:
                   </Label>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -943,7 +943,7 @@ export default function CompressImagePage() {
                         size="sm"
                         disabled={isExporting || items.length === 0}
                         onClick={() => handleDownloadAsFormat(opt.id)}
-                        className="h-8 text-[11px] font-semibold border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]/60 hover:text-[#fb6b6a]"
+                        className="h-8 text-[11px] font-semibold border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]/60 hover:text-[#fb6b6a]"
                       >
                         <Download className="h-3 w-3 mr-1" />
                         {opt.label}
@@ -965,7 +965,7 @@ export default function CompressImagePage() {
       {/* Visual Comparison Modal */}
       {compareItem && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <Card className="w-full max-w-3xl p-4 border-[#27272a] bg-[#121215] text-[#f4f4f5] space-y-3">
+          <Card className="w-full max-w-3xl p-4 glass-modal text-[#f4f4f5] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold truncate">{compareItem.file.name}</h3>

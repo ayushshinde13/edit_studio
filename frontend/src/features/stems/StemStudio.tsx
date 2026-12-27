@@ -1419,16 +1419,16 @@ export default function StemStudio() {
       {/* ========================================================================= */}
       {/* 1. TOP CONTROL BAR: UPLOAD, KEY, BPM, METRONOME, COUNT-IN */}
       {/* ========================================================================= */}
-      <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
+      <Card className="p-4 glass-card">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
-          <label className="flex-1 w-full flex items-center justify-between p-2.5 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors">
+          <label className="flex-1 w-full flex items-center justify-between p-2.5 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors">
             <div className="flex items-center gap-2.5">
               <div className="h-7 w-7 rounded-[4px] bg-[#fb6b6a]/10 text-[#fb6b6a] flex items-center justify-center">
                 <FileAudio className="h-4 w-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] truncate max-w-[240px] sm:max-w-md">
+                  <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate max-w-[240px] sm:max-w-md">
                     {isRestoring
                       ? "Restoring session from browser storage..."
                       : file
@@ -1442,7 +1442,7 @@ export default function StemStudio() {
                     </span>
                   )}
                 </div>
-                <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">
+                <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">
                   {isRestoring
                     ? "Loading waveform peaks & stem states..."
                     : isDecoding
@@ -1466,12 +1466,12 @@ export default function StemStudio() {
 
           <div className="flex items-center gap-2 w-full lg:w-auto justify-end flex-wrap">
             {/* Stem mode selector (2, 4, 5 stems) */}
-            <div className="flex items-center p-0.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+            <div className="flex items-center p-0.5 rounded-[6px] border glass-subtle">
               <button
                 type="button"
                 onClick={() => setStemMode(2)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-[4px] transition-colors ${
-                  stemMode === 2 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[#a1a1aa]"
+                  stemMode === 2 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
                 }`}
               >
                 2 Stems
@@ -1480,7 +1480,7 @@ export default function StemStudio() {
                 type="button"
                 onClick={() => setStemMode(4)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-[4px] transition-colors ${
-                  stemMode === 4 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[#a1a1aa]"
+                  stemMode === 4 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
                 }`}
               >
                 4 Stems
@@ -1489,7 +1489,7 @@ export default function StemStudio() {
                 type="button"
                 onClick={() => setStemMode(5)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-[4px] transition-colors ${
-                  stemMode === 5 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[#a1a1aa]"
+                  stemMode === 5 ? "bg-[#fb6b6a] text-white" : "text-[#6b7280] dark:text-[var(--text-muted)]"
                 }`}
               >
                 5 Stems
@@ -1509,15 +1509,15 @@ export default function StemStudio() {
 
         {/* Processing Progress Bar */}
         {isProcessing && (
-          <div className="mt-4 pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="mt-4 pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)]">
             <div className="flex items-center justify-between text-[11px] mb-1.5 font-mono">
               <span className="text-[#fb6b6a] flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 animate-spin" />
                 {processStage}
               </span>
-              <span className="text-[#6b7280] dark:text-[#a1a1aa] font-semibold">{progress}%</span>
+              <span className="text-[#6b7280] dark:text-[var(--text-muted)] font-semibold">{progress}%</span>
             </div>
-            <div className="w-full h-1.5 bg-[#e5e7eb] dark:bg-[#27272a] rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#e5e7eb] dark:bg-[var(--border)] rounded-full overflow-hidden">
               <div
                 className="h-full bg-[#fb6b6a] transition-all duration-300"
                 style={{ width: `${progress}%` }}
@@ -1527,25 +1527,25 @@ export default function StemStudio() {
         )}
 
         {/* Quick Metric Ribbons: Key, BPM, Metronome, Count-In */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)]">
           {/* 1. Song Key */}
-          <div className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between">
+          <div className="p-2 rounded-[6px] border glass-subtle flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block">Song Key</span>
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block">Song Key</span>
               <span className="font-mono text-xs font-bold text-[#fb6b6a]">{currentKeyName}</span>
             </div>
             <div className="flex gap-1 text-[10px] font-mono">
               <button
                 type="button"
                 onClick={() => setPitchSemitones((p) => Math.max(-12, p - 1))}
-                className="h-6 w-5 rounded border border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]"
+                className="h-6 w-5 rounded border border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]"
               >
                 -
               </button>
               <button
                 type="button"
                 onClick={() => setPitchSemitones((p) => Math.min(12, p + 1))}
-                className="h-6 w-5 rounded border border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a]"
+                className="h-6 w-5 rounded border border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a]"
               >
                 +
               </button>
@@ -1553,25 +1553,25 @@ export default function StemStudio() {
           </div>
 
           {/* 2. BPM & Tap Tempo */}
-          <div className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between">
+          <div className="p-2 rounded-[6px] border glass-subtle flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block">Metronome Tempo</span>
-              <span className="font-mono text-xs font-bold text-[#111827] dark:text-[#f4f4f5]">{bpm} BPM</span>
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block">Metronome Tempo</span>
+              <span className="font-mono text-xs font-bold text-[#111827] dark:text-[var(--text-primary)]">{bpm} BPM</span>
             </div>
             <button
               type="button"
               onClick={handleTapTempo}
-              className="px-2 py-1 text-[10px] font-mono rounded border border-[#e5e7eb] dark:border-[#27272a] hover:bg-[#fb6b6a] hover:text-white transition-colors"
+              className="px-2 py-1 text-[10px] font-mono rounded border border-[#e5e7eb] dark:border-[var(--border)] hover:bg-[#fb6b6a] hover:text-white transition-colors"
             >
               TAP
             </button>
           </div>
 
           {/* 3. Metronome Click */}
-          <div className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between">
+          <div className="p-2 rounded-[6px] border glass-subtle flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block">Smart Metronome</span>
-              <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block">Smart Metronome</span>
+              <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                 {metronomeActive ? "Active Click" : "Muted"}
               </span>
             </div>
@@ -1579,7 +1579,7 @@ export default function StemStudio() {
               type="button"
               onClick={() => setMetronomeActive(!metronomeActive)}
               className={`h-6 px-2 text-[10px] font-mono rounded border transition-colors ${
-                metronomeActive ? "bg-[#fb6b6a] text-white border-transparent" : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280]"
+                metronomeActive ? "bg-[#fb6b6a] text-white border-transparent" : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280]"
               }`}
             >
               <Clock className="h-3 w-3 inline mr-1" />
@@ -1588,10 +1588,10 @@ export default function StemStudio() {
           </div>
 
           {/* 4. Count-In */}
-          <div className="p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] flex items-center justify-between">
+          <div className="p-2 rounded-[6px] border glass-subtle flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#6b7280] dark:text-[#a1a1aa] block">Count-In (1 Bar)</span>
-              <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <span className="text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] block">Count-In (1 Bar)</span>
+              <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                 {countInActive ? "1-2-3-4" : "Disabled"}
               </span>
             </div>
@@ -1599,7 +1599,7 @@ export default function StemStudio() {
               type="button"
               onClick={() => setCountInActive(!countInActive)}
               className={`h-6 px-2 text-[10px] font-mono rounded border transition-colors ${
-                countInActive ? "bg-[#38bdf8] text-white border-transparent" : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280]"
+                countInActive ? "bg-[#38bdf8] text-white border-transparent" : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280]"
               }`}
             >
               {countInActive ? "ON" : "OFF"}
@@ -1614,11 +1614,11 @@ export default function StemStudio() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Main Stage: Multitrack Waveform Lanes (8 Cols on Desktop) */}
         <div className="lg:col-span-8 space-y-4">
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[#27272a] mb-3">
+          <Card className="p-4 glass-card">
+            <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)] mb-3">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-[#fb6b6a]" />
-                <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   Multitrack Waveform Lanes
                 </span>
                 <Badge variant="outline" className="text-[10px]">
@@ -1632,7 +1632,7 @@ export default function StemStudio() {
                     size="sm"
                     variant="outline"
                     onClick={handleResetSession}
-                    className="h-7 text-[11px] text-[#6b7280] hover:text-[#111827] dark:text-[#a1a1aa] dark:hover:text-[#f4f4f5]"
+                    className="h-7 text-[11px] text-[#6b7280] hover:text-[#111827] dark:text-[var(--text-muted)] dark:hover:text-[var(--text-primary)]"
                     title="Start fresh project"
                   >
                     <Plus className="h-3 w-3 mr-1" />
@@ -1665,7 +1665,7 @@ export default function StemStudio() {
             </div>
 
             {/* Timeline Ruler Header strictly above Waveforms */}
-            <div className="grid grid-cols-12 items-center px-1 pb-1.5 text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] select-none">
+            <div className="grid grid-cols-12 items-center px-1 pb-1.5 text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] select-none">
               <div className="hidden sm:block sm:col-span-4 uppercase tracking-wider font-semibold pl-1">
                 Stem Controls
               </div>
@@ -1688,15 +1688,15 @@ export default function StemStudio() {
                 return (
                   <div
                     key={stem.id}
-                    className={`rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] overflow-hidden transition-all ${
+                    className={`rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)] overflow-hidden transition-all ${
                       isAudible
-                        ? "bg-[#fbfbfb] dark:bg-[#18181c]"
-                        : "bg-[#f4f4f5]/60 dark:bg-[#121215]/60 opacity-40"
+                        ? "bg-[#fbfbfb] dark:bg-[var(--bg-elevated)]"
+                        : "bg-[#f4f4f5]/60 dark:bg-[var(--bg-card)]/60 opacity-40"
                     }`}
                   >
                     <div className="grid grid-cols-12 items-center">
                       {/* Left: Stem Controls (4 Cols) */}
-                      <div className="col-span-12 sm:col-span-4 p-2.5 border-b sm:border-b-0 sm:border-r border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
+                      <div className="col-span-12 sm:col-span-4 p-2.5 border-b sm:border-b-0 sm:border-r border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5">
                             <div
@@ -1705,7 +1705,7 @@ export default function StemStudio() {
                             >
                               {renderStemIcon(stem.iconType)}
                             </div>
-                            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] truncate">
+                            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] truncate">
                               {stem.name}
                             </span>
                           </div>
@@ -1717,7 +1717,7 @@ export default function StemStudio() {
                               className={`h-5 w-5 rounded text-[10px] font-mono font-bold border transition-colors ${
                                 stem.muted
                                   ? "bg-[#ef4444] text-white border-transparent"
-                                  : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]"
+                                  : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]"
                               }`}
                               title={stem.muted ? "Unmute" : "Mute"}
                             >
@@ -1729,7 +1729,7 @@ export default function StemStudio() {
                               className={`h-5 w-5 rounded text-[10px] font-mono font-bold border transition-colors ${
                                 stem.solo
                                   ? "bg-[#fb6b6a] text-white border-transparent"
-                                  : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a]"
+                                  : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a]"
                               }`}
                               title={stem.solo ? "Unsolo" : "Solo"}
                             >
@@ -1739,7 +1739,7 @@ export default function StemStudio() {
                               type="button"
                               onClick={() => handleExportOption(`single_${stem.name.toLowerCase()}`)}
                               disabled={isExporting}
-                              className="h-5 px-1.5 rounded text-[9px] font-mono border border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] hover:text-[#fb6b6a] hover:border-[#fb6b6a] transition-colors"
+                              className="h-5 px-1.5 rounded text-[9px] font-mono border border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] hover:text-[#fb6b6a] hover:border-[#fb6b6a] transition-colors"
                               title="Download isolated stem WAV"
                             >
                               DL
@@ -1759,7 +1759,7 @@ export default function StemStudio() {
                             }}
                             className="flex-1"
                           />
-                          <span className="font-mono text-[10px] text-[#6b7280] dark:text-[#a1a1aa] w-7 text-right">
+                          <span className="font-mono text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] w-7 text-right">
                             {stem.muted ? "0%" : `${Math.round(stem.volume * 100)}%`}
                           </span>
                         </div>
@@ -1824,7 +1824,7 @@ export default function StemStudio() {
             </div>
 
             {/* Transport Bar & Master Volume */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)]">
               <div className="flex items-center gap-2">
                 <Button
                   size="icon"
@@ -1863,7 +1863,7 @@ export default function StemStudio() {
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </span>
                 <div className="flex items-center gap-2 w-28">
-                  <Volume2 className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa]" />
+                  <Volume2 className="h-3.5 w-3.5 text-[#6b7280] dark:text-[var(--text-muted)]" />
                   <Slider
                     value={[masterVolume * 100]}
                     min={0}
@@ -1877,10 +1877,10 @@ export default function StemStudio() {
           </Card>
 
           {/* Song Notes & Rehearsal Lyrics (Directly below Multitrack Stems Panel) */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
+          <Card className="p-4 glass-card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5 whitespace-nowrap">
+                <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5 whitespace-nowrap">
                   <FileText className="h-4 w-4 text-[#fb6b6a] shrink-0" />
                   Song Notes &amp; Lyrics
                 </span>
@@ -1892,14 +1892,14 @@ export default function StemStudio() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {showLyricsPanel && syncedLyrics.length > 0 && (
-                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c] shrink-0">
+                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] p-0.5 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] shrink-0">
                     <button
                       type="button"
                       onClick={() => setLyricsMode("karaoke")}
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                         lyricsMode === "karaoke"
                           ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                       }`}
                     >
                       Karaoke Sync
@@ -1910,7 +1910,7 @@ export default function StemStudio() {
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                         lyricsMode === "edit"
                           ? "bg-[#fb6b6a] text-white"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                       }`}
                     >
                       Full / Edit
@@ -1918,14 +1918,14 @@ export default function StemStudio() {
                   </div>
                 )}
                 {showLyricsPanel && lyricsData?.hasHindiOption && (
-                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] p-0.5 bg-[#fbfbfb] dark:bg-[#18181c] shrink-0">
+                  <div className="flex rounded-[4px] border border-[#e5e7eb] dark:border-[var(--border)] p-0.5 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] shrink-0">
                     <button
                       type="button"
                       onClick={() => handleSwitchScript("hinglish")}
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                         lyricsScript === "hinglish"
                           ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                       }`}
                     >
                       Hinglish
@@ -1936,7 +1936,7 @@ export default function StemStudio() {
                       className={`px-2 py-0.5 text-[10px] font-mono rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                         lyricsScript === "hindi"
                           ? "bg-[#fb6b6a] text-white font-medium"
-                          : "text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a]"
+                          : "text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a]"
                       }`}
                     >
                       हिंदी (Hindi)
@@ -1963,7 +1963,7 @@ export default function StemStudio() {
                         setIsExportingPdf(false);
                       }
                     }}
-                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded-[3px] border glass-card text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                     title="Download printable PDF of lyrics"
                   >
                     {isExportingPdf ? (
@@ -1977,7 +1977,7 @@ export default function StemStudio() {
                 <button
                   type="button"
                   onClick={() => setShowLyricsPanel(!showLyricsPanel)}
-                  className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="flex items-center gap-1 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {showLyricsPanel ? (
                     <>
@@ -1997,7 +1997,7 @@ export default function StemStudio() {
             {/* Quick Online Lyrics Search Bar */}
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[#a1a1aa]" />
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6b7280] dark:text-[var(--text-muted)]" />
                 <input
                   type="text"
                   value={lyricsSearchInput}
@@ -2011,7 +2011,7 @@ export default function StemStudio() {
                     }
                   }}
                   placeholder="Type song title or artist for lyrics (e.g. 3:59 AM Divine, Kesariya, Shape of You)..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a]"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-[4px] border glass-subtle text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:border-[#fb6b6a]"
                 />
               </div>
               <button
@@ -2054,7 +2054,7 @@ export default function StemStudio() {
             {showLyricsPanel ? (
               <div className="space-y-2">
                 {lyricsMode === "karaoke" && syncedLyrics.length > 0 ? (
-                  <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]">
+                  <div className="max-h-60 overflow-y-auto space-y-1 p-2 rounded-[6px] border glass-subtle">
                     {syncedLyrics.map((line, idx) => {
                       const nextTime = syncedLyrics[idx + 1]?.time ?? Infinity;
                       const isActive = currentTime >= line.time && currentTime < nextTime;
@@ -2070,7 +2070,7 @@ export default function StemStudio() {
                           className={`px-2.5 py-1.5 rounded-[4px] cursor-pointer transition-all text-xs flex items-center justify-between ${
                             isActive
                               ? "bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold text-sm scale-[1.01] border-l-2 border-[#fb6b6a]"
-                              : "text-[#6b7280] dark:text-[#a1a1aa] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                              : "text-[#6b7280] dark:text-[var(--text-muted)] hover:bg-[#fb6b6a]/5 hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                           }`}
                         >
                           <span>{line.text}</span>
@@ -2085,10 +2085,10 @@ export default function StemStudio() {
                     onChange={(e) => setSongNotes(e.target.value)}
                     placeholder="Real song lyrics will appear here automatically, or paste your chords and rehearsal notes..."
                     rows={7}
-                    className="w-full text-xs font-mono p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
+                    className="w-full text-xs font-mono p-2.5 rounded-[6px] border glass-subtle text-[#111827] dark:text-[var(--text-primary)] focus:outline-none focus:border-[#fb6b6a] resize-y leading-relaxed"
                   />
                 )}
-                <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa] pt-1">
+                <div className="flex items-center justify-between text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] pt-1">
                   <span>
                     {syncedLyrics.length > 0
                       ? `${syncedLyrics.length} synchronized lines • tap line to jump`
@@ -2114,7 +2114,7 @@ export default function StemStudio() {
                           setIsExportingPdf(false);
                         }
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border glass-card text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
                       title="Download formatted printable PDF of these lyrics"
                     >
                       {isExportingPdf ? (
@@ -2140,7 +2140,7 @@ export default function StemStudio() {
                         setLyricsCopied(true);
                         setTimeout(() => setLyricsCopied(false), 2000);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-[10px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border glass-card text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors cursor-pointer disabled:opacity-40"
                     >
                       {lyricsCopied ? (
                         <>
@@ -2160,7 +2160,7 @@ export default function StemStudio() {
             ) : (
               <p
                 onClick={() => setShowLyricsPanel(true)}
-                className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[#f4f4f5] transition-colors"
+                className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] line-clamp-2 italic leading-relaxed cursor-pointer hover:text-[#111827] dark:hover:text-[var(--text-primary)] transition-colors"
               >
                 {songNotes || "No lyrics loaded yet. Click to expand or type song name above to fetch real lyrics."}
               </p>
@@ -2173,21 +2173,21 @@ export default function StemStudio() {
         {/* ========================================================================= */}
         <div className="lg:col-span-4 space-y-4">
           {/* Chroma Chord Timeline Tracker */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] mb-2">
+          <Card className="p-4 glass-card">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] mb-2">
               <span className="flex items-center gap-1.5">
                 <Music className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 Live Chord Detection
               </span>
-              <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+              <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                 Auto-Synced
               </span>
             </div>
-            <div className="p-3 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-center">
+            <div className="p-3 rounded-[6px] border glass-subtle text-center">
               <span className="text-3xl font-bold font-mono text-[#fb6b6a]">
                 {activeChord}
               </span>
-              <span className="block text-[10px] text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+              <span className="block text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
                 Current Bar Harmony
               </span>
             </div>
@@ -2203,7 +2203,7 @@ export default function StemStudio() {
                     className={`flex-1 min-w-[36px] py-1 text-center rounded-[3px] border ${
                       isCurrent
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] text-[#6b7280] dark:text-[#a1a1aa]"
+                        : "border-[#e5e7eb] dark:border-[var(--border)] text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
                     {transposed}
@@ -2214,9 +2214,9 @@ export default function StemStudio() {
           </Card>
 
           {/* Pitch Transpose Slider */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
+          <Card className="p-4 glass-card space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#111827] dark:text-[#f4f4f5]">
+              <span className="font-medium text-[#111827] dark:text-[var(--text-primary)]">
                 Pitch Transposition
               </span>
               <span className="font-mono text-[#fb6b6a] font-semibold text-xs">
@@ -2230,7 +2230,7 @@ export default function StemStudio() {
               step={1}
               onValueChange={(v) => setPitchSemitones(v[0])}
             />
-            <div className="flex justify-between text-[10px] text-[#6b7280] dark:text-[#a1a1aa] font-mono">
+            <div className="flex justify-between text-[10px] text-[#6b7280] dark:text-[var(--text-muted)] font-mono">
               <span>-12 ST</span>
               <button
                 onClick={() => setPitchSemitones(0)}
@@ -2243,9 +2243,9 @@ export default function StemStudio() {
           </Card>
 
           {/* Tempo Speed Control */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2">
+          <Card className="p-4 glass-card space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#111827] dark:text-[#f4f4f5]">
+              <span className="font-medium text-[#111827] dark:text-[var(--text-primary)]">
                 Tempo Speed
               </span>
               <span className="font-mono text-[#fb6b6a] font-semibold text-xs">
@@ -2267,7 +2267,7 @@ export default function StemStudio() {
                   className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono transition-colors ${
                     tempoRate === p
                       ? "bg-[#fb6b6a] text-white"
-                      : "bg-[#f4f4f5] dark:bg-[#18181c] text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                      : "bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {p}x
@@ -2277,8 +2277,8 @@ export default function StemStudio() {
           </Card>
 
           {/* 1-Click Export Presets */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2.5">
-            <Label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] block">
+          <Card className="p-4 glass-card space-y-2.5">
+            <Label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] block">
               Export Presets
             </Label>
             <div className="grid grid-cols-2 gap-1.5">
@@ -2326,9 +2326,9 @@ export default function StemStudio() {
           </Card>
 
           {/* Section Markers & Practice Loops (PRD Section 5.1 M8) */}
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
+          <Card className="p-4 glass-card space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center gap-1.5">
+              <span className="font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center gap-1.5">
                 <Bookmark className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 Section Markers ({markers.length})
               </span>
@@ -2342,7 +2342,7 @@ export default function StemStudio() {
                   };
                   setMarkers((prev) => [...prev, newM].sort((a, b) => a.time - b.time));
                 }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#6b7280] dark:text-[#a1a1aa] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border glass-subtle text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] hover:border-[#fb6b6a] hover:text-[#fb6b6a] transition-colors"
               >
                 <Plus className="h-3 w-3 text-[#fb6b6a]" />
                 Tap Marker
@@ -2359,14 +2359,14 @@ export default function StemStudio() {
                     className={`flex items-center justify-between p-1.5 rounded-[4px] border text-xs transition-colors ${
                       isNear
                         ? "border-[#fb6b6a] bg-[#fb6b6a]/5"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                        : "glass-subtle"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-[10px] text-[#fb6b6a] font-semibold">
                         {formatTime(m.time)}
                       </span>
-                      <span className="font-medium text-[11px] text-[#111827] dark:text-[#f4f4f5]">
+                      <span className="font-medium text-[11px] text-[#111827] dark:text-[var(--text-primary)]">
                         {m.label}
                       </span>
                     </div>
@@ -2375,7 +2375,7 @@ export default function StemStudio() {
                       <button
                         type="button"
                         onClick={() => seekTo(m.time)}
-                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#121215] border border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-colors"
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[var(--bg-card)] border border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] transition-colors"
                       >
                         Jump
                       </button>
@@ -2387,7 +2387,7 @@ export default function StemStudio() {
                           setLoopActive(true);
                           seekTo(m.time);
                         }}
-                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#121215] border border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] transition-colors"
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[var(--bg-card)] border border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] transition-colors"
                       >
                         Loop
                       </button>

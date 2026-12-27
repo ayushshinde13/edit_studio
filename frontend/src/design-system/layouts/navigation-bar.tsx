@@ -97,7 +97,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
     <>
       <header
         ref={headerRef}
-        className="sticky top-0 z-40 w-full border-b border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b]"
+        className="sticky top-0 z-40 w-full border-b glass-nav"
       >
         <div className="container mx-auto flex h-13 max-w-7xl items-center justify-between px-4">
           {/* Left: Brand mark */}
@@ -111,7 +111,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                 className="h-6 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
                 priority
               />
-              <span className="font-bold text-base tracking-tight text-[var(--text-primary)] dark:text-[#f4f4f5] leading-none select-none">
+              <span className="font-bold text-base tracking-tight text-[var(--text-primary)] dark:text-[var(--text-primary)] leading-none select-none">
                 EditsHub
               </span>
             </Link>
@@ -132,8 +132,8 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                   href={tab.href}
                   className={`px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
                     isActive
-                      ? "text-[var(--accent-text)] bg-[var(--accent-soft)] dark:text-[#fb6b6a] dark:bg-[#fb6b6a]/10 font-semibold"
-                      : "text-[#4A5060] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] hover:bg-[rgba(20,22,31,0.05)] dark:hover:bg-[#18181c]"
+                      ? "text-[var(--accent-text)] bg-[var(--accent-soft)] dark:text-[var(--accent-text)] dark:bg-[var(--bg-burgundy)] font-semibold"
+                      : "text-[#4A5060] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] hover:bg-[rgba(20,22,31,0.05)] dark:hover:bg-[var(--bg-elevated)]"
                   }`}
                 >
                   {tab.label}
@@ -150,7 +150,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                 variant="default"
                 size="sm"
                 onClick={onOpenQuickCreate}
-                className="hidden sm:flex items-center gap-1.5 text-xs h-7 px-2.5 bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white font-semibold"
+                className="hidden sm:flex items-center gap-1.5 text-xs h-7 px-2.5 bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white font-semibold"
               >
                 <Plus className="h-3 w-3" />
                 <span>Create</span>
@@ -162,11 +162,11 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
               variant="outline"
               size="sm"
               onClick={() => setCommandOpen(true)}
-              className="hidden sm:flex items-center gap-2 text-xs h-7 px-2 bg-[var(--bg-card)] dark:bg-transparent border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-muted)] dark:text-[#a1a1aa] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] hover:text-[var(--text-primary)] dark:hover:bg-[#18181c] dark:hover:text-[#f4f4f5]"
+              className="hidden sm:flex items-center gap-2 text-xs h-7 px-2 glass-subtle text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)]"
             >
               <Search className="h-3 w-3" />
               <span>Quick Search</span>
-              <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded border border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-panel)] dark:bg-[#18181c] px-1 font-mono text-[9px] font-medium text-[var(--text-muted)] dark:text-[#a1a1aa]">
+              <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded border border-[var(--border)] dark:border-[var(--border)] bg-[var(--bg-panel)] dark:bg-[var(--bg-elevated)] px-1 font-mono text-[9px] font-medium text-[var(--text-muted)] dark:text-[var(--text-muted)]">
                 ⌘K
               </kbd>
             </Button>
@@ -175,7 +175,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="sm:hidden h-7 w-7 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-transparent flex items-center justify-center text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] transition-colors"
+              className="sm:hidden h-7 w-7 rounded-[4px] glass-subtle flex items-center justify-center text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] transition-colors"
               aria-label="Quick search"
             >
               <Search className="h-3.5 w-3.5" />
@@ -186,7 +186,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
               <button
                 type="button"
                 onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                className="h-7 w-7 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-transparent flex items-center justify-center text-[var(--text-muted)] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-transparent dark:hover:border-[#fb6b6a] transition-colors"
+                className="h-7 w-7 rounded-[4px] glass-subtle flex items-center justify-center text-[var(--text-muted)] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] transition-colors"
                 aria-label="Toggle theme"
               >
                 {theme === "dark" ? (
@@ -201,7 +201,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             <button
               type="button"
               onClick={() => setOpenForPath((prev) => (prev === pathname ? null : pathname))}
-              className="lg:hidden h-7 w-7 rounded-[4px] border border-[#DDD5C6] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-transparent flex items-center justify-center text-[var(--text-primary)] dark:text-[#f4f4f5] hover:bg-[#FBF8F2] hover:border-[#CFC6B3] dark:hover:bg-[#18181c] dark:hover:border-[#fb6b6a] transition-colors"
+              className="lg:hidden h-7 w-7 rounded-[4px] glass-subtle flex items-center justify-center text-[var(--text-primary)] dark:text-[var(--text-primary)] transition-colors"
               aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={mobileMenuOpen}
             >
@@ -216,7 +216,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
 
         {/* Mobile & Tablet Slide-down Navigation Menu (< 1024px) */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[var(--border)] dark:border-[#27272a] bg-[var(--bg-card)] dark:bg-[#09090b] px-4 py-3 space-y-1.5 shadow-lg">
+          <div className="lg:hidden border-t border-[var(--glass-nav-border)] glass-modal px-4 py-3 space-y-1.5">
             <nav className="grid grid-cols-1 sm:grid-cols-2 gap-1.5" aria-label="Mobile and tablet navigation">
               {navTabs.map((tab) => {
                 const Icon = tab.icon;
@@ -233,8 +233,8 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                     onClick={() => setOpenForPath(null)}
                     className={`flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium rounded-[6px] transition-colors ${
                       isActive
-                        ? "text-[var(--accent-text)] bg-[var(--accent-soft)] dark:text-[#fb6b6a] dark:bg-[#fb6b6a]/10 font-semibold border border-[var(--accent-text)]/20 dark:border-[#fb6b6a]/25"
-                        : "text-[#4A5060] dark:text-[#a1a1aa] hover:text-[var(--text-primary)] dark:hover:text-[#f4f4f5] hover:bg-[rgba(20,22,31,0.05)] dark:hover:bg-[#18181c] border border-transparent"
+                        ? "text-[var(--accent-text)] bg-[var(--accent-soft)] dark:text-[var(--accent-text)] dark:bg-[var(--bg-burgundy)] font-semibold border border-[var(--accent-text)]/20 dark:border-[var(--bg-maroon)]"
+                        : "text-[#4A5060] dark:text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:hover:text-[var(--text-primary)] hover:bg-[rgba(20,22,31,0.05)] dark:hover:bg-[var(--bg-elevated)] border border-transparent"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -245,7 +245,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
             </nav>
 
             {/* Mobile-only quick actions row (< 640px) */}
-            <div className="sm:hidden pt-2 mt-2 border-t border-[var(--border)] dark:border-[#27272a] flex items-center gap-2">
+            <div className="sm:hidden pt-2 mt-2 border-t border-[var(--border)] dark:border-[var(--border)] flex items-center gap-2">
               {onOpenQuickCreate && (
                 <Button
                   variant="default"
@@ -254,7 +254,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                     setOpenForPath(null);
                     onOpenQuickCreate();
                   }}
-                  className="flex-1 h-8 text-xs bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[#fb6b6a] dark:hover:bg-[#ea5857] text-white font-semibold"
+                  className="flex-1 h-8 text-xs bg-[var(--accent-btn)] hover:bg-[var(--accent-hover)] dark:bg-[var(--accent-btn)] dark:hover:bg-[var(--accent-hover)] text-white font-semibold"
                 >
                   <Plus className="h-3.5 w-3.5 mr-1.5" />
                   Create Project
@@ -267,7 +267,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                   setOpenForPath(null);
                   setCommandOpen(true);
                 }}
-                className="flex-1 h-8 text-xs border-[#DDD5C6] dark:border-[#27272a] text-[var(--text-muted)] dark:text-[#a1a1aa]"
+                className="flex-1 h-8 text-xs border-black/[0.08] dark:border-[var(--border)] text-[var(--text-muted)] dark:text-[var(--text-muted)]"
               >
                 <Search className="h-3.5 w-3.5 mr-1.5" />
                 Quick Search
@@ -279,25 +279,25 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
 
       {/* Command Palette Dialog Modal */}
       <Dialog open={commandOpen} onOpenChange={setCommandOpen}>
-        <DialogContent className="max-w-xl p-0 border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] overflow-hidden rounded-[8px] shadow-none">
-          <div className="flex items-center border-b border-[#e5e7eb] dark:border-[#27272a] px-3">
-            <Search className="h-4 w-4 text-[#6b7280] dark:text-[#a1a1aa]" />
+        <DialogContent className="max-w-xl p-0 glass-modal overflow-hidden rounded-[8px]">
+          <div className="flex items-center border-b border-[var(--border)]/70 px-3">
+            <Search className="h-4 w-4 text-[#6b7280] dark:text-[var(--text-muted)]" />
             <input
               type="text"
               placeholder="Search tools, actions, stem split, photo canvas..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent p-3 text-xs text-[#111827] dark:text-[#f4f4f5] placeholder:text-[#6b7280] dark:placeholder:text-[#52525b] focus:outline-none"
+              className="w-full bg-transparent p-3 text-xs text-[#111827] dark:text-[var(--text-primary)] placeholder:text-[#6b7280] dark:placeholder:text-[#52525b] focus:outline-none"
               autoFocus
             />
-            <kbd className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa] border border-[#e5e7eb] dark:border-[#27272a] px-1.5 py-0.5 rounded">
+            <kbd className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)] border border-[#e5e7eb] dark:border-[var(--border)] px-1.5 py-0.5 rounded">
               ESC
             </kbd>
           </div>
 
           <div className="max-h-80 overflow-y-auto p-2 space-y-1">
             {filteredTools.length === 0 ? (
-              <div className="p-4 text-center text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="p-4 text-center text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                 No matching tools found.
               </div>
             ) : (
@@ -308,17 +308,17 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
                     setCommandOpen(false);
                     router.push(tool.route);
                   }}
-                  className="w-full flex items-center justify-between p-2 rounded-[6px] text-left hover:bg-[#f4f4f5] dark:hover:bg-[#18181c] group transition-colors"
+                  className="w-full flex items-center justify-between p-2 rounded-[6px] text-left hover:bg-[#f4f4f5] dark:hover:bg-[var(--bg-burgundy)]/45 border border-transparent dark:hover:border-[var(--bg-maroon)] group transition-colors"
                 >
                   <div>
-                    <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] group-hover:text-[#fb6b6a] transition-colors">
+                    <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] group-hover:text-[#fb6b6a] dark:group-hover:text-[var(--accent-hover)] transition-colors">
                       {tool.name}
                     </div>
-                    <div className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+                    <div className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                       {tool.shortDesc}
                     </div>
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#6b7280] dark:text-[#52525b] group-hover:text-[#fb6b6a] transition-colors" />
+                  <ArrowRight className="h-3.5 w-3.5 text-[#6b7280] dark:text-[var(--text-muted)] group-hover:text-[#fb6b6a] dark:group-hover:text-[var(--accent-hover)] transition-colors" />
                 </button>
               ))
             )}

@@ -74,35 +74,35 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
       />
 
       {/* Visual Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
         <Link href="/overview" className="hover:text-[#fb6b6a] transition-colors">Home</Link>
         <ChevronRight className="h-3 w-3" />
         <Link href="/audio" className="hover:text-[#fb6b6a] transition-colors">Audio Tools</Link>
         <ChevronRight className="h-3 w-3" />
-        <span className="text-[#111827] dark:text-[#f4f4f5] font-medium">{tool.name}</span>
+        <span className="text-[#111827] dark:text-[var(--text-primary)] font-medium">{tool.name}</span>
       </nav>
 
       {/* Header */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
           {tool.title}
         </h1>
-        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[#a1a1aa] mt-1.5 leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#6b7280] dark:text-[var(--text-muted)] mt-1.5 leading-relaxed">
           {tool.description}
         </p>
       </div>
 
       {/* Interactive Tool UI */}
-      <React.Suspense fallback={<div className="py-12 text-center text-xs text-[#6b7280] dark:text-[#a1a1aa]">Loading Audio Tool...</div>}>
+      <React.Suspense fallback={<div className="py-12 text-center text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Loading Audio Tool...</div>}>
         <AudioToolbox toolId={tool.id} toolName={tool.name} />
       </React.Suspense>
 
       {/* AEO: Direct Answer & Instructions Block */}
-      <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[#a1a1aa]">
+      <Card className="p-4 glass-card space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6b7280] dark:text-[var(--text-muted)]">
           How to Use {tool.name} in Browser
         </h2>
-        <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#111827] dark:text-[#f4f4f5]">
+        <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#111827] dark:text-[var(--text-primary)]">
           {(tool.steps || [
             "Upload or drag an audio file into the workspace above.",
             "Use the sliders and controls to tune your preferences.",
@@ -115,7 +115,7 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
         </ol>
 
         {/* Client-Side Privacy Guarantee */}
-        <div className="pt-3 border-t border-[#e5e7eb] dark:border-[#27272a] grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+        <div className="pt-3 border-t border-[#e5e7eb] dark:border-[var(--border)] grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
           <div className="flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-[#10b981]" />
             <span>100% Client-Side Private</span>
@@ -132,16 +132,16 @@ export default async function AudioToolSlugPage({ params }: ToolPageProps) {
       </Card>
 
       {/* AEO: Frequently Asked Questions */}
-      <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+      <Card className="p-4 glass-card space-y-3">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
           <HelpCircle className="h-3.5 w-3.5 text-[#fb6b6a]" />
           <span>Frequently Asked Questions</span>
         </div>
         <div className="space-y-2.5 pt-1">
           {activeFaqs.map((faq, idx) => (
-            <div key={idx} className="p-2.5 rounded-[4px] bg-[#fbfbfb] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] space-y-1">
-              <h3 className="text-xs font-medium text-[#111827] dark:text-[#f4f4f5]">{faq.q}</h3>
-              <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">{faq.a}</p>
+            <div key={idx} className="p-2.5 rounded-[4px] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)] space-y-1">
+              <h3 className="text-xs font-medium text-[#111827] dark:text-[var(--text-primary)]">{faq.q}</h3>
+              <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">{faq.a}</p>
             </div>
           ))}
         </div>

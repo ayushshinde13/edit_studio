@@ -8,11 +8,11 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "border-[#fb6b6a]/30 bg-[#fb6b6a]/10 text-[#fb6b6a]",
+          "border-[#fb6b6a]/30 bg-[#fb6b6a]/10 text-[#fb6b6a] dark:border-[var(--bg-maroon)] dark:bg-[var(--bg-burgundy)]/80 dark:text-[var(--accent-hover)]",
         outline:
-          "border-[#e5e7eb] dark:border-[#27272a] bg-transparent text-[#6b7280] dark:text-[#a1a1aa]",
+          "border-[#e5e7eb] dark:border-[var(--border)] bg-transparent text-[#6b7280] dark:text-[var(--text-muted)]",
         secondary:
-          "border-[#e5e7eb] dark:border-[#27272a] bg-[#f4f4f5] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]",
+          "border-[#e5e7eb] dark:border-[var(--border)] bg-[#f4f4f5] dark:bg-[var(--bg-elevated)] text-[#111827] dark:text-[var(--text-primary)]",
         success:
           "border-[#10b981]/30 bg-[#10b981]/10 text-[#10b981]",
         warning:
@@ -20,7 +20,7 @@ const badgeVariants = cva(
         error:
           "border-[#ef4444]/30 bg-[#ef4444]/10 text-[#ef4444]",
         accent:
-          "border-transparent bg-[#fb6b6a] text-white",
+          "border-transparent bg-[#fb6b6a] dark:bg-[var(--accent-btn)] text-white",
       },
     },
     defaultVariants: {

@@ -49,7 +49,7 @@ export default function PrivacyPolicyPage() {
       <div>
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[#a1a1aa] hover:text-[#fb6b6a] dark:hover:text-[#fb6b6a] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] dark:hover:text-[var(--accent-hover)] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Studio</span>
@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
       </div>
 
       {/* Header */}
-      <div className="space-y-3 pb-6 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="space-y-3 pb-6 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#10b981]/10 border border-[#10b981]/30 text-[#10b981] text-xs font-mono">
           <ShieldCheck className="h-3.5 w-3.5" />
           <span>100% Secure • Zero Data Retention</span>
@@ -67,7 +67,7 @@ export default function PrivacyPolicyPage() {
           EditsHub Privacy Policy & Security Architecture
         </h1>
 
-        <p className="text-sm text-[#4b5563] dark:text-[#a1a1aa] leading-relaxed max-w-3xl">
+        <p className="text-sm text-[#4b5563] dark:text-[var(--text-muted)] leading-relaxed max-w-3xl">
           At EditsHub, privacy is not an afterthought—it is the foundational architecture of everything we build.
           All audio, video, and image processing is executed entirely client-side on your own device.
         </p>
@@ -87,10 +87,10 @@ export default function PrivacyPolicyPage() {
             <h2 className="text-base font-bold text-[#111827] dark:text-white">
               100% Secure Guarantee: Hum kisi ka koi data nahi rakhte
             </h2>
-            <p className="text-xs text-[#374151] dark:text-[#d4d4d8] leading-relaxed">
+            <p className="text-xs text-[#374151] dark:text-[var(--text-primary)] leading-relaxed">
               <strong>English:</strong> We do not keep, store, harvest, or transmit any user data. Your songs, videos, recordings, and images are processed strictly in your computer or phone’s temporary memory (RAM) and are NEVER sent to our servers.
             </p>
-            <p className="text-xs text-[#374151] dark:text-[#d4d4d8] leading-relaxed font-mono">
+            <p className="text-xs text-[#374151] dark:text-[var(--text-primary)] leading-relaxed font-mono">
               <strong>हिंग्लिश / हिंदी:</strong> EditsHub 100% सुरक्षित है। हम किसी का कोई भी डेटा या मीडिया फाइल्स (ऑडियो, वीडियो, फोटो) अपने सर्वर पर नहीं रखते हैं। सब कुछ सीधे आपके ब्राउज़र में लोकली प्रोसेस होता है।
             </p>
           </div>
@@ -104,7 +104,7 @@ export default function PrivacyPolicyPage() {
           return (
             <Card
               key={p.title}
-              className="p-5 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-2.5"
+              className="p-5 glass-card space-y-2.5"
             >
               <div className="h-7 w-7 rounded-[4px] bg-[#fb6b6a]/10 text-[#fb6b6a] flex items-center justify-center">
                 <Icon className="h-4 w-4" />
@@ -112,7 +112,7 @@ export default function PrivacyPolicyPage() {
               <h3 className="text-sm font-semibold text-[#111827] dark:text-white">
                 {p.title}
               </h3>
-              <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] leading-relaxed">
+              <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] leading-relaxed">
                 {p.desc}
               </p>
             </Card>
@@ -121,7 +121,7 @@ export default function PrivacyPolicyPage() {
       </div>
 
       {/* Detailed Technical Sections */}
-      <div className="space-y-6 pt-4 border-t border-[#e5e7eb] dark:border-[#27272a] text-xs text-[#4b5563] dark:text-[#a1a1aa] leading-relaxed">
+      <div className="space-y-6 pt-4 border-t border-[#e5e7eb] dark:border-[var(--border)] text-xs text-[#4b5563] dark:text-[var(--text-muted)] leading-relaxed">
         <section className="space-y-2">
           <h3 className="text-sm font-bold text-[#111827] dark:text-white">
             1. How Media Processing Works (Client-Side DSP & WebGPU)
@@ -188,7 +188,7 @@ export default function PrivacyPolicyPage() {
         </section>
       </div>
 
-      <div className="pt-6 border-t border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between">
+      <div className="pt-6 border-t border-[#e5e7eb] dark:border-[var(--border)] flex items-center justify-between">
         <Link href="/" className="text-xs text-[#fb6b6a] hover:underline font-medium">
           ← Return to EditsHub
         </Link>

@@ -341,15 +341,15 @@ export default function ResizeImagePage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Maximize className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Bulk Image Resizer & Converter
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Resize batches of up to 50 photos with Lanczos scaling, social presets, and instant ZIP export.
           </p>
         </div>
@@ -383,13 +383,13 @@ export default function ResizeImagePage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 space-y-4">
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-            <label className="flex flex-col items-center justify-center p-6 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+          <Card className="p-4 glass-card">
+            <label className="flex flex-col items-center justify-center p-6 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center">
               <Upload className="h-8 w-8 text-[#fb6b6a] mb-2" />
-              <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                 Select or drop images (up to 50 files)
               </span>
-              <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+              <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
                 JPG, PNG, WebP, AVIF, GIF (100% Client-Side Processing)
               </span>
               <input
@@ -403,14 +403,14 @@ export default function ResizeImagePage() {
           </Card>
 
           {items.length > 0 && (
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e7eb] dark:border-[#27272a] mb-3">
+            <Card className="p-4 glass-card">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)] mb-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+                  <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                     Batch Queue ({items.length} files)
                   </span>
                   {items.some((i) => i.resizedBytes !== undefined) && (
-                    <span className="text-[11px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                    <span className="text-[11px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                       Old: {formatBytes(items.reduce((acc, i) => acc + i.file.size, 0))} →{" "}
                       <span className="text-[#10b981] font-semibold">
                         New: {formatBytes(items.reduce((acc, i) => acc + (i.resizedBytes ?? i.file.size), 0))}
@@ -445,7 +445,7 @@ export default function ResizeImagePage() {
                   return (
                     <div
                       key={item.id}
-                      className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c]"
+                      className="p-2.5 rounded-[6px] border glass-subtle"
                     >
                       <div className="h-24 w-full rounded-[4px] overflow-hidden bg-zinc-800 mb-2">
                         <img
@@ -454,11 +454,11 @@ export default function ResizeImagePage() {
                           className="w-full h-full object-cover"
                         />
                       </div>
-                      <div className="text-[11px] truncate text-[#111827] dark:text-[#f4f4f5] font-medium">
+                      <div className="text-[11px] truncate text-[#111827] dark:text-[var(--text-primary)] font-medium">
                         {item.file.name}
                       </div>
                       <div className="mt-1.5 space-y-1 text-[10px] font-mono">
-                        <div className="flex items-center justify-between text-[#6b7280] dark:text-[#a1a1aa]">
+                        <div className="flex items-center justify-between text-[#6b7280] dark:text-[var(--text-muted)]">
                           <span>Old Size:</span>
                           <span>
                             {item.originalWidth}×{item.originalHeight} • {formatBytes(item.file.size)}
@@ -474,8 +474,8 @@ export default function ResizeImagePage() {
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                        <span className="text-[10px] font-mono text-[#6b7280] dark:text-[#a1a1aa]">
+                      <div className="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                        <span className="text-[10px] font-mono text-[#6b7280] dark:text-[var(--text-muted)]">
                           {diffPct !== null
                             ? `${diffPct > 0 ? `+${diffPct}` : diffPct}% size`
                             : "Ready"}
@@ -485,7 +485,7 @@ export default function ResizeImagePage() {
                           onClick={() => handleDownloadSingle(item)}
                           disabled={isProcessing}
                           title={`Download this resized image as ${formatLabel}`}
-                          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] border border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] hover:border-[#fb6b6a] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[#f4f4f5] shrink-0 transition-colors"
+                          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] border glass-card glass-card-interactive hover:border-[#fb6b6a] dark:hover:border-[rgba(255,91,99,0.35)] hover:text-[#fb6b6a] text-[10px] font-mono text-[#111827] dark:text-[var(--text-primary)] shrink-0 transition-colors"
                         >
                           <Download className="h-2.5 w-2.5" />
                           {formatLabel}
@@ -501,13 +501,13 @@ export default function ResizeImagePage() {
 
         {/* Right Settings */}
         <div className="lg:col-span-4 space-y-4">
-          <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-            <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a]">
+          <Card className="p-4 glass-card space-y-4">
+            <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)]">
               Resize Parameters
             </div>
 
             {/* Mode Selector */}
-            <div className="grid grid-cols-3 gap-1 bg-[#fbfbfb] dark:bg-[#18181c] p-0.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+            <div className="grid grid-cols-3 gap-1 bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] p-0.5 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
               {(["preset", "exact", "percent"] as const).map((m) => (
                 <button
                   key={m}
@@ -515,7 +515,7 @@ export default function ResizeImagePage() {
                   className={`py-1 text-[11px] rounded-[4px] font-medium capitalize transition-colors ${
                     mode === m
                       ? "bg-[#fb6b6a] text-white"
-                      : "text-[#6b7280] dark:text-[#a1a1aa]"
+                      : "text-[#6b7280] dark:text-[var(--text-muted)]"
                   }`}
                 >
                   {m === "preset" ? "Presets" : m === "exact" ? "Exact Px" : "Scale %"}
@@ -536,11 +536,11 @@ export default function ResizeImagePage() {
                     className={`w-full text-left p-2 rounded-[4px] text-xs flex items-center justify-between border transition-colors ${
                       targetWidth === p.w && targetHeight === p.h
                         ? "bg-[#fb6b6a]/10 border-[#fb6b6a] text-[#fb6b6a] font-medium"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                     }`}
                   >
                     <span>{p.label}</span>
-                    <span className="font-mono text-[10px] text-[#6b7280] dark:text-[#a1a1aa]">{p.w}x{p.h}</span>
+                    <span className="font-mono text-[10px] text-[#6b7280] dark:text-[var(--text-muted)]">{p.w}x{p.h}</span>
                   </button>
                 ))}
               </div>
@@ -550,7 +550,7 @@ export default function ResizeImagePage() {
             {mode === "exact" && (
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">Width (px)</Label>
+                  <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">Width (px)</Label>
                   <Input
                     type="number"
                     value={targetWidth}
@@ -559,7 +559,7 @@ export default function ResizeImagePage() {
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">Height (px)</Label>
+                  <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">Height (px)</Label>
                   <Input
                     type="number"
                     value={targetHeight}
@@ -573,7 +573,7 @@ export default function ResizeImagePage() {
             {/* Percent */}
             {mode === "percent" && (
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Downscale Factor</span>
                   <span className="font-mono text-[#fb6b6a] font-semibold">{percentScale}%</span>
                 </div>
@@ -588,8 +588,8 @@ export default function ResizeImagePage() {
             )}
 
             {/* Format & Quality */}
-            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[#27272a] space-y-2">
-              <Label className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">Format</Label>
+            <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
+              <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">Format</Label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(["image/jpeg", "image/png", "image/webp"] as const).map((fmt) => (
                   <button
@@ -598,7 +598,7 @@ export default function ResizeImagePage() {
                     className={`py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${
                       format === fmt
                         ? "bg-[#fb6b6a] text-white border-transparent"
-                        : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                        : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                     }`}
                   >
                     {fmt.replace("image/", "")}
@@ -608,7 +608,7 @@ export default function ResizeImagePage() {
 
               {format !== "image/png" && (
                 <div className="pt-2 space-y-1.5">
-                  <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                  <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                     <span>Compression Quality</span>
                     <span className="font-mono text-[#fb6b6a] font-semibold">{quality}%</span>
                   </div>

@@ -713,16 +713,16 @@ export default function RemoveVideoWatermarkPage() {
   return (
     <div className="w-full max-w-5xl mx-auto px-4 py-6 space-y-4 select-none">
       {/* Sleek Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex items-center justify-between pb-3 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-[6px] bg-[#fb6b6a]/10 flex items-center justify-center text-[#fb6b6a]">
             <Video className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Video Watermark Remover
             </h1>
-            <p className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+            <p className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
               Click & drag with your cursor anywhere on the video to select the watermark.
             </p>
           </div>
@@ -755,12 +755,12 @@ export default function RemoveVideoWatermarkPage() {
       </div>
 
       {transcodeStatus && (
-        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+        <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[var(--bg-burgundy)]/45 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
             <span>{transcodeStatus.message}</span>
             <span className="font-mono text-[#fb6b6a]">{transcodeStatus.percent}%</span>
           </div>
-          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
             <div
               className="bg-[#fb6b6a] h-full transition-all duration-150"
               style={{ width: `${transcodeStatus.percent}%` }}
@@ -794,22 +794,22 @@ export default function RemoveVideoWatermarkPage() {
 
       {!videoSrc ? (
         /* Minimal Upload Area */
-        <Card className="max-w-lg mx-auto p-10 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] text-center">
+        <Card className="max-w-lg mx-auto p-10 glass-card text-center">
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               loadVideoFile(e.dataTransfer.files?.[0]);
             }}
-            className="flex flex-col items-center justify-center p-8 rounded-[8px] border-2 border-dashed border-[#e5e7eb] dark:border-[#27272a] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] cursor-pointer transition-colors"
+            className="flex flex-col items-center justify-center p-8 rounded-[8px] border-2 border-dashed border-[#e5e7eb] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] cursor-pointer transition-colors"
           >
             <div className="w-12 h-12 rounded-full bg-[#fb6b6a]/10 flex items-center justify-center text-[#fb6b6a] mb-3">
               <Upload className="h-5 w-5" />
             </div>
-            <span className="text-sm font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-sm font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select or Drop a Video to Erase Watermarks
             </span>
-            <span className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports MP4, WebM, MOV, MKV (Runs 100% privately on your device)
             </span>
             <input
@@ -825,7 +825,7 @@ export default function RemoveVideoWatermarkPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Video Stage Area (7 Cols) */}
           <div className="lg:col-span-7 space-y-2.5">
-            <Card className="p-3 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center">
+            <Card className="p-3 glass-card flex flex-col items-center">
               {/* STAGE CONTAINER WITH DIRECT CURSOR & TOUCH DRAWING */}
               <div
                 ref={stageRef}
@@ -935,7 +935,7 @@ export default function RemoveVideoWatermarkPage() {
               </div>
 
               {/* Cursor Help Hint */}
-              <div className="flex items-center gap-1.5 mt-2 text-[11px] text-[#6b7280] dark:text-[#a1a1aa]">
+              <div className="flex items-center gap-1.5 mt-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                 <MousePointerClick className="h-3.5 w-3.5 text-[#fb6b6a]" />
                 <span>
                   Cursor se video par <strong>click karke drag</strong> karein, ya box ke <strong>4 corner dots</strong> se resize karein.
@@ -977,7 +977,7 @@ export default function RemoveVideoWatermarkPage() {
                       size="sm"
                       variant="ghost"
                       onClick={toggleMute}
-                      className="h-7 w-7 p-0 text-[#6b7280] hover:text-[#111827] dark:hover:text-[#f4f4f5]"
+                      className="h-7 w-7 p-0 text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)]"
                       title={isMuted || volume === 0 ? "Unmute audio" : "Mute audio"}
                     >
                       {isMuted || volume === 0 ? (
@@ -1016,8 +1016,8 @@ export default function RemoveVideoWatermarkPage() {
 
             {/* Exporting Progress */}
             {isExporting && (
-              <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[#201111] space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+              <Card className="p-3 border-[#fb6b6a]/40 bg-[#fff5f5] dark:bg-[var(--bg-burgundy)]/45 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <span className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-[#fb6b6a] animate-spin" />
                     Erasing watermark ({exportProgress}%)...
@@ -1032,7 +1032,7 @@ export default function RemoveVideoWatermarkPage() {
                     Cancel
                   </button>
                 </div>
-                <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[#27272a]">
+                <div className="w-full bg-white dark:bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#e5e7eb] dark:border-[var(--border)]">
                   <div
                     className="bg-[#fb6b6a] h-full transition-all duration-100"
                     style={{ width: `${exportProgress}%` }}
@@ -1044,10 +1044,10 @@ export default function RemoveVideoWatermarkPage() {
 
           {/* Minimal Control Panel (5 Cols) */}
           <div className="lg:col-span-5 space-y-3">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
+            <Card className="p-4 glass-card space-y-4">
               {/* Quick Corner Snaps */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center justify-between">
                   <span>Quick Corner Snaps</span>
                   <span className="text-[10px] text-[#6b7280] font-normal">or use mouse cursor</span>
                 </label>
@@ -1088,8 +1088,8 @@ export default function RemoveVideoWatermarkPage() {
               </div>
 
               {/* Erase Method */}
-              <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
-                <label className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] flex items-center justify-between">
+              <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                <label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center justify-between">
                   <span>Erase Method</span>
                   <span className="text-[10px] text-[#fb6b6a] font-medium font-mono">0% BLUR • HEALED</span>
                 </label>
@@ -1134,8 +1134,8 @@ export default function RemoveVideoWatermarkPage() {
 
                 {/* Real Clean Background Texture & Direction Picker */}
                 {selectedBox.mode === "clone" && (
-                  <div className="p-2 rounded-[6px] bg-[#fbfbfb] dark:bg-[#18181c] border border-[#e5e7eb] dark:border-[#27272a] space-y-1.5">
-                    <span className="text-[10px] font-medium text-[#6b7280] dark:text-[#a1a1aa] block">
+                  <div className="p-2 rounded-[6px] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] border border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+                    <span className="text-[10px] font-medium text-[#6b7280] dark:text-[var(--text-muted)] block">
                       Background Source Direction (Auto Heals Color & Lighting):
                     </span>
                     <div className="grid grid-cols-5 gap-1">
@@ -1155,7 +1155,7 @@ export default function RemoveVideoWatermarkPage() {
                           className={`text-[10px] py-1 rounded border text-center transition-colors ${
                             (selectedBox.cloneDirection || "auto") === item.dir
                               ? "border-[#fb6b6a] bg-[#fb6b6a]/15 text-[#fb6b6a] font-bold"
-                              : "border-[#e5e7eb] dark:border-[#27272a] text-[#71717a] hover:border-[#fb6b6a]"
+                              : "border-[#e5e7eb] dark:border-[var(--border)] text-[#71717a] hover:border-[#fb6b6a]"
                           }`}
                         >
                           {item.label}
@@ -1167,7 +1167,7 @@ export default function RemoveVideoWatermarkPage() {
               </div>
 
               {/* Box Dimensions */}
-              <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="space-y-2 pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                 <div className="flex justify-between text-xs text-[#6b7280]">
                   <span>Box Width</span>
                   <span className="font-mono text-[#fb6b6a] font-bold">{selectedBox.width}%</span>
@@ -1194,11 +1194,11 @@ export default function RemoveVideoWatermarkPage() {
               </div>
 
               {/* Optional Advanced Settings Toggle */}
-              <div className="pt-1 border-t border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="pt-1 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                 <button
                   type="button"
                   onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="flex items-center justify-between w-full text-xs text-[#6b7280] hover:text-[#111827] dark:hover:text-[#f4f4f5] py-1"
+                  className="flex items-center justify-between w-full text-xs text-[#6b7280] hover:text-[#111827] dark:hover:text-[var(--text-primary)] py-1"
                 >
                   <span className="flex items-center gap-1.5">
                     <SlidersHorizontal className="h-3 w-3" />

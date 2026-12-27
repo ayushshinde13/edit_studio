@@ -147,19 +147,19 @@ export default function VideoToAudioPage() {
 
   return (
     <div className="w-full max-w-xl mx-auto px-4 py-8 space-y-4">
-      <div className="pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div className="flex items-center gap-2">
           <FileAudio className="h-5 w-5 text-[#fb6b6a]" />
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
             Extract Audio from Video
           </h1>
         </div>
-        <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+        <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
           Extract MP3 or lossless WAV audio tracks from MP4, WebM, and MOV with zero upload delay.
         </p>
       </div>
 
-      <Card className="p-6 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
+      <Card className="p-6 glass-card space-y-4">
         {extractError && (
           <div className="p-2.5 rounded-[4px] border border-red-500/40 bg-red-500/10 text-[11px] text-red-500 flex items-center justify-between gap-2">
             <span>{extractError}</span>
@@ -174,13 +174,13 @@ export default function VideoToAudioPage() {
             e.preventDefault();
             loadVideoFile(e.dataTransfer.files?.[0]);
           }}
-          className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center"
+          className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center"
         >
           <Video className="h-8 w-8 text-[#fb6b6a] mb-2" />
-          <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+          <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
             {file ? file.name : "Select or drag a video file"}
           </span>
-          <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+          <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
             {file ? `${formatBytes(file.size)} • Ready to rip audio` : "MP4, WebM, MOV, MKV"}
           </span>
           <input
@@ -192,7 +192,7 @@ export default function VideoToAudioPage() {
         </label>
 
         <div className="flex items-center justify-between pt-2">
-          <Label className="text-xs text-[#6b7280] dark:text-[#a1a1aa]">Desired Audio Format</Label>
+          <Label className="text-xs text-[#6b7280] dark:text-[var(--text-muted)]">Desired Audio Format</Label>
           <div className="flex gap-1.5">
             <button
               type="button"
@@ -200,7 +200,7 @@ export default function VideoToAudioPage() {
               className={`px-3 py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${
                 format === "mp3"
                   ? "bg-[#fb6b6a] text-white border-transparent"
-                  : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                  : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
               }`}
             >
               MP3
@@ -211,7 +211,7 @@ export default function VideoToAudioPage() {
               className={`px-3 py-1 text-xs font-mono uppercase rounded-[4px] border transition-colors ${
                 format === "wav"
                   ? "bg-[#fb6b6a] text-white border-transparent"
-                  : "border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[#111827] dark:text-[#f4f4f5]"
+                  : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
               }`}
             >
               WAV
@@ -229,13 +229,13 @@ export default function VideoToAudioPage() {
         </Button>
 
         {extractedUrl && (
-          <div className="space-y-3 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+          <div className="space-y-3 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
             <div className="p-2.5 rounded-[4px] border border-[#10b981]/30 bg-[#10b981]/10 text-[11px] text-[#10b981] flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Audio track extracted with sound and saved to your device.</span>
             </div>
             <div className="space-y-1">
-              <span className="text-[11px] font-semibold text-[#111827] dark:text-[#f4f4f5]">Listen to Preview:</span>
+              <span className="text-[11px] font-semibold text-[#111827] dark:text-[var(--text-primary)]">Listen to Preview:</span>
               <audio controls src={extractedUrl} className="w-full h-9 rounded" />
             </div>
           </div>

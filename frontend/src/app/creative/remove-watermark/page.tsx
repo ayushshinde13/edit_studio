@@ -494,15 +494,15 @@ export default function RemoveWatermarkPage() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8 space-y-4">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[#27272a]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb] dark:border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
             <Eraser className="h-5 w-5 text-[#fb6b6a]" />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[#f4f4f5]">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] dark:text-[var(--text-primary)]">
               Watermark & Object Remover
             </h1>
           </div>
-          <p className="text-xs text-[#6b7280] dark:text-[#a1a1aa] mt-0.5">
+          <p className="text-xs text-[#6b7280] dark:text-[var(--text-muted)] mt-0.5">
             Auto Erase with 36-ray directional inpainting, or use <strong>Clone Stamp</strong> to duplicate pristine texture seamlessly.
           </p>
         </div>
@@ -542,13 +542,13 @@ export default function RemoveWatermarkPage() {
       </div>
 
       {!imageSrc ? (
-        <Card className="max-w-xl mx-auto p-8 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215]">
-          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[#3f3f46] hover:border-[#fb6b6a] dark:hover:border-[#fb6b6a] bg-[#fbfbfb] dark:bg-[#18181c] cursor-pointer transition-colors text-center">
+        <Card className="max-w-xl mx-auto p-8 glass-card">
+          <label className="flex flex-col items-center justify-center p-8 rounded-[6px] border border-dashed border-[#d1d5db] dark:border-[var(--border)] hover:border-[#fb6b6a] dark:hover:border-[var(--bg-maroon)] bg-[#fbfbfb] dark:bg-[var(--bg-elevated)] cursor-pointer transition-colors text-center">
             <Eraser className="h-8 w-8 text-[#fb6b6a] mb-2" />
-            <span className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5]">
+            <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
               Select an image with a watermark to erase
             </span>
-            <span className="text-[11px] text-[#6b7280] dark:text-[#a1a1aa] mt-1">
+            <span className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] mt-1">
               Supports JPG, PNG, WebP (Zero uploads — runs 100% in your browser)
             </span>
             <input
@@ -563,9 +563,9 @@ export default function RemoveWatermarkPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Main Canvas Workspace */}
           <div className="lg:col-span-8">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] flex flex-col items-center justify-center min-h-[460px] overflow-hidden">
+            <Card className="p-4 glass-card flex flex-col items-center justify-center min-h-[460px] overflow-hidden">
               {/* Outer checkerboard container with padding */}
-              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="canvas-checkerboard p-2 rounded-[6px] border border-[#e5e7eb] dark:border-[var(--border)]">
                 {/* Inner Stage: Zero padding so mainCanvas and maskCanvas are 100% identical */}
                 <div
                   ref={containerRef}
@@ -630,7 +630,7 @@ export default function RemoveWatermarkPage() {
               </div>
 
               {/* Status Bar */}
-              <div className="flex items-center justify-between w-full mt-3 px-2 text-[11px] text-[#6b7280] dark:text-[#a1a1aa] font-mono">
+              <div className="flex items-center justify-between w-full mt-3 px-2 text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] font-mono">
                 <span className="flex items-center gap-1.5">
                   <span className={`w-2 h-2 rounded-full ${hasInpainted ? "bg-[#10b981]" : "bg-[#fb6b6a]"}`} />
                   {toolMode === "clone"
@@ -648,8 +648,8 @@ export default function RemoveWatermarkPage() {
 
           {/* Right Toolbar & Controls */}
           <div className="lg:col-span-4 space-y-4">
-            <Card className="p-4 border-[#e5e7eb] dark:border-[#27272a] bg-white dark:bg-[#121215] space-y-4">
-              <div className="text-xs font-semibold text-[#111827] dark:text-[#f4f4f5] pb-2 border-b border-[#e5e7eb] dark:border-[#27272a] flex items-center justify-between">
+            <Card className="p-4 glass-card space-y-4">
+              <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] pb-2 border-b border-[#e5e7eb] dark:border-[var(--border)] flex items-center justify-between">
                 <span>Tool Selection</span>
                 <span className="text-[10px] text-[#fb6b6a] font-mono bg-[rgba(251,107,106,0.1)] px-1.5 py-0.5 rounded font-bold">
                   {toolMode.toUpperCase()}
@@ -658,7 +658,7 @@ export default function RemoveWatermarkPage() {
 
               {/* Tool Mode Selector */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#6b7280] dark:text-[#a1a1aa]">
+                <label className="text-[11px] font-medium text-[#6b7280] dark:text-[var(--text-muted)]">
                   Mode
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -737,7 +737,7 @@ export default function RemoveWatermarkPage() {
 
               {/* Circle / Brush Size Slider */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[#a1a1aa]">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Brush Diameter</span>
                   <span className="font-mono text-[#fb6b6a] font-bold">{brushSize}px</span>
                 </div>
@@ -759,7 +759,7 @@ export default function RemoveWatermarkPage() {
                       className={`text-[10px] px-2 py-0.5 rounded border ${
                         brushSize === sz
                           ? "border-[#fb6b6a] bg-[rgba(251,107,106,0.15)] text-[#fb6b6a] font-bold"
-                          : "border-[#e5e7eb] dark:border-[#27272a] text-[#71717a] hover:border-[#fb6b6a]"
+                          : "border-[#e5e7eb] dark:border-[var(--border)] text-[#71717a] hover:border-[#fb6b6a]"
                       }`}
                     >
                       {sz}px
@@ -769,7 +769,7 @@ export default function RemoveWatermarkPage() {
               </div>
 
               {/* Action Buttons: Undo, Clear */}
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#e5e7eb] dark:border-[#27272a]">
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
                 <Button
                   size="sm"
                   variant="outline"
@@ -804,7 +804,7 @@ export default function RemoveWatermarkPage() {
                 </Button>
               )}
 
-              <div className="p-2.5 rounded-[6px] border border-[#e5e7eb] dark:border-[#27272a] bg-[#fbfbfb] dark:bg-[#18181c] text-[11px] text-[#6b7280] dark:text-[#a1a1aa] leading-normal space-y-2">
+              <div className="p-2.5 rounded-[6px] border glass-subtle text-[11px] text-[#6b7280] dark:text-[var(--text-muted)] leading-normal space-y-2">
                 <div className="flex items-start gap-2">
                   <ShieldAlert className="h-4 w-4 text-[#10b981] shrink-0 mt-0.5" />
                   <span>

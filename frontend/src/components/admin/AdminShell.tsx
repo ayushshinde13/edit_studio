@@ -41,14 +41,14 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
         label: "Dashboard",
         href: "/admin",
         icon: LayoutDashboard,
-        iconColor: "text-[#fb6b6a]",
+        iconColor: "text-[#FF5B63]",
         exact: true,
       },
       {
         label: "Live Logs",
         href: "/admin/logs",
         icon: ListOrdered,
-        iconColor: "text-sky-400",
+        iconColor: "text-[#FF737A]",
       },
       {
         label: "Failures & WebGPU",
@@ -65,7 +65,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
         label: "Settings & Retention",
         href: "/admin/settings",
         icon: Settings,
-        iconColor: "text-[#a1a1aa]",
+        iconColor: "text-[#A1A1AA]",
       },
       {
         label: "Privacy Policy",
@@ -91,8 +91,12 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
   // Keep the login screen clean without admin sidebar chrome or prefetched protected links
   if (pathname === "/admin/login") {
     return (
-      <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] flex flex-col font-sans">
-        <header className="border-b border-[#27272a] bg-[#121215]">
+      <div className="relative min-h-screen dark-canvas text-[#F5F5F5] flex flex-col font-sans overflow-x-clip">
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div className="absolute -top-28 -right-24 h-[460px] w-[460px] rounded-full blur-[110px]" style={{ background: "radial-gradient(circle, rgba(116, 21, 34, 0.34) 0%, transparent 70%)" }} />
+          <div className="absolute -bottom-24 -left-24 h-[420px] w-[420px] rounded-full blur-[110px]" style={{ background: "radial-gradient(circle, rgba(74, 16, 24, 0.32) 0%, transparent 72%)" }} />
+        </div>
+        <header className="sticky top-0 z-30 border-b glass-nav">
           <div className="container mx-auto max-w-7xl px-4 h-13 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Image
@@ -103,23 +107,23 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
                 className="h-5 w-auto object-contain"
                 priority
               />
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
+              <span className="text-xs font-bold text-[#F5F5F5] flex items-center gap-1.5">
                 EditsHub Admin
-                <span className="text-[9px] font-mono px-1 rounded bg-[#fb6b6a]/10 text-[#fb6b6a] border border-[#fb6b6a]/30">
+                <span className="text-[9px] font-mono px-1 rounded bg-[#4A1018] text-[#FF5B63] border border-[#741522]">
                   Staff
                 </span>
               </span>
             </div>
             <Link
               href="/"
-              className="text-xs text-[#a1a1aa] hover:text-white flex items-center gap-1 px-2 py-1 rounded border border-[#27272a]"
+              className="text-xs text-[#A1A1AA] hover:text-[#F5F5F5] flex items-center gap-1 px-2 py-1 rounded glass-subtle transition-colors"
             >
               <ExternalLink className="h-3 w-3" />
               Public App
             </Link>
           </div>
         </header>
-        <main className="flex-1">{children}</main>
+        <main className="relative z-10 flex-1">{children}</main>
       </div>
     );
   }
@@ -136,9 +140,9 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
     const showLabels = isMobileDrawer || !collapsed;
 
     return (
-      <div className="flex flex-col h-full bg-[#121215] border-r border-[#27272a]">
+      <div className="flex flex-col h-full glass-sidebar border-r">
         {/* Sidebar Header */}
-        <div className="h-14 px-3 border-b border-[#27272a] flex items-center justify-between shrink-0">
+        <div className="h-14 px-3 border-b border-[var(--glass-nav-border)] flex items-center justify-between shrink-0 bg-black/25">
           <Link
             href="/admin"
             className={`flex items-center gap-2.5 overflow-hidden ${!showLabels ? "justify-center w-full" : ""}`}
@@ -152,9 +156,9 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
               priority
             />
             {showLabels && (
-              <span className="text-xs font-bold text-white flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-xs font-bold text-[#F5F5F5] flex items-center gap-1.5 whitespace-nowrap">
                 EditsHub Admin
-                <span className="text-[9px] font-mono px-1 rounded bg-[#fb6b6a]/10 text-[#fb6b6a] border border-[#fb6b6a]/30">
+                <span className="text-[9px] font-mono px-1 rounded bg-[#4A1018] text-[#FF5B63] border border-[#741522]">
                   Staff
                 </span>
               </span>
@@ -165,7 +169,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="p-1.5 rounded-[4px] text-[#a1a1aa] hover:text-white hover:bg-[#18181c]"
+              className="p-1.5 rounded-[4px] text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#18181B]"
               aria-label="Close sidebar"
             >
               <X className="h-4 w-4" />
@@ -174,7 +178,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
-              className="hidden md:flex p-1.5 rounded-[4px] text-[#a1a1aa] hover:text-white hover:bg-[#18181c] shrink-0"
+              className="hidden md:flex p-1.5 rounded-[4px] text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#18181B] shrink-0"
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
@@ -204,8 +208,8 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
                     "flex items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-xs font-medium transition-colors",
                     !showLabels ? "justify-center px-2" : "",
                     active
-                      ? "bg-[#fb6b6a]/15 text-white border border-[#fb6b6a]/30"
-                      : "text-[#a1a1aa] hover:text-white hover:bg-[#18181c] border border-transparent",
+                      ? "bg-[#4A1018] text-[#FF5B63] border border-[#741522]"
+                      : "text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#18181B] border border-transparent hover:border-[#29292E]",
                   ].join(" ");
 
                   if (item.external) {
@@ -242,7 +246,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
                       title={!showLabels ? item.label : undefined}
                       className={linkClasses}
                     >
-                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#fb6b6a]" : item.iconColor}`} />
+                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#FF5B63]" : item.iconColor}`} />
                       {showLabels && <span className="truncate">{item.label}</span>}
                     </Link>
                   );
@@ -253,10 +257,10 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-2.5 border-t border-[#27272a] space-y-1.5 shrink-0">
+        <div className="p-2.5 border-t border-[var(--glass-nav-border)] space-y-1.5 shrink-0">
           {showLabels && (
-            <div className="px-2.5 py-1.5 rounded-[6px] bg-[#09090b] border border-[#27272a] flex items-center justify-between text-[11px]">
-              <span className="text-[#a1a1aa]">Staff Session</span>
+            <div className="px-2.5 py-1.5 rounded-[6px] glass-subtle flex items-center justify-between text-[11px]">
+              <span className="text-[#A1A1AA]">Staff Session</span>
               <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 Active
@@ -269,7 +273,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
             target="_blank"
             rel="noopener noreferrer"
             title={!showLabels ? "Public App" : undefined}
-            className={`flex items-center gap-2 rounded-[6px] px-2.5 py-2 text-xs text-[#a1a1aa] hover:text-white hover:bg-[#18181c] border border-[#27272a] transition-colors ${
+            className={`flex items-center gap-2 rounded-[6px] px-2.5 py-2 text-xs text-[#A1A1AA] hover:text-[#F5F5F5] glass-subtle transition-colors ${
               !showLabels ? "justify-center px-2" : ""
             }`}
           >
@@ -283,7 +287,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
               size="sm"
               type="submit"
               title={!showLabels ? "Sign Out" : undefined}
-              className={`w-full h-8 text-xs text-red-400 hover:text-red-300 hover:bg-red-950/40 ${
+              className={`w-full h-8 text-xs text-[#FF5B63] hover:text-[#FF737A] hover:bg-[#4A1018] ${
                 !showLabels ? "justify-center px-2" : "justify-start px-2.5"
               }`}
             >
@@ -297,10 +301,15 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] flex font-sans">
+    <div className="relative min-h-screen dark-canvas text-[#F5F5F5] flex font-sans overflow-x-clip">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -top-28 -right-24 h-[480px] w-[480px] rounded-full blur-[110px]" style={{ background: "radial-gradient(circle, rgba(116, 21, 34, 0.32) 0%, transparent 70%)" }} />
+        <div className="absolute bottom-0 left-[22%] h-[400px] w-[400px] rounded-full blur-[110px]" style={{ background: "radial-gradient(circle, rgba(74, 16, 24, 0.30) 0%, transparent 72%)" }} />
+      </div>
+
       {/* Desktop Sticky Sidebar */}
       <aside
-        className={`hidden md:block shrink-0 sticky top-0 h-screen transition-all duration-200 ${
+        className={`relative z-20 hidden md:block shrink-0 sticky top-0 h-screen transition-all duration-200 ${
           collapsed ? "w-16" : "w-60"
         }`}
       >
@@ -311,7 +320,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 glass-overlay"
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative z-10 w-64 max-w-[80vw] h-full">{sidebarContent(true)}</aside>
@@ -319,21 +328,21 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
       )}
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Compact Top Bar */}
-        <header className="h-14 border-b border-[#27272a] bg-[#121215]/90 backdrop-blur-sm sticky top-0 z-30 px-4 flex items-center justify-between gap-3">
+        <header className="h-14 border-b glass-nav sticky top-0 z-30 px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="md:hidden p-1.5 rounded-[4px] border border-[#27272a] text-[#a1a1aa] hover:text-white hover:bg-[#18181c]"
+              className="md:hidden p-1.5 rounded-[4px] glass-subtle text-[#A1A1AA] hover:text-[#F5F5F5]"
               aria-label="Open sidebar navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs text-[#71717a] hidden sm:inline">EditsHub Admin /</span>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+              <span className="text-xs text-[#A1A1AA] hidden sm:inline">EditsHub Admin /</span>
+              <span className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
                 {activeTitle}
               </span>
             </div>
@@ -344,7 +353,7 @@ export function AdminShell({ children, signOutAction }: AdminShellProps) {
               href="/"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-[#a1a1aa] hover:text-white flex items-center gap-1 px-2.5 py-1 rounded border border-[#27272a] bg-[#09090b]"
+              className="text-xs text-[#A1A1AA] hover:text-[#F5F5F5] flex items-center gap-1 px-2.5 py-1 rounded glass-subtle transition-colors"
             >
               <ExternalLink className="h-3 w-3" />
               <span className="hidden sm:inline">Open Studio</span>
