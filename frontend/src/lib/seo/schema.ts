@@ -45,7 +45,7 @@ export function generateWebSiteSchema() {
     description: "Free in-browser creative studio for audio, images, and videos.",
     potentialAction: {
       "@type": "SearchAction",
-      target: `${SITE_URL}/overview?q={search_term_string}`,
+      target: `${SITE_URL}/?q={search_term_string}`,
       "query-input": "required name=search_term_string",
     },
   };

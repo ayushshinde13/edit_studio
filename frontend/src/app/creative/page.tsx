@@ -114,7 +114,7 @@ export default function CreativeHubPage() {
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(
             generateBreadcrumbSchema([
-              { name: "Home", path: "/overview" },
+              { name: "Home", path: "/" },
               { name: "Photo Studio", path: "/creative" },
             ])
           ),

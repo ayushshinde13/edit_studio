@@ -804,7 +804,7 @@ export function SuiteManualView({ suite }: { suite: SuiteManualKind }) {
           <div className="relative space-y-4">
             <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3">
               <Link
-                href="/overview"
+                href="/"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6b7280] dark:text-[var(--text-muted)] hover:text-[#fb6b6a] dark:hover:text-[var(--accent-hover)] transition-colors"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />

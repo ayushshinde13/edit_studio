@@ -162,7 +162,7 @@ export default function StudioPage() {
             </Button>
           )}
           <Button asChild size="sm" className="h-8 text-xs px-3">
-            <Link href="/overview">
+            <Link href="/">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Explore Tools
             </Link>

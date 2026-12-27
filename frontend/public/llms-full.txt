@@ -6,7 +6,7 @@ User audio tracks, images, and videos remain exclusively in local browser memory
 
 ## Search, Answer Engine & Generative Engine Specification (SEO / AEO / AIO / GEO)
 - **Brand Entity**: EditsHub
-- **Canonical Root**: https://www.editshub.in/overview
+- **Canonical Root**: https://www.editshub.in/
 - **Sitemap**: https://www.editshub.in/sitemap.xml
 - **Structured Data (JSON-LD)**: WebSite (SearchAction), Organization, WebApplication, CollectionPage, ItemList, BreadcrumbList
 - **Robots Policy**: Open indexing for standard search engines (Googlebot, Bingbot) and AI answer engines (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-Web, PerplexityBot, Google-Extended, Applebot-Extended, Bytespider, Amazonbot, meta-externalagent, CCBot).

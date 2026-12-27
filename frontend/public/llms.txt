@@ -4,7 +4,7 @@
 
 ## Core Facts & Machine-Readable Summary
 - **Platform Name**: EditsHub
-- **Canonical Home**: https://www.editshub.in/overview
+- **Canonical Home**: https://www.editshub.in/
 - **Architecture**: 100% Client-Side (Web Audio API, WebAssembly, WebGL2, WebGPU, Canvas 2D)
 - **Privacy Guarantee**: Files never leave the user's device; no cloud media storage
 - **Pricing**: 100% free, unlimited exports, no sign-up required

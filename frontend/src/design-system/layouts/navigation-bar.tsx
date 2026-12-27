@@ -70,7 +70,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
   }, []);
 
   const navTabs = [
-    { label: "Overview", href: "/overview", icon: Home },
+    { label: "Overview", href: "/", icon: Home },
     { label: "Audio Hub", href: "/audio", icon: Music2 },
     { label: "Photo Studio", href: "/creative", icon: Palette },
     { label: "Video Studio", href: "/video", icon: Video },
@@ -102,7 +102,7 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
         <div className="container mx-auto flex h-13 max-w-7xl items-center justify-between px-4">
           {/* Left: Brand mark */}
           <div className="flex items-center gap-4">
-            <Link href="/overview" className="flex items-center gap-2.5 group">
+            <Link href="/" className="flex items-center gap-2.5 group">
               <Image
                 src="/logo1.png"
                 alt="EditsHub Logo"
@@ -121,11 +121,13 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
           <nav className="hidden lg:flex items-center gap-1">
             {navTabs.map((tab) => {
               const isActive =
-                tab.href === "/video"
-                  ? isVideoRoute
-                  : tab.href === "/creative"
-                    ? pathname.startsWith("/creative") && !isVideoRoute
-                    : pathname.startsWith(tab.href);
+                tab.href === "/"
+                  ? pathname === "/" || pathname === "/overview"
+                  : tab.href === "/video"
+                    ? isVideoRoute
+                    : tab.href === "/creative"
+                      ? pathname.startsWith("/creative") && !isVideoRoute
+                      : pathname.startsWith(tab.href);
               return (
                 <Link
                   key={tab.href}
@@ -221,11 +223,13 @@ export function NavigationBar({ onOpenQuickCreate }: NavigationBarProps = {}) {
               {navTabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive =
-                  tab.href === "/video"
-                    ? isVideoRoute
-                    : tab.href === "/creative"
-                      ? pathname.startsWith("/creative") && !isVideoRoute
-                      : pathname.startsWith(tab.href);
+                  tab.href === "/"
+                    ? pathname === "/" || pathname === "/overview"
+                    : tab.href === "/video"
+                      ? isVideoRoute
+                      : tab.href === "/creative"
+                        ? pathname.startsWith("/creative") && !isVideoRoute
+                        : pathname.startsWith(tab.href);
                 return (
                   <Link
                     key={tab.href}

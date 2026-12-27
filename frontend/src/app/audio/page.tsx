@@ -205,7 +205,7 @@ export default function AudioHubPage() {
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(
             generateBreadcrumbSchema([
-              { name: "Home", path: "/overview" },
+              { name: "Home", path: "/" },
               { name: "Audio Hub", path: "/audio" },
             ])
           ),

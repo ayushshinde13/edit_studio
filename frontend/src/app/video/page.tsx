@@ -82,7 +82,7 @@ export default function VideoHubPage() {
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(
             generateBreadcrumbSchema([
-              { name: "Home", path: "/overview" },
+              { name: "Home", path: "/" },
               { name: "Video Studio", path: "/video" },
             ])
           ),

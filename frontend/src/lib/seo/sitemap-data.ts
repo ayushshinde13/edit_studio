@@ -16,7 +16,7 @@ export const SITE_URL =
 export function getSitemapRoutes(): SitemapEntry[] {
   const routes: SitemapEntry[] = [
     {
-      url: `${SITE_URL}/overview`,
+      url: `${SITE_URL}/`,
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 1.0,

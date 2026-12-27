@@ -78,7 +78,7 @@ export function Footer({ onOpenQuickCreate }: FooterProps = {}) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-8">
           {/* Column 1: Brand & Studio Bio */}
           <div className="lg:col-span-1 space-y-4">
-            <Link href="/overview" className="flex items-center gap-2.5 group inline-flex">
+            <Link href="/" className="flex items-center gap-2.5 group inline-flex">
               <Image
                 src="/logo1.png"
                 alt="EditsHub Logo"
