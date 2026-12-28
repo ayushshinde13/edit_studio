@@ -1219,7 +1219,9 @@ export default function RemoveVideoWatermarkPage() {
                 <div className="flex items-center justify-between text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
                   <span className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-[#fb6b6a] animate-spin" />
-                    Erasing watermark ({exportProgress}%)...
+                    {exportProgress >= 91
+                      ? `Finalizing share-ready MP4 (${exportProgress}%)...`
+                      : `Removing watermark (${exportProgress}%)...`}
                   </span>
                   <button
                     type="button"

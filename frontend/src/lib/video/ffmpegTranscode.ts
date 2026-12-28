@@ -548,37 +548,46 @@ export async function trimVideoWithFFmpeg(
 
 /**
  * Converts a recorded WebM/fragmented blob into a clean +faststart H.264/AAC MP4
- * so fallback exports also play reliably across Windows, mobile, and desktop players.
+ * so exports send and play reliably across WhatsApp, Instagram, Telegram, mobile, and desktop players.
  */
 export async function convertBlobToMp4WithFFmpeg(
   blob: Blob,
-  inputExtension: string
+  inputExtension: string,
+  onProgress?: (percent: number) => void
 ): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
   if (blob.size === 0 || blob.size > 150 * 1024 * 1024) {
     return null;
   }
 
   let ffmpeg: BrowserFFmpegClient | null = null;
+  let unsub: (() => void) | null = null;
   const stamp = Date.now();
   const safeExt = inputExtension === "mp4" ? "mp4" : "webm";
   const inputName = `conv_in_${stamp}.${safeExt}`;
   const outName = `conv_out_${stamp}.mp4`;
 
   try {
-    ffmpeg = await getFFmpegClient();
+    ffmpeg = await getFFmpegClient((_msg, p) => {
+      if (onProgress) onProgress(Math.min(98, Math.max(91, Math.round(90 + (p / 100) * 5))));
+    });
+    unsub = ffmpeg.onProgress(({ progress }) => {
+      if (onProgress && Number.isFinite(progress) && progress >= 0) {
+        onProgress(Math.min(99, Math.max(93, Math.round(93 + Math.min(1, progress) * 6))));
+      }
+    });
+
     await ffmpeg.writeFile(inputName, blob);
 
-    const exitCode = await ffmpeg.exec([
+    const buildArgs = (withAudio: boolean): string[] => [
       "-fflags",
       "+genpts",
       "-i",
       inputName,
       "-map",
       "0:v:0",
-      "-map",
-      "0:a?",
+      ...(withAudio ? ["-map", "0:a?"] : []),
       "-vf",
-      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2,setpts=PTS-STARTPTS",
       "-c:v",
       "libx264",
       "-preset",
@@ -587,6 +596,8 @@ export async function convertBlobToMp4WithFFmpeg(
       "main",
       "-level",
       "4.0",
+      "-g",
+      "60",
       "-crf",
       "21",
       "-pix_fmt",
@@ -595,18 +606,25 @@ export async function convertBlobToMp4WithFFmpeg(
       "30",
       "-vsync",
       "cfr",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "128k",
-      "-ar",
-      "44100",
-      "-ac",
-      "2",
+      ...(withAudio
+        ? ["-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2"]
+        : ["-an"]),
+      "-avoid_negative_ts",
+      "make_zero",
       "-movflags",
       "+faststart",
       outName,
-    ]);
+    ];
+
+    let exitCode = await ffmpeg.exec(buildArgs(true));
+    if (exitCode !== 0) {
+      try {
+        await ffmpeg.deleteFile(outName);
+      } catch {
+        // Ignore missing partial file
+      }
+      exitCode = await ffmpeg.exec(buildArgs(false));
+    }
 
     if (exitCode !== 0) return null;
     const data = await ffmpeg.readFile(outName);
@@ -621,6 +639,7 @@ export async function convertBlobToMp4WithFFmpeg(
     console.warn("Could not finalize MP4 container via FFmpeg:", err);
     return null;
   } finally {
+    unsub?.();
     if (ffmpeg) {
       for (const f of [inputName, outName]) {
         try {

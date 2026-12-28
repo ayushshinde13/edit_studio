@@ -137,18 +137,19 @@ function pickMimeCandidate(hasAudio: boolean): { mimeType: string; extension: st
   if (typeof MediaRecorder === "undefined") {
     return { mimeType: "", extension: "webm" };
   }
+  // Record high-quality WebM (VP9/VP8) first so FFmpeg always transcodes cleanly into standard faststart H.264/AAC MP4
   const candidates: Array<{ mime: string; ext: string }> = hasAudio
     ? [
-        { mime: "video/mp4", ext: "mp4" },
         { mime: "video/webm;codecs=vp9,opus", ext: "webm" },
         { mime: "video/webm;codecs=vp8,opus", ext: "webm" },
         { mime: "video/webm", ext: "webm" },
+        { mime: "video/mp4", ext: "mp4" },
       ]
     : [
-        { mime: "video/mp4", ext: "mp4" },
         { mime: "video/webm;codecs=vp9", ext: "webm" },
         { mime: "video/webm;codecs=vp8", ext: "webm" },
         { mime: "video/webm", ext: "webm" },
+        { mime: "video/mp4", ext: "mp4" },
       ];
   const chosen = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime));
   return chosen ? { mimeType: chosen.mime, extension: chosen.ext } : { mimeType: "", extension: "webm" };
@@ -455,7 +456,8 @@ export async function exportProcessedVideo(
           }
 
           const elapsed = Math.max(0, video.currentTime - safeTrimStart);
-          const pct = Math.min(99, Math.max(2, Math.round((elapsed / totalTrimDuration) * 100)));
+          // Reserve 90..99% for FFmpeg H.264/AAC +faststart MP4 muxing so progress never stalls
+          const pct = Math.min(90, Math.max(2, Math.round((elapsed / totalTrimDuration) * 88)));
           onProgress?.(pct, video.currentTime);
 
           if (
@@ -530,15 +532,20 @@ export async function exportProcessedVideo(
     } catch (e) {
       console.warn("Could not patch WebM duration:", e);
     }
+  }
 
-    if (!isCancelled()) {
-      onProgress?.(99, safeTrimEnd);
-      const mp4Converted = await convertBlobToMp4WithFFmpeg(finalBlob, captured.extension);
-      if (mp4Converted && !isCancelled()) {
-        finalBlob = mp4Converted.blob;
-        finalMime = mp4Converted.mimeType;
-        finalExt = mp4Converted.extension;
-      }
+  // Always finalize MediaRecorder output (both WebM and fragmented Chrome fMP4) to true H.264/AAC +faststart MP4
+  if (!isCancelled()) {
+    onProgress?.(91, safeTrimEnd);
+    const mp4Converted = await convertBlobToMp4WithFFmpeg(
+      finalBlob,
+      captured.extension,
+      (pct) => onProgress?.(pct, safeTrimEnd)
+    );
+    if (mp4Converted && !isCancelled()) {
+      finalBlob = mp4Converted.blob;
+      finalMime = mp4Converted.mimeType;
+      finalExt = mp4Converted.extension;
     }
   }
 
