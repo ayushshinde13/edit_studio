@@ -19,6 +19,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { analytics } from "@/lib/analytics/tracker";
 import { applyPortraitRetouch } from "@/lib/image/imageProcessing";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
@@ -285,12 +286,14 @@ export default function RetouchPage() {
       expCtx.putImageData(retouchedFull, 0, 0);
 
       const mime = exportFormat === "png" ? "image/png" : exportFormat === "jpeg" ? "image/jpeg" : "image/webp";
-      const dataUrl = exportCanvas.toDataURL(mime, 0.95);
-      const link = document.createElement("a");
       const base = fileName.replace(/\.[^/.]+$/, "") || "portrait";
-      link.download = `${base}_retouched.${exportFormat}`;
-      link.href = dataUrl;
-      link.click();
+      const ext = exportFormat === "jpeg" ? "jpg" : exportFormat;
+      downloadCanvasAsBlob(
+        exportCanvas,
+        mime,
+        `${base}_retouched.${ext}`,
+        exportFormat === "png" ? undefined : 0.95
+      );
 
       analytics.track({ action: "tool_export", tool: "retouch", category: "image", metadata: { format: exportFormat } });
     }

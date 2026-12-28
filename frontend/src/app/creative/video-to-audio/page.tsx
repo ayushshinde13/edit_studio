@@ -10,7 +10,7 @@ import {
 import { Button } from "@/design-system/primitives/button";
 import { Card } from "@/design-system/primitives/card";
 import { Label } from "@/components/ui/label";
-import { exportAudioBlob, decodeAudioFromFile } from "@/lib/audio/audioContext";
+import { exportAudioBlobAsync, decodeAudioFromFile, triggerBlobDownload } from "@/lib/audio/audioContext";
 import { formatBytes } from "@/lib/utils";
 import { VIDEO_FILE_ACCEPT } from "@/lib/video/videoMedia";
 import { extractAudioWithFFmpeg } from "@/lib/video/ffmpegTranscode";
@@ -97,7 +97,7 @@ export default function VideoToAudioPage() {
       let audioBlob: Blob;
       try {
         const audioBuffer = await decodeAudioFromFile(file);
-        audioBlob = exportAudioBlob(audioBuffer, format);
+        audioBlob = await exportAudioBlobAsync(audioBuffer, format);
       } catch {
         // Fallback to FFmpeg WASM demuxing for containers like MKV/AVI/AC3
         audioBlob = await extractAudioWithFFmpeg(file, format);
@@ -107,10 +107,10 @@ export default function VideoToAudioPage() {
       if (extractedUrl) URL.revokeObjectURL(extractedUrl);
       setExtractedUrl(url);
 
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${file.name.replace(/\.[^/.]+$/, "")}_extracted.${format}`;
-      a.click();
+      triggerBlobDownload(
+        audioBlob,
+        `${file.name.replace(/\.[^/.]+$/, "")}_extracted.${format}`
+      );
       analytics.track({
         action: "tool_process",
         category: "video",

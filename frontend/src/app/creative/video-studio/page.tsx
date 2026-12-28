@@ -1880,7 +1880,9 @@ export default function VideoStudioPage() {
       } catch {}
 
       try {
-        const mp4 = await convertBlobToMp4WithFFmpeg(finalBlob, "webm");
+        const mp4 = await convertBlobToMp4WithFFmpeg(finalBlob, "webm", (pct) =>
+          setExportProgress(pct)
+        );
         if (mp4) {
           finalBlob = mp4.blob;
           finalExt = mp4.extension;

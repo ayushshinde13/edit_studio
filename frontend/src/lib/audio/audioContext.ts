@@ -8,7 +8,9 @@ export function getAudioContext(): AudioContext {
     throw new Error("AudioContext can only be initialized in the browser.");
   }
   if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     sharedAudioCtx = new AudioContextClass();
   }
   if (sharedAudioCtx.state === "suspended") {
@@ -132,7 +134,7 @@ export function audioBufferToMp3(buffer: AudioBuffer, kbps = 192): Blob {
     mp3Data.push(end);
   }
 
-  return new Blob(mp3Data as BlobPart[], { type: "audio/mp3" });
+  return new Blob(mp3Data as BlobPart[], { type: "audio/mpeg" });
 }
 
 /**

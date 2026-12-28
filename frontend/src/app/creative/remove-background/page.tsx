@@ -18,6 +18,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Label } from "@/components/ui/label";
 import { removeBackgroundCanvas } from "@/lib/image/imageProcessing";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import {
   removeBackgroundWithAi,
   refineNeuralCutoutTolerance,
@@ -400,10 +401,11 @@ export default function BackgroundRemoverPage() {
   const handleExport = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `editshub_${activeImage?.name?.replace(/\.[^/.]+$/, "") || "cutout"}_nobg.png`;
-    a.click();
+    downloadCanvasAsBlob(
+      canvas,
+      "image/png",
+      `editshub_${activeImage?.name?.replace(/\.[^/.]+$/, "") || "cutout"}_nobg.png`
+    );
     analytics.track({
       action: "tool_export",
       category: "image",

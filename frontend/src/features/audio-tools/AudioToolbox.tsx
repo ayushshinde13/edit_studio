@@ -1485,7 +1485,7 @@ export default function AudioToolbox({ toolId, toolName }: AudioToolboxProps) {
       } else if (toolId === "merger") {
         filename = `editshub_merged_tracks_${Date.now()}.${exportExt}`;
       } else if (toolId === "compress") {
-        filename = `${file?.name.replace(/\.[^/.]+$/, "") || "audio"}_compressed.${exportExt}`;
+        filename = `${file?.name.replace(/\.[^/.]+$/, "") || "audio"}_compressed.${effectiveExt}`;
       } else if (toolId === "mix") {
         filename = `editshub_multitrack_mix_${Date.now()}.${exportExt}`;
       }

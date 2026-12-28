@@ -10,6 +10,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { applyShaderEffect, type ShaderEffectId } from "@/lib/image/imageProcessing";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import { analytics } from "@/lib/analytics/tracker";
 import {
   scheduleToolWorkspaceSave,
@@ -130,10 +131,12 @@ export default function ApplyEffectsPage() {
   const handleExport = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/jpeg", 0.95);
-    a.download = `editshub_effect_${activeShader}_${Date.now()}.jpg`;
-    a.click();
+    downloadCanvasAsBlob(
+      canvas,
+      "image/jpeg",
+      `editshub_effect_${activeShader}_${Date.now()}.jpg`,
+      0.95
+    );
     analytics.track({
       action: "tool_export",
       category: "image",

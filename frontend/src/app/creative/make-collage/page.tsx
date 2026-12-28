@@ -20,6 +20,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
@@ -743,13 +744,14 @@ export default function MakeCollagePage() {
     const exportCanvas = document.createElement("canvas");
     renderCollage(exportCanvas, true);
     const mime = exportFormat === "png" ? "image/png" : "image/jpeg";
-    const dataUrl = exportCanvas.toDataURL(mime, 0.95);
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = `editshub_collage_${activeAspect.id.replace(":", "x")}_${Date.now()}.${
-      exportFormat === "png" ? "png" : "jpg"
-    }`;
-    a.click();
+    downloadCanvasAsBlob(
+      exportCanvas,
+      mime,
+      `editshub_collage_${activeAspect.id.replace(":", "x")}_${Date.now()}.${
+        exportFormat === "png" ? "png" : "jpg"
+      }`,
+      exportFormat === "png" ? undefined : 0.95
+    );
     analytics.track({ action: "tool_export", tool: "make_collage", category: "image" });
   };
 

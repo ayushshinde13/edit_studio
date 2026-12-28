@@ -29,6 +29,7 @@ import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { Input } from "@/design-system/primitives/input";
 import { analytics } from "@/lib/analytics/tracker";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
@@ -919,11 +920,8 @@ export default function PhotoEditorPage() {
     if (!img) return;
     const exportCanvas = document.createElement("canvas");
     renderCanvasScene(exportCanvas, img, null, true);
-    const a = document.createElement("a");
-    a.href = exportCanvas.toDataURL("image/png");
     const base = fileName.replace(/\.[^/.]+$/, "") || "photo";
-    a.download = `editshub_${base}_${Date.now()}.png`;
-    a.click();
+    downloadCanvasAsBlob(exportCanvas, "image/png", `editshub_${base}_${Date.now()}.png`);
     analytics.track({ action: "tool_export", tool: "photo_editor", category: "image" });
   };
 

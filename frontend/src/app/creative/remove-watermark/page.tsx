@@ -22,6 +22,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Slider } from "@/design-system/primitives/slider";
 import { Card } from "@/design-system/primitives/card";
 import { inpaintCanvasRegion } from "@/lib/image/imageProcessing";
+import { downloadCanvasAsBlob } from "@/lib/image/downloadCanvas";
 import { analytics } from "@/lib/analytics/tracker";
 import {
   scheduleToolWorkspaceSave,
@@ -476,10 +477,7 @@ export default function RemoveWatermarkPage() {
   const handleExport = () => {
     const canvas = mainCanvasRef.current;
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `editshub_clean_${Date.now()}.png`;
-    a.click();
+    downloadCanvasAsBlob(canvas, "image/png", `editshub_clean_${Date.now()}.png`);
     analytics.track({
       action: "tool_export",
       category: "image",
