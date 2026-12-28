@@ -31,6 +31,10 @@ import {
   trimVideoWithFFmpeg,
 } from "@/lib/video/ffmpegTranscode";
 import {
+  ExportFpsOption,
+  VIDEO_SPEED_PRESETS,
+} from "@/lib/video/webcodecsExporter";
+import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
   loadToolWorkspace,
@@ -73,6 +77,7 @@ export default function VideoEditorPage() {
   const [draftEnd, setDraftEnd] = React.useState<string | null>(null);
 
   const [playbackSpeed, setPlaybackSpeed] = React.useState(1.0);
+  const [exportFps, setExportFps] = React.useState<ExportFpsOption>("original");
   const [muteAudio, setMuteAudio] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
@@ -278,6 +283,13 @@ export default function VideoEditorPage() {
     }
   }, [exportedClip]);
 
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
+
   const onLoadedMetadata = async () => {
     const video = videoRef.current;
     if (!video) return;
@@ -476,6 +488,7 @@ export default function VideoEditorPage() {
           trimEnd: trimEndForFFmpeg,
           playbackSpeed,
           muteAudio,
+          targetFps: exportFps,
           onProgress: (pct) => {
             if (!cancelExportRef.current) {
               setExportProgress(pct);
@@ -497,6 +510,7 @@ export default function VideoEditorPage() {
           trimStart: safeTrimStart,
           trimEnd: safeTrimEnd,
           playbackSpeed,
+          targetFps: exportFps,
           muteAudio,
           onProgress: (pct, timeSec) => {
             setExportProgress(pct);
@@ -958,24 +972,59 @@ export default function VideoEditorPage() {
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2">
                 <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
                   <span>Playback Speed</span>
-                  <span className="font-mono text-[#fb6b6a]">{playbackSpeed}x</span>
+                  <span className="font-mono text-[#fb6b6a]">
+                    {playbackSpeed === 1 ? "1x (Original)" : `${playbackSpeed.toFixed(2)}x`}
+                  </span>
                 </div>
+                <Slider
+                  value={[playbackSpeed * 100]}
+                  min={25}
+                  max={200}
+                  step={5}
+                  disabled={isExporting}
+                  onValueChange={([v]) => setPlaybackSpeed(Number((v / 100).toFixed(2)))}
+                />
                 <div className="grid grid-cols-4 gap-1">
-                  {[0.5, 1.0, 1.5, 2.0].map((s) => (
+                  {VIDEO_SPEED_PRESETS.map((s) => (
                     <button
                       key={s}
                       disabled={isExporting}
                       onClick={() => setPlaybackSpeed(s)}
-                      className={`py-1 text-xs font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
-                        playbackSpeed === s
-                          ? "bg-[#fb6b6a] text-white border-transparent"
+                      className={`py-1 text-[11px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                        Math.abs(playbackSpeed - s) < 0.01
+                          ? "bg-[#fb6b6a] text-white border-transparent font-medium"
                           : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
                       }`}
                     >
-                      {s}x
+                      {s === 1 ? "1x Orig" : `${s}x`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-1.5">
+                <div className="flex justify-between text-xs text-[#6b7280] dark:text-[var(--text-muted)]">
+                  <span>Export Frame Rate (FPS)</span>
+                  <span className="font-mono text-[#fb6b6a]">
+                    {exportFps === "original" || exportFps === "auto" ? "Original FPS" : `${exportFps} FPS`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(["original", 30, 60] as ExportFpsOption[]).map((fpsOpt) => (
+                    <button
+                      key={String(fpsOpt)}
+                      disabled={isExporting}
+                      onClick={() => setExportFps(fpsOpt)}
+                      className={`py-1 text-[11px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                        exportFps === fpsOpt
+                          ? "bg-[#fb6b6a] text-white border-transparent font-medium"
+                          : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {fpsOpt === "original" ? "Original" : `${fpsOpt} FPS`}
                     </button>
                   ))}
                 </div>

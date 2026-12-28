@@ -75,11 +75,19 @@ class BrowserFFmpegClient {
     { resolve: (val: unknown) => void; reject: (err: Error) => void }
   >();
   private progressListeners = new Set<(data: { progress: number; time?: number }) => void>();
+  private logListeners = new Set<(message: string) => void>();
 
   onProgress(fn: (data: { progress: number; time?: number }) => void): () => void {
     this.progressListeners.add(fn);
     return () => {
       this.progressListeners.delete(fn);
+    };
+  }
+
+  onLog(fn: (message: string) => void): () => void {
+    this.logListeners.add(fn);
+    return () => {
+      this.logListeners.delete(fn);
     };
   }
 
@@ -99,7 +107,14 @@ class BrowserFFmpegClient {
         }
         return;
       }
-      if (type === "LOG" || id === undefined) return;
+      if (type === "LOG") {
+        const logObj = data as { message?: string } | undefined;
+        if (typeof logObj?.message === "string") {
+          this.logListeners.forEach((cb) => cb(logObj.message!));
+        }
+        return;
+      }
+      if (id === undefined) return;
       const entry = this.pending.get(id);
       if (!entry) return;
       this.pending.delete(id);
@@ -374,6 +389,7 @@ export interface TrimVideoFFmpegOptions {
   trimEnd: number;
   playbackSpeed: number;
   muteAudio: boolean;
+  targetFps?: number | "original" | "auto";
   onProgress?: (percent: number) => void;
   isCancelled?: () => boolean;
 }
@@ -407,6 +423,7 @@ export async function trimVideoWithFFmpeg(
     trimEnd,
     playbackSpeed,
     muteAudio,
+    targetFps = "original",
     onProgress,
     isCancelled,
   } = options;
@@ -458,6 +475,11 @@ export async function trimVideoWithFFmpeg(
         ? "scale=trunc(iw/2)*2:trunc(ih/2)*2,setpts=PTS-STARTPTS"
         : `scale=trunc(iw/2)*2:trunc(ih/2)*2,setpts=(PTS-STARTPTS)/${speed.toFixed(4)}`;
 
+    const numericFps =
+      typeof targetFps === "number" && Number.isFinite(targetFps)
+        ? Math.max(10, Math.min(120, Math.round(targetFps * 1000) / 1000))
+        : null;
+
     const buildArgs = (includeAudio: boolean): string[] => [
       "-ss",
       safeStart.toFixed(3),
@@ -482,8 +504,9 @@ export async function trimVideoWithFFmpeg(
       "23",
       "-pix_fmt",
       "yuv420p",
-      "-vsync",
-      "1",
+      ...(numericFps !== null
+        ? ["-r", String(numericFps), "-vsync", "cfr"]
+        : ["-vsync", "1"]),
       ...(includeAudio
         ? [
             ...(speed !== 1.0 ? ["-af", buildAtempoFilter(speed)] : []),
@@ -553,7 +576,8 @@ export async function trimVideoWithFFmpeg(
 export async function convertBlobToMp4WithFFmpeg(
   blob: Blob,
   inputExtension: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  targetFps: number | "original" | "auto" = "original"
 ): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
   if (blob.size === 0 || blob.size > 150 * 1024 * 1024) {
     return null;
@@ -565,6 +589,10 @@ export async function convertBlobToMp4WithFFmpeg(
   const safeExt = inputExtension === "mp4" ? "mp4" : "webm";
   const inputName = `conv_in_${stamp}.${safeExt}`;
   const outName = `conv_out_${stamp}.mp4`;
+  const numericFps =
+    typeof targetFps === "number" && Number.isFinite(targetFps)
+      ? Math.max(10, Math.min(120, Math.round(targetFps * 1000) / 1000))
+      : null;
 
   try {
     ffmpeg = await getFFmpegClient((_msg, p) => {
@@ -597,15 +625,14 @@ export async function convertBlobToMp4WithFFmpeg(
       "-level",
       "4.0",
       "-g",
-      "60",
+      String(numericFps ? Math.round(numericFps * 2) : 60),
       "-crf",
       "21",
       "-pix_fmt",
       "yuv420p",
-      "-r",
-      "30",
-      "-vsync",
-      "cfr",
+      ...(numericFps !== null
+        ? ["-r", String(numericFps), "-vsync", "cfr"]
+        : ["-vsync", "vfr"]),
       ...(withAudio
         ? ["-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2"]
         : ["-an"]),
@@ -647,6 +674,150 @@ export async function convertBlobToMp4WithFFmpeg(
         } catch {
           // Ignore cleanup errors
         }
+      }
+    }
+  }
+}
+
+/**
+ * Remuxes raw WebCodecs Annex-B H.264 video stream and optional PCM WAV audio
+ * into a share-ready +faststart MP4 without re-encoding video frames (-c:v copy).
+ */
+export async function muxH264AndAudioToMp4WithFFmpeg(options: {
+  h264Data: Uint8Array;
+  fps: number;
+  wavAudioBlob?: Blob | null;
+  onProgress?: (percent: number) => void;
+}): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
+  const { h264Data, fps, wavAudioBlob, onProgress } = options;
+  if (!h264Data || h264Data.byteLength === 0) return null;
+
+  let ffmpeg: BrowserFFmpegClient | null = null;
+  let unsub: (() => void) | null = null;
+  const stamp = Date.now();
+  const safeFps = Math.max(10, Math.min(120, Math.round((fps || 30) * 1000) / 1000));
+  const videoName = `wc_in_${stamp}.h264`;
+  const audioName = `wc_aud_${stamp}.wav`;
+  const outName = `wc_out_${stamp}.mp4`;
+  const hasAudio = Boolean(wavAudioBlob && wavAudioBlob.size > 44);
+
+  try {
+    ffmpeg = await getFFmpegClient((_msg, p) => {
+      onProgress?.(Math.min(95, Math.max(91, Math.round(90 + (p / 100) * 5))));
+    });
+    unsub = ffmpeg.onProgress(({ progress }) => {
+      if (onProgress && Number.isFinite(progress) && progress >= 0) {
+        onProgress(Math.min(99, Math.max(95, Math.round(95 + Math.min(1, progress) * 4))));
+      }
+    });
+
+    const h264Copy = h264Data.slice();
+    await ffmpeg.writeFile(videoName, new Blob([h264Copy.buffer], { type: "video/h264" }));
+    if (hasAudio && wavAudioBlob) {
+      await ffmpeg.writeFile(audioName, wavAudioBlob);
+    }
+
+    const args = [
+      "-fflags",
+      "+genpts",
+      "-r",
+      String(safeFps),
+      "-f",
+      "h264",
+      "-i",
+      videoName,
+      ...(hasAudio ? ["-i", audioName] : []),
+      "-c:v",
+      "copy",
+      ...(hasAudio
+        ? [
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-shortest",
+          ]
+        : ["-an"]),
+      "-movflags",
+      "+faststart",
+      outName,
+    ];
+
+    const exitCode = await ffmpeg.exec(args);
+    if (exitCode !== 0) return null;
+
+    const data = await ffmpeg.readFile(outName);
+    if (!data || data.byteLength === 0) return null;
+
+    onProgress?.(99);
+    return {
+      blob: new Blob([data.slice().buffer], { type: "video/mp4" }),
+      mimeType: "video/mp4",
+      extension: "mp4",
+    };
+  } catch (err) {
+    console.warn("WebCodecs H.264 + AAC mux failed:", err);
+    return null;
+  } finally {
+    unsub?.();
+    if (ffmpeg) {
+      for (const f of [videoName, audioName, outName]) {
+        try {
+          await ffmpeg.deleteFile(f);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Probes the true original video frame rate directly from the container metadata via FFmpeg.
+ */
+export async function probeVideoFpsWithFFmpeg(
+  source: Blob,
+  inputExtension = "mp4"
+): Promise<number | null> {
+  if (!source || source.size === 0 || source.size > 200 * 1024 * 1024) {
+    return null;
+  }
+
+  let ffmpeg: BrowserFFmpegClient | null = null;
+  let unsubLog: (() => void) | null = null;
+  const stamp = Date.now();
+  const safeExt = inputExtension.replace(/[^a-zA-Z0-9]/g, "") || "mp4";
+  const probeName = `probe_${stamp}.${safeExt}`;
+
+  try {
+    ffmpeg = await getFFmpegClient();
+    let detected: number | null = null;
+    unsubLog = ffmpeg.onLog((line) => {
+      if (detected !== null || !line.includes("Video:")) return;
+      const fpsMatch = line.match(/(\d+(?:\.\d+)?)\s*fps\b/i);
+      const tbrMatch = line.match(/(\d+(?:\.\d+)?)\s*tbr\b/i);
+      const parsed = Number(fpsMatch?.[1] ?? tbrMatch?.[1]);
+      if (Number.isFinite(parsed) && parsed >= 10 && parsed <= 120) {
+        detected = Math.round(parsed * 1000) / 1000;
+      }
+    });
+
+    await ffmpeg.writeFile(probeName, source);
+    await ffmpeg.exec(["-i", probeName]);
+    return detected;
+  } catch {
+    return null;
+  } finally {
+    unsubLog?.();
+    if (ffmpeg) {
+      try {
+        await ffmpeg.deleteFile(probeName);
+      } catch {
+        // Ignore cleanup failure
       }
     }
   }

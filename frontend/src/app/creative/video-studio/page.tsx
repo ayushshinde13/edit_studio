@@ -43,6 +43,15 @@ import { Badge } from "@/design-system/primitives/badge";
 import { formatTime } from "@/lib/utils";
 import { resolveVideoDuration, triggerVideoDownload } from "@/lib/video/videoMedia";
 import { convertBlobToMp4WithFFmpeg } from "@/lib/video/ffmpegTranscode";
+import {
+  ExportFpsOption,
+  VIDEO_SPEED_PRESETS,
+  resolveExportFpsExact,
+  seekVideoFrameExact,
+  renderTimelineOfflineAudioWav,
+  exportCanvasDeterministicWithWebCodecs,
+  TimelineAudioTrackSegment,
+} from "@/lib/video/webcodecsExporter";
 import { analytics } from "@/lib/analytics/tracker";
 import {
   scheduleToolWorkspaceSave,
@@ -263,6 +272,8 @@ export default function VideoStudioPage() {
   const [currentTime, setCurrentTime] = React.useState(0);
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [previewMuted, setPreviewMuted] = React.useState(false);
+  const [masterSpeed, setMasterSpeed] = React.useState(1.0);
+  const [exportFps, setExportFps] = React.useState<ExportFpsOption>("original");
   const [isLoadingMedia, setIsLoadingMedia] = React.useState(false);
 
   // Undo / Redo stacks
@@ -1060,7 +1071,7 @@ export default function VideoStudioPage() {
           );
           v.muted = previewMuted || activeClip.muted || activeClip.volume === 0;
           v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
-          v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed));
+          v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed * masterSpeed));
           if (Math.abs(v.currentTime - desiredSrcT) > (playing ? 0.22 : 0.04)) {
             v.currentTime = desiredSrcT;
           }
@@ -1086,6 +1097,7 @@ export default function VideoStudioPage() {
           );
           aud.muted = previewMuted || match.muted || match.volume === 0;
           aud.volume = Math.max(0, Math.min(1, match.volume / 100));
+          aud.playbackRate = Math.max(0.25, Math.min(4, masterSpeed));
           if (Math.abs(aud.currentTime - desiredSrcT) > (playing ? 0.25 : 0.06)) {
             aud.currentTime = desiredSrcT;
           }
@@ -1099,7 +1111,7 @@ export default function VideoStudioPage() {
         }
       }
     },
-    [clips, audios, previewMuted]
+    [clips, audios, previewMuted, masterSpeed]
   );
 
   // Preload optional Intro/Outro uploaded logos for preview & export
@@ -1135,7 +1147,7 @@ export default function VideoStudioPage() {
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
-      localTime += dt;
+      localTime += dt * masterSpeed;
 
       if (localTime >= totalDuration) {
         setCurrentTime(0);
@@ -1664,46 +1676,8 @@ export default function VideoStudioPage() {
       exportCanvas = document.createElement("canvas");
       exportCanvas.width = currentAspectSpec.w;
       exportCanvas.height = currentAspectSpec.h;
-      // Mount offscreen in DOM so Chromium never throttles canvas.captureStream(30)
-      exportCanvas.style.position = "fixed";
-      exportCanvas.style.left = "-9999px";
-      exportCanvas.style.top = "0";
-      exportCanvas.style.width = "2px";
-      exportCanvas.style.height = "2px";
-      exportCanvas.style.opacity = "0.01";
-      exportCanvas.style.pointerEvents = "none";
-      document.body.appendChild(exportCanvas);
 
-      const stream = exportCanvas.captureStream(30);
-      const canvasVideoTrack =
-        (stream.getVideoTracks()[0] as MediaStreamTrack & {
-          requestFrame?: () => void;
-        }) ?? null;
-
-      // Mix video/audio tracks cleanly in AudioContext if available
-      const hasAudioSources =
-        clips.some((c) => c.kind === "video" && !c.muted && c.volume > 0) ||
-        audios.some((a) => !a.muted && a.volume > 0);
-
-      let audioDest: MediaStreamAudioDestinationNode | null = null;
-      if (hasAudioSources) {
-        exportAudioCtx = new AudioContext();
-        if (exportAudioCtx.state === "suspended") {
-          await exportAudioCtx.resume().catch(() => {});
-        }
-        audioDest = exportAudioCtx.createMediaStreamDestination();
-        const masterAudioTrack = audioDest.stream.getAudioTracks()[0];
-        if (masterAudioTrack) stream.addTrack(masterAudioTrack);
-      }
-
-      // Prioritize VP8 over VP9 for real-time 30fps browser encoding without CPU frame drops
-      const mimeCandidates = hasAudioSources
-        ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"]
-        : ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"];
-      const chosenMime =
-        mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
-
-      // Helper clones for export playback so preview DOM stays pristine
+      // Preload export video clones cleanly before encoding so preview DOM stays pristine
       for (const c of clips) {
         if (c.kind === "video" && !expVideos.has(c.url)) {
           const ev = document.createElement("video");
@@ -1719,175 +1693,296 @@ export default function VideoStudioPage() {
             const tm = setTimeout(() => res(), 3000);
             ev.addEventListener("loadeddata", () => { clearTimeout(tm); res(); }, { once: true });
           });
-          // Pre-seek initial clip offset before recorder starts so t=0 has no blank/seek frame drops
-          const initialClip = clips.find((cl) => cl.kind === "video" && cl.url === c.url && cl.timelineStart <= 0.05);
-          if (initialClip && initialClip.sourceOffset > 0.01) {
-            await new Promise<void>((res) => {
-              const tm = setTimeout(() => res(), 800);
-              ev.addEventListener("seeked", () => { clearTimeout(tm); res(); }, { once: true });
-              ev.currentTime = Math.min(initialClip.sourceTotalDuration - 0.03, initialClip.sourceOffset);
-            });
-          }
-          if (exportAudioCtx && audioDest) {
-            try {
-              const node = exportAudioCtx.createMediaElementSource(ev);
-              node.connect(audioDest);
-              cleanupNodes.push(() => node.disconnect());
-            } catch {}
-          }
           expVideos.set(c.url, ev);
         }
       }
-      for (const a of audios) {
-        if (!expAudios.has(a.url)) {
-          const ea = document.createElement("audio");
-          ea.src = a.url;
-          ea.preload = "auto";
-          await new Promise<void>((res) => {
-            if (ea.readyState >= 2) {
-              res();
+
+      const firstExpVideo = expVideos.values().next().value ?? null;
+      const resolvedFps = await resolveExportFpsExact(exportFps, firstExpVideo);
+      const speedScale = Math.max(0.25, Math.min(4, masterSpeed || 1.0));
+      const outputDuration = Math.max(0.1, totalDuration / speedScale);
+
+      videoElementsRef.current = expVideos;
+
+      // Primary deterministic path: WebCodecs H.264 frame-by-frame + OfflineAudioContext + FFmpeg +faststart
+      setExportStage(`Rendering audio & preparing ${resolvedFps}fps HD export...`);
+      const audioSegments: TimelineAudioTrackSegment[] = [
+        ...clips
+          .filter((c) => c.kind === "video")
+          .map((c) => ({
+            url: c.url,
+            timelineStart: c.timelineStart,
+            duration: c.duration,
+            sourceOffset: c.sourceOffset,
+            speed: c.speed,
+            volume: c.volume,
+            muted: c.muted,
+            fadeIn: c.fadeIn,
+            fadeOut: c.fadeOut,
+          })),
+        ...audios.map((a) => ({
+          url: a.url,
+          timelineStart: a.timelineStart,
+          duration: a.duration,
+          sourceOffset: a.sourceOffset,
+          speed: 1.0,
+          volume: a.volume,
+          muted: a.muted,
+          fadeIn: a.fadeIn,
+          fadeOut: a.fadeOut,
+        })),
+      ];
+
+      const wavAudioBlob = await renderTimelineOfflineAudioWav({
+        segments: audioSegments,
+        totalOutputDuration: outputDuration,
+        masterSpeed: speedScale,
+      });
+
+      setExportStage(`Encoding smooth ${resolvedFps}fps HD video...`);
+      const wcResult = await exportCanvasDeterministicWithWebCodecs({
+        canvas: exportCanvas,
+        outputDurationSec: outputDuration,
+        fps: resolvedFps,
+        bitrate: 8_000_000,
+        wavAudioBlob,
+        renderFrameAtOutputTime: async (outputT) => {
+          const timelineT = Math.min(totalDuration - 0.001, outputT * speedScale);
+          const activeExpClips = clips.filter(
+            (c) => timelineT >= c.timelineStart && timelineT <= c.timelineStart + c.duration + 0.001
+          );
+          for (const c of activeExpClips) {
+            if (c.kind === "video") {
+              const ev = expVideos.get(c.url);
+              if (ev) {
+                const desiredSrcT = Math.min(
+                  c.sourceTotalDuration - 0.005,
+                  c.sourceOffset + Math.max(0, timelineT - c.timelineStart) * c.speed
+                );
+                await seekVideoFrameExact(ev, desiredSrcT);
+              }
+            }
+          }
+          if (exportCanvas) {
+            drawTimelineFrameAt(exportCanvas, timelineT, 1, true);
+          }
+        },
+        onProgress: (pct) => setExportProgress(pct),
+      });
+
+      let finalBlob: Blob;
+      let finalExt: string;
+
+      if (wcResult) {
+        finalBlob = wcResult.blob;
+        finalExt = wcResult.extension;
+      } else {
+        // Fallback path: real-time MediaRecorder at target FPS + FFmpeg MP4 finalize
+        exportCanvas.style.position = "fixed";
+        exportCanvas.style.left = "-9999px";
+        exportCanvas.style.top = "0";
+        exportCanvas.style.width = "2px";
+        exportCanvas.style.height = "2px";
+        exportCanvas.style.opacity = "0.01";
+        exportCanvas.style.pointerEvents = "none";
+        document.body.appendChild(exportCanvas);
+
+        const stream = exportCanvas.captureStream(resolvedFps);
+        const canvasVideoTrack =
+          (stream.getVideoTracks()[0] as MediaStreamTrack & {
+            requestFrame?: () => void;
+          }) ?? null;
+
+        const hasAudioSources =
+          clips.some((c) => c.kind === "video" && !c.muted && c.volume > 0) ||
+          audios.some((a) => !a.muted && a.volume > 0);
+
+        let audioDest: MediaStreamAudioDestinationNode | null = null;
+        if (hasAudioSources) {
+          exportAudioCtx = new AudioContext();
+          if (exportAudioCtx.state === "suspended") {
+            await exportAudioCtx.resume().catch(() => {});
+          }
+          audioDest = exportAudioCtx.createMediaStreamDestination();
+          const masterAudioTrack = audioDest.stream.getAudioTracks()[0];
+          if (masterAudioTrack) stream.addTrack(masterAudioTrack);
+        }
+
+        const mimeCandidates = hasAudioSources
+          ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"]
+          : ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm"];
+        const chosenMime =
+          mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
+
+        for (const c of clips) {
+          if (c.kind === "video") {
+            const ev = expVideos.get(c.url);
+            if (!ev) continue;
+            if (c.timelineStart <= 0.05 && c.sourceOffset > 0.01) {
+              await seekVideoFrameExact(ev, c.sourceOffset, 800);
+            }
+            if (exportAudioCtx && audioDest) {
+              try {
+                const node = exportAudioCtx.createMediaElementSource(ev);
+                node.connect(audioDest);
+                cleanupNodes.push(() => node.disconnect());
+              } catch {}
+            }
+          }
+        }
+        for (const a of audios) {
+          if (!expAudios.has(a.url)) {
+            const ea = document.createElement("audio");
+            ea.src = a.url;
+            ea.preload = "auto";
+            await new Promise<void>((res) => {
+              if (ea.readyState >= 2) {
+                res();
+                return;
+              }
+              const tm = setTimeout(() => res(), 2000);
+              ea.addEventListener("loadeddata", () => { clearTimeout(tm); res(); }, { once: true });
+            });
+            if (exportAudioCtx && audioDest) {
+              try {
+                const node = exportAudioCtx.createMediaElementSource(ea);
+                node.connect(audioDest);
+                cleanupNodes.push(() => node.disconnect());
+              } catch {}
+            }
+            expAudios.set(a.url, ea);
+          }
+        }
+
+        drawTimelineFrameAt(exportCanvas, 0, 1, true);
+        if (typeof canvasVideoTrack?.requestFrame === "function") {
+          try { canvasVideoTrack.requestFrame(); } catch {}
+        }
+
+        const recorder = new MediaRecorder(stream, {
+          mimeType: chosenMime,
+          videoBitsPerSecond: 6_000_000,
+        });
+
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        const recordingDone = new Promise<Blob>((resolve) => {
+          recorder.onstop = () => resolve(new Blob(chunks, { type: chosenMime }));
+        });
+
+        recorder.start(100);
+        setExportStage(`Rendering ${resolvedFps}fps timeline & effects...`);
+
+        const startWall = performance.now();
+        let lastReportedPct = 4;
+        await new Promise<void>((resolve) => {
+          let finished = false;
+          let rafId = 0;
+
+          const step = () => {
+            if (finished) return;
+            const elapsed = ((performance.now() - startWall) / 1000) * speedScale;
+            if (elapsed >= totalDuration) {
+              finished = true;
+              cancelAnimationFrame(rafId);
+              for (const v of expVideos.values()) v.pause();
+              for (const a of expAudios.values()) a.pause();
+              resolve();
               return;
             }
-            const tm = setTimeout(() => res(), 2000);
-            ea.addEventListener("loadeddata", () => { clearTimeout(tm); res(); }, { once: true });
-          });
-          if (exportAudioCtx && audioDest) {
-            try {
-              const node = exportAudioCtx.createMediaElementSource(ea);
-              node.connect(audioDest);
-              cleanupNodes.push(() => node.disconnect());
-            } catch {}
-          }
-          expAudios.set(a.url, ea);
-        }
-      }
 
-      // Swap video pool temporarily so drawTimelineFrameAt draws from expVideos
-      videoElementsRef.current = expVideos;
-      drawTimelineFrameAt(exportCanvas, 0, 1, true);
-      if (typeof canvasVideoTrack?.requestFrame === "function") {
-        try { canvasVideoTrack.requestFrame(); } catch {}
-      }
-
-      const recorder = new MediaRecorder(stream, {
-        mimeType: chosenMime,
-        videoBitsPerSecond: 6_000_000,
-      });
-
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-
-      const recordingDone = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: chosenMime }));
-      });
-
-      recorder.start(100);
-      setExportStage("Rendering 30fps timeline & effects...");
-
-      const startWall = performance.now();
-      let lastReportedPct = 4;
-      await new Promise<void>((resolve) => {
-        let finished = false;
-        let rafId = 0;
-
-        const step = () => {
-          if (finished) return;
-          const elapsed = (performance.now() - startWall) / 1000;
-          if (elapsed >= totalDuration) {
-            finished = true;
-            cancelAnimationFrame(rafId);
-            for (const v of expVideos.values()) v.pause();
-            for (const a of expAudios.values()) a.pause();
-            resolve();
-            return;
-          }
-
-          const activeExpClips = clips.filter(
-            (c) => elapsed >= c.timelineStart && elapsed <= c.timelineStart + c.duration + 0.001
-          );
-          for (const [url, v] of expVideos.entries()) {
-            const activeClip = activeExpClips.find((c) => c.kind === "video" && c.url === url);
-            if (activeClip) {
-              const desired = Math.min(
-                activeClip.sourceTotalDuration - 0.03,
-                activeClip.sourceOffset + (elapsed - activeClip.timelineStart) * activeClip.speed
-              );
-              v.muted = activeClip.muted || activeClip.volume === 0;
-              v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
-              v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed));
-              if (!v.seeking && Math.abs(v.currentTime - desired) > 0.45) {
-                v.currentTime = desired;
+            const activeExpClips = clips.filter(
+              (c) => elapsed >= c.timelineStart && elapsed <= c.timelineStart + c.duration + 0.001
+            );
+            for (const [url, v] of expVideos.entries()) {
+              const activeClip = activeExpClips.find((c) => c.kind === "video" && c.url === url);
+              if (activeClip) {
+                const desired = Math.min(
+                  activeClip.sourceTotalDuration - 0.03,
+                  activeClip.sourceOffset + (elapsed - activeClip.timelineStart) * activeClip.speed
+                );
+                v.muted = activeClip.muted || activeClip.volume === 0;
+                v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
+                v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed * speedScale));
+                if (!v.seeking && Math.abs(v.currentTime - desired) > 0.45) {
+                  v.currentTime = desired;
+                }
+                if (v.paused) void v.play().catch(() => {});
+              } else if (!v.paused) {
+                v.pause();
               }
-              if (v.paused) void v.play().catch(() => {});
-            } else if (!v.paused) {
-              v.pause();
             }
-          }
 
-          const activeAud = audios.filter(
-            (a) => elapsed >= a.timelineStart && elapsed <= a.timelineStart + a.duration + 0.001
-          );
-          for (const [url, aud] of expAudios.entries()) {
-            const m = activeAud.find((x) => x.url === url);
-            if (m) {
-              const desired = Math.min(
-                m.sourceTotalDuration - 0.05,
-                m.sourceOffset + (elapsed - m.timelineStart)
-              );
-              aud.muted = m.muted || m.volume === 0;
-              aud.volume = Math.max(0, Math.min(1, m.volume / 100));
-              if (!aud.seeking && Math.abs(aud.currentTime - desired) > 0.45) {
-                aud.currentTime = desired;
+            const activeAud = audios.filter(
+              (a) => elapsed >= a.timelineStart && elapsed <= a.timelineStart + a.duration + 0.001
+            );
+            for (const [url, aud] of expAudios.entries()) {
+              const m = activeAud.find((x) => x.url === url);
+              if (m) {
+                const desired = Math.min(
+                  m.sourceTotalDuration - 0.05,
+                  m.sourceOffset + (elapsed - m.timelineStart)
+                );
+                aud.muted = m.muted || m.volume === 0;
+                aud.volume = Math.max(0, Math.min(1, m.volume / 100));
+                aud.playbackRate = speedScale;
+                if (!aud.seeking && Math.abs(aud.currentTime - desired) > 0.45) {
+                  aud.currentTime = desired;
+                }
+                if (aud.paused) void aud.play().catch(() => {});
+              } else if (!aud.paused) {
+                aud.pause();
               }
-              if (aud.paused) void aud.play().catch(() => {});
-            } else if (!aud.paused) {
-              aud.pause();
             }
-          }
 
-          if (exportCanvas) {
-            drawTimelineFrameAt(exportCanvas, elapsed, 1, true);
-            if (typeof canvasVideoTrack?.requestFrame === "function") {
-              try { canvasVideoTrack.requestFrame(); } catch {}
+            if (exportCanvas) {
+              drawTimelineFrameAt(exportCanvas, elapsed, 1, true);
+              if (typeof canvasVideoTrack?.requestFrame === "function") {
+                try { canvasVideoTrack.requestFrame(); } catch {}
+              }
             }
-          }
 
-          const nextPct = Math.min(90, Math.max(4, Math.round((elapsed / totalDuration) * 90)));
-          if (nextPct - lastReportedPct >= 2) {
-            lastReportedPct = nextPct;
-            setExportProgress(nextPct);
-          }
+            const nextPct = Math.min(90, Math.max(4, Math.round((elapsed / totalDuration) * 90)));
+            if (nextPct - lastReportedPct >= 2) {
+              lastReportedPct = nextPct;
+              setExportProgress(nextPct);
+            }
 
+            rafId = requestAnimationFrame(step);
+          };
           rafId = requestAnimationFrame(step);
-        };
-        rafId = requestAnimationFrame(step);
-      });
+        });
 
-      videoElementsRef.current = origVideos;
-      recorder.stop();
-      let finalBlob = await recordingDone;
-      let finalExt = "webm";
+        videoElementsRef.current = origVideos;
+        recorder.stop();
+        finalBlob = await recordingDone;
+        finalExt = "webm";
 
-      setExportStage("Finalizing smooth 30fps MP4 container...");
-      setExportProgress(94);
-      try {
-        finalBlob = await Promise.race([
-          fixWebmDuration(finalBlob, Math.round(totalDuration * 1000)),
-          new Promise<Blob>((res) => setTimeout(() => res(finalBlob), 3500)),
-        ]);
-      } catch {}
+        setExportStage(`Finalizing ${resolvedFps}fps MP4 container...`);
+        setExportProgress(94);
+        try {
+          finalBlob = await Promise.race([
+            fixWebmDuration(finalBlob, Math.round(outputDuration * 1000)),
+            new Promise<Blob>((res) => setTimeout(() => res(finalBlob), 3500)),
+          ]);
+        } catch {}
 
-      try {
-        const mp4 = await convertBlobToMp4WithFFmpeg(finalBlob, "webm", (pct) =>
-          setExportProgress(pct)
-        );
-        if (mp4) {
-          finalBlob = mp4.blob;
-          finalExt = mp4.extension;
-        }
-      } catch {}
+        try {
+          const mp4 = await convertBlobToMp4WithFFmpeg(
+            finalBlob,
+            "webm",
+            (pct) => setExportProgress(pct),
+            exportFps === "original" || exportFps === "auto" ? "original" : resolvedFps
+          );
+          if (mp4) {
+            finalBlob = mp4.blob;
+            finalExt = mp4.extension;
+          }
+        } catch {}
+      }
 
       const outUrl = URL.createObjectURL(finalBlob);
       objectUrlsRef.current.push(outUrl);
@@ -2433,6 +2528,20 @@ export default function VideoStudioPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setActiveTab("speed");
+              setDrawerOpen(true);
+            }}
+            className="h-8 px-2.5 text-xs font-mono"
+            title="Adjust Speed (Slow/Fast) & Export FPS"
+          >
+            <Gauge className="h-3.5 w-3.5 mr-1 text-[#a855f7]" />
+            {masterSpeed === 1 ? "1x" : `${masterSpeed}x`} • {exportFps === "original" || exportFps === "auto" ? "Original FPS" : `${exportFps} FPS`}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -3025,58 +3134,126 @@ export default function VideoStudioPage() {
             )}
 
             {activeTab === "speed" && (
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
-                  Clip Speed &amp; Duration
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
+                      Master Video Speed
+                    </span>
+                    <span className="font-mono text-xs text-[#a855f7]">
+                      {masterSpeed === 1 ? "1.00x (Original)" : `${masterSpeed.toFixed(2)}x`}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[masterSpeed * 100]}
+                    min={25}
+                    max={200}
+                    step={5}
+                    onValueChange={([v]) => setMasterSpeed(Number((v / 100).toFixed(2)))}
+                  />
+                  <div className="grid grid-cols-4 gap-1">
+                    {VIDEO_SPEED_PRESETS.map((sp) => (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => setMasterSpeed(sp)}
+                        className={`py-1 rounded border text-[10px] font-mono transition-colors ${
+                          Math.abs(masterSpeed - sp) < 0.01
+                            ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
+                            : "border-[#27272a] text-[#6b7280] hover:border-[#3f3f46]"
+                        }`}
+                      >
+                        {sp === 1 ? "1x Orig" : `${sp}x`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                {selectedClip ? (
-                  <>
-                    <div className="flex justify-between text-[11px] text-[#6b7280]">
-                      <span>Playback Speed</span>
-                      <span className="font-mono text-[#a855f7]">{selectedClip.speed.toFixed(2)}x</span>
-                    </div>
-                    <Slider
-                      value={[selectedClip.speed * 100]}
-                      min={25}
-                      max={300}
-                      step={5}
-                      onValueChange={([v]) => updateClip(selectedClip.id, { speed: v / 100 })}
-                    />
-                    <div className="grid grid-cols-4 gap-1">
-                      {[0.5, 1, 1.5, 2].map((sp) => (
-                        <button
-                          key={sp}
-                          type="button"
-                          onClick={() => updateClip(selectedClip.id, { speed: sp })}
-                          className={`py-1 rounded border text-[10px] font-mono ${
-                            selectedClip.speed === sp
-                              ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7]"
-                              : "border-[#27272a] text-[#6b7280]"
-                          }`}
-                        >
-                          {sp}x
-                        </button>
-                      ))}
-                    </div>
-                    {selectedClip.kind === "image" && (
-                      <div className="space-y-1 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
-                        <div className="flex justify-between text-[11px] text-[#6b7280]">
-                          <span>Photo Slide Duration</span>
-                          <span className="font-mono">{selectedClip.duration.toFixed(1)}s</span>
-                        </div>
-                        <Slider
-                          value={[selectedClip.duration * 10]}
-                          min={10}
-                          max={150}
-                          step={5}
-                          onValueChange={([v]) => updateClip(selectedClip.id, { duration: v / 10 })}
-                        />
+
+                <div className="space-y-1.5 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
+                      Export Frame Rate (FPS)
+                    </span>
+                    <span className="font-mono text-[10px] text-[#a855f7]">
+                      {exportFps === "original" || exportFps === "auto" ? "Original FPS" : `${exportFps} FPS`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["original", 30, 60] as ExportFpsOption[]).map((fpsOpt) => (
+                      <button
+                        key={String(fpsOpt)}
+                        type="button"
+                        onClick={() => setExportFps(fpsOpt)}
+                        className={`py-1.5 rounded border text-[10px] font-mono transition-colors ${
+                          exportFps === fpsOpt
+                            ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
+                            : "border-[#27272a] text-[#6b7280] hover:border-[#3f3f46]"
+                        }`}
+                      >
+                        {fpsOpt === "original" ? "Original" : `${fpsOpt} FPS`}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-[#6b7280]">
+                    Keeps original speed &amp; original FPS by default; use 0.25x–0.75x for slow motion.
+                  </p>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                  <div className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)]">
+                    Selected Clip Speed &amp; Duration
+                  </div>
+                  {selectedClip ? (
+                    <>
+                      <div className="flex justify-between text-[11px] text-[#6b7280]">
+                        <span>Clip Speed ({selectedClip.name})</span>
+                        <span className="font-mono text-[#a855f7]">{selectedClip.speed.toFixed(2)}x</span>
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-[11px] text-[#6b7280]">Select a clip on the timeline to change its speed.</p>
-                )}
+                      <Slider
+                        value={[selectedClip.speed * 100]}
+                        min={25}
+                        max={300}
+                        step={5}
+                        onValueChange={([v]) => updateClip(selectedClip.id, { speed: v / 100 })}
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        {VIDEO_SPEED_PRESETS.map((sp) => (
+                          <button
+                            key={sp}
+                            type="button"
+                            onClick={() => updateClip(selectedClip.id, { speed: sp })}
+                            className={`py-1 rounded border text-[10px] font-mono ${
+                              Math.abs(selectedClip.speed - sp) < 0.01
+                                ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
+                                : "border-[#27272a] text-[#6b7280]"
+                            }`}
+                          >
+                            {sp}x
+                          </button>
+                        ))}
+                      </div>
+                      {selectedClip.kind === "image" && (
+                        <div className="space-y-1 pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)]">
+                          <div className="flex justify-between text-[11px] text-[#6b7280]">
+                            <span>Photo Slide Duration</span>
+                            <span className="font-mono">{selectedClip.duration.toFixed(1)}s</span>
+                          </div>
+                          <Slider
+                            value={[selectedClip.duration * 10]}
+                            min={10}
+                            max={150}
+                            step={5}
+                            onValueChange={([v]) => updateClip(selectedClip.id, { duration: v / 10 })}
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-[#6b7280]">
+                      Select any timeline clip to slow down or speed up that clip individually.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 

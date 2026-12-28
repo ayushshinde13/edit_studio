@@ -32,6 +32,10 @@ import {
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
 import {
+  ExportFpsOption,
+  VIDEO_SPEED_PRESETS,
+} from "@/lib/video/webcodecsExporter";
+import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
   loadToolWorkspace,
@@ -88,6 +92,8 @@ export default function ResizeVideoPage() {
   const [fitMode, setFitMode] = React.useState<FitMode>("contain");
   const [backdrop, setBackdrop] = React.useState<BackdropMode>("blur");
   const [quality, setQuality] = React.useState<QualityPreset>("balanced");
+  const [playbackSpeed, setPlaybackSpeed] = React.useState(1.0);
+  const [exportFps, setExportFps] = React.useState<ExportFpsOption>("original");
   const [muteAudio, setMuteAudio] = React.useState(false);
 
   // Export state
@@ -200,6 +206,13 @@ export default function ResizeVideoPage() {
 
   // Continuous render loop while playing preview
   React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
+
+  React.useEffect(() => {
     let active = true;
     const loop = () => {
       if (!active) return;
@@ -218,6 +231,13 @@ export default function ResizeVideoPage() {
 
   // Re-render paused frame whenever parameters change
   React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
+
+  React.useEffect(() => {
     if (!isPlaying && !isExportingRef.current) {
       renderFrame();
     }
@@ -225,10 +245,24 @@ export default function ResizeVideoPage() {
 
   // Cleanup object URLs on unmount/change
   React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
+
+  React.useEffect(() => {
     return () => {
       if (videoSrc) URL.revokeObjectURL(videoSrc);
     };
   }, [videoSrc]);
+
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
 
   React.useEffect(() => {
     return () => {
@@ -257,6 +291,13 @@ export default function ResizeVideoPage() {
     setIsPlaying(false);
     setCurrentTime(0);
   }, []);
+
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -296,6 +337,13 @@ export default function ResizeVideoPage() {
       cancelled = true;
     };
   }, [loadVideoFile]);
+
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
 
   React.useEffect(() => {
     if (!hasRestoredRef.current || !uploadedFileRef.current || !videoSrc) return;
@@ -478,7 +526,8 @@ export default function ResizeVideoPage() {
         duration: totalDuration,
         trimStart: 0,
         trimEnd: totalDuration,
-        playbackSpeed: 1.0,
+        playbackSpeed,
+        targetFps: exportFps,
         muteAudio,
         videoBitsPerSecond: BITRATE_MAP[quality].bps,
         sourceCanvas: canvas,
@@ -954,8 +1003,8 @@ export default function ResizeVideoPage() {
                 </div>
               )}
 
-              {/* Export Quality & Audio */}
-              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2.5">
+              {/* Export Quality, Speed, FPS & Audio */}
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-3">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
                     Output Quality
@@ -972,6 +1021,64 @@ export default function ResizeVideoPage() {
                         }`}
                       >
                         {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                    <span>Playback Speed</span>
+                    <span className="font-mono text-[#fb6b6a]">
+                      {playbackSpeed === 1 ? "1x (Original)" : `${playbackSpeed.toFixed(2)}x`}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[playbackSpeed * 100]}
+                    min={25}
+                    max={200}
+                    step={5}
+                    disabled={isExporting}
+                    onValueChange={([v]) => setPlaybackSpeed(Number((v / 100).toFixed(2)))}
+                  />
+                  <div className="grid grid-cols-4 gap-1">
+                    {VIDEO_SPEED_PRESETS.map((sp) => (
+                      <button
+                        key={sp}
+                        disabled={isExporting}
+                        onClick={() => setPlaybackSpeed(sp)}
+                        className={`py-1 text-[10px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                          Math.abs(playbackSpeed - sp) < 0.01
+                            ? "bg-[#fb6b6a] text-white border-transparent font-medium"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {sp === 1 ? "1x Orig" : `${sp}x`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                    <span>Export FPS</span>
+                    <span className="font-mono text-[#fb6b6a]">
+                      {exportFps === "original" || exportFps === "auto" ? "Original FPS" : `${exportFps} FPS`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["original", 30, 60] as ExportFpsOption[]).map((fpsOpt) => (
+                      <button
+                        key={String(fpsOpt)}
+                        disabled={isExporting}
+                        onClick={() => setExportFps(fpsOpt)}
+                        className={`py-1 text-[10px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                          exportFps === fpsOpt
+                            ? "bg-[#fb6b6a] text-white border-transparent font-medium"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {fpsOpt === "original" ? "Original" : `${fpsOpt} FPS`}
                       </button>
                     ))}
                   </div>

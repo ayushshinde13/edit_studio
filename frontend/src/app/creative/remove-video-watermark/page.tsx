@@ -47,6 +47,10 @@ import {
 } from "@/lib/video/videoMedia";
 import { transcodeVideoForBrowser } from "@/lib/video/ffmpegTranscode";
 import {
+  ExportFpsOption,
+  VIDEO_SPEED_PRESETS,
+} from "@/lib/video/webcodecsExporter";
+import {
   scheduleToolWorkspaceSave,
   flushToolWorkspaceSave,
   loadToolWorkspace,
@@ -88,6 +92,8 @@ export default function RemoveVideoWatermarkPage() {
   // Playback, Audio & Compare
   const [isMuted, setIsMuted] = React.useState(false);
   const [volume, setVolume] = React.useState(1.0);
+  const [playbackSpeed, setPlaybackSpeed] = React.useState(1.0);
+  const [exportFps, setExportFps] = React.useState<ExportFpsOption>("original");
   const [compareOriginal, setCompareOriginal] = React.useState(false);
   const [showBoxOverlay, setShowBoxOverlay] = React.useState(true);
   const [previewMode, setPreviewMode] = React.useState<"editor" | "result">("editor");
@@ -152,7 +158,7 @@ export default function RemoveVideoWatermarkPage() {
   React.useEffect(() => {
     let active = true;
 
-    const loop = () => {
+    const animLoop = () => {
       if (!active) return;
       if (videoRef.current && isPlaying && !isExportingRef.current) {
         renderFrame();
@@ -162,15 +168,22 @@ export default function RemoveVideoWatermarkPage() {
           videoRef.current.currentTime = trimStart;
         }
       }
-      animFrameRef.current = requestAnimationFrame(loop);
+      animFrameRef.current = requestAnimationFrame(animLoop);
     };
 
-    animFrameRef.current = requestAnimationFrame(loop);
+    animFrameRef.current = requestAnimationFrame(animLoop);
     return () => {
       active = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
   }, [isPlaying, renderFrame, trimEnd, trimStart]);
+
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (v && !isExportingRef.current) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
 
   // Re-render when paused or updated
   React.useEffect(() => {
@@ -633,8 +646,8 @@ export default function RemoveVideoWatermarkPage() {
   };
 
   const currentSettingsSignature = React.useMemo(
-    () => JSON.stringify({ boxes, isMuted, trimStart, trimEnd }),
-    [boxes, isMuted, trimStart, trimEnd]
+    () => JSON.stringify({ boxes, isMuted, trimStart, trimEnd, playbackSpeed, exportFps }),
+    [boxes, isMuted, trimStart, trimEnd, playbackSpeed, exportFps]
   );
 
   const hasFreshCleanPreview = Boolean(
@@ -695,7 +708,8 @@ export default function RemoveVideoWatermarkPage() {
         duration: actualDuration,
         trimStart: exportStartTime,
         trimEnd: exportEndTime,
-        playbackSpeed: 1.0,
+        playbackSpeed,
+        targetFps: exportFps,
         muteAudio: isMuted,
         videoBitsPerSecond: 12_000_000,
         sourceCanvas: canvas,
@@ -1540,6 +1554,69 @@ export default function RemoveVideoWatermarkPage() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Speed & Frame Rate Controls */}
+              <div className="pt-2 border-t border-[#e5e7eb] dark:border-[var(--border)] space-y-2.5">
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                    <span>Video Speed</span>
+                    <span className="font-mono text-[#fb6b6a]">
+                      {playbackSpeed === 1 ? "1x (Original)" : `${playbackSpeed.toFixed(2)}x`}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[playbackSpeed * 100]}
+                    min={25}
+                    max={200}
+                    step={5}
+                    disabled={isExporting}
+                    onValueChange={([v]) => setPlaybackSpeed(Number((v / 100).toFixed(2)))}
+                  />
+                  <div className="grid grid-cols-4 gap-1">
+                    {VIDEO_SPEED_PRESETS.map((sp) => (
+                      <button
+                        key={sp}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => setPlaybackSpeed(sp)}
+                        className={`py-1 text-[10px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                          Math.abs(playbackSpeed - sp) < 0.01
+                            ? "bg-[#fb6b6a] text-white border-transparent font-medium"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {sp === 1 ? "1x Orig" : `${sp}x`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] text-[#6b7280] dark:text-[var(--text-muted)]">
+                    <span>Export FPS</span>
+                    <span className="font-mono text-[#fb6b6a]">
+                      {exportFps === "original" || exportFps === "auto" ? "Original FPS" : `${exportFps} FPS`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["original", 30, 60] as ExportFpsOption[]).map((fpsOpt) => (
+                      <button
+                        key={String(fpsOpt)}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => setExportFps(fpsOpt)}
+                        className={`py-1 text-[10px] font-mono rounded-[4px] border transition-colors disabled:opacity-50 ${
+                          exportFps === fpsOpt
+                            ? "bg-[#fb6b6a] text-white border-transparent font-medium"
+                            : "glass-subtle text-[#111827] dark:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {fpsOpt === "original" ? "Original" : `${fpsOpt} FPS`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Primary Action Buttons: Remove Watermark Object + Preview / Download */}

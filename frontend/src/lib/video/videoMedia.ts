@@ -1,5 +1,12 @@
 import fixWebmDuration from "fix-webm-duration";
 import { convertBlobToMp4WithFFmpeg } from "./ffmpegTranscode";
+import {
+  ExportFpsOption,
+  resolveExportFpsExact,
+  seekVideoFrameExact,
+  renderSingleVideoOfflineAudioWav,
+  exportCanvasDeterministicWithWebCodecs,
+} from "./webcodecsExporter";
 
 export const VIDEO_FILE_ACCEPT = "video/*,.mp4,.webm,.mov,.mkv,.m4v,.avi";
 export const MIN_VIDEO_CLIP_GAP = 0.5;
@@ -162,6 +169,7 @@ export interface ExportVideoOptions {
   trimStart?: number;
   trimEnd?: number;
   playbackSpeed?: number;
+  targetFps?: ExportFpsOption;
   muteAudio: boolean;
   videoBitsPerSecond?: number;
   /** Optional pre-rendered stage canvas (e.g. resizer or watermark remover). */
@@ -199,6 +207,7 @@ export async function exportProcessedVideo(
     trimStart = 0,
     trimEnd = duration,
     playbackSpeed = 1.0,
+    targetFps = "original",
     muteAudio,
     videoBitsPerSecond = 4_500_000,
     sourceCanvas,
@@ -211,6 +220,80 @@ export async function exportProcessedVideo(
   const safeTrimStart = Math.max(0, Math.min(trimStart, Math.max(0, safeDur - MIN_VIDEO_CLIP_GAP)));
   const safeTrimEnd = Math.max(safeTrimStart + MIN_VIDEO_CLIP_GAP, Math.min(trimEnd || safeDur, safeDur));
   const totalTrimDuration = Math.max(MIN_VIDEO_CLIP_GAP, safeTrimEnd - safeTrimStart);
+  const speed = Math.max(0.25, Math.min(4.0, playbackSpeed || 1.0));
+  const resolvedFps = await resolveExportFpsExact(targetFps, video);
+
+  // Primary deterministic path: WebCodecs H.264 frame-by-frame + OfflineAudioContext + FFmpeg +faststart
+  // Guarantees zero dropped frames and exact constant FPS regardless of CPU/Canvas render cost.
+  if (!isCancelled()) {
+    let wcHiddenCanvas: HTMLCanvasElement | null = null;
+    try {
+      await safePauseVideo(video, playPromiseRef);
+      const rawW = video.videoWidth || 1280;
+      const rawH = video.videoHeight || 720;
+      const maxEdge = 1920;
+      const downscale = Math.max(rawW, rawH) > maxEdge ? maxEdge / Math.max(rawW, rawH) : 1;
+      const vw = Math.max(2, Math.floor((rawW * downscale) / 2) * 2);
+      const vh = Math.max(2, Math.floor((rawH * downscale) / 2) * 2);
+
+      let activeCanvas: HTMLCanvasElement;
+      let offCtx: CanvasRenderingContext2D | null = null;
+      if (sourceCanvas && drawFrame) {
+        activeCanvas = sourceCanvas;
+      } else {
+        wcHiddenCanvas = document.createElement("canvas");
+        wcHiddenCanvas.width = vw;
+        wcHiddenCanvas.height = vh;
+        offCtx = wcHiddenCanvas.getContext("2d");
+        activeCanvas = wcHiddenCanvas;
+      }
+
+      const wavAudioBlob = await renderSingleVideoOfflineAudioWav({
+        srcUrl: video.currentSrc || video.src,
+        trimStart: safeTrimStart,
+        trimEnd: safeTrimEnd,
+        playbackSpeed: speed,
+        muteAudio,
+      });
+
+      if (!isCancelled()) {
+        const outputDurationSec = Math.max(0.1, totalTrimDuration / speed);
+        const wcResult = await exportCanvasDeterministicWithWebCodecs({
+          canvas: activeCanvas,
+          outputDurationSec,
+          fps: resolvedFps,
+          bitrate: videoBitsPerSecond,
+          wavAudioBlob,
+          renderFrameAtOutputTime: async (outputT) => {
+            const srcT = Math.min(safeTrimEnd - 0.002, safeTrimStart + outputT * speed);
+            await seekVideoFrameExact(video, srcT);
+            if (sourceCanvas && drawFrame) {
+              drawFrame();
+            } else if (offCtx && video.readyState >= 2) {
+              offCtx.drawImage(video, 0, 0, vw, vh);
+            }
+          },
+          onProgress: (pct, outT) => {
+            const srcT = Math.min(safeTrimEnd, safeTrimStart + outT * speed);
+            onProgress?.(pct, srcT);
+          },
+          isCancelled,
+        });
+
+        if (wcResult && !isCancelled()) {
+          return wcResult;
+        }
+      }
+    } catch (err) {
+      console.warn("WebCodecs export path failed, falling back to MediaRecorder:", err);
+    } finally {
+      if (wcHiddenCanvas && wcHiddenCanvas.parentNode) {
+        wcHiddenCanvas.parentNode.removeChild(wcHiddenCanvas);
+      }
+    }
+  }
+
+  if (isCancelled()) return null;
 
   const runAttempt = async (mode: AttemptMode): Promise<ExportVideoResult | null> => {
     if (isCancelled()) return null;
@@ -291,7 +374,7 @@ export async function exportProcessedVideo(
           activeCanvas = hiddenCanvas;
         }
 
-        const canvasStream = activeCanvas.captureStream(30);
+        const canvasStream = activeCanvas.captureStream(resolvedFps);
         streamsToCleanup.push(canvasStream);
         canvasVideoTrack =
           (canvasStream.getVideoTracks()[0] as MediaStreamTrack & {
@@ -540,7 +623,8 @@ export async function exportProcessedVideo(
     const mp4Converted = await convertBlobToMp4WithFFmpeg(
       finalBlob,
       captured.extension,
-      (pct) => onProgress?.(pct, safeTrimEnd)
+      (pct) => onProgress?.(pct, safeTrimEnd),
+      targetFps === "original" || targetFps === "auto" ? "original" : resolvedFps
     );
     if (mp4Converted && !isCancelled()) {
       finalBlob = mp4Converted.blob;
