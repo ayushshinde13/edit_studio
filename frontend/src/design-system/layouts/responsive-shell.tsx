@@ -3,6 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { NavigationBar } from "./navigation-bar";
+import { ToolBackBar } from "./tool-back-bar";
 import { Footer } from "./footer";
 import { CreateQuickStartModal } from "@/components/CreateQuickStartModal";
 import { initSessionStorage } from "@/lib/storage/sessionManager";
@@ -91,6 +92,7 @@ export function ResponsiveShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <NavigationBar onOpenQuickCreate={() => setQuickCreateOpen(true)} />
+      <ToolBackBar />
       <main className="relative z-10 flex-1">{children}</main>
       <Footer onOpenQuickCreate={() => setQuickCreateOpen(true)} />
 
