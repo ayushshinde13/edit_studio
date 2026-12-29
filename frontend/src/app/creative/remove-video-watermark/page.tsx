@@ -23,7 +23,7 @@ import {
   MousePointerClick,
   Eraser,
   Paintbrush,
-  Droplets,
+  Layers,
   CheckCircle2,
   PlayCircle,
   PencilLine,
@@ -81,8 +81,8 @@ export default function RemoveVideoWatermarkPage() {
       shape: "circle",
       mode: "clone",
       cloneDirection: "auto",
-      feather: 2,
-      blurIntensity: 14,
+      feather: 0,
+      blurIntensity: 0,
       mosaicSize: 12,
       enabled: true,
     },
@@ -323,8 +323,14 @@ export default function RemoveVideoWatermarkPage() {
       if (ws && ws.files[0]) {
         const st = (ws.project.state || {}) as Record<string, unknown>;
         if (Array.isArray(st.boxes) && st.boxes.length > 0) {
-          setBoxes(st.boxes as WatermarkBox[]);
-          setSelectedBoxId((st.boxes[0] as WatermarkBox).id || "box_1");
+          const sanitizedBoxes = (st.boxes as WatermarkBox[]).map((b) => ({
+            ...b,
+            mode: b.mode === "blur" ? ("inpaint" as const) : b.mode,
+            feather: typeof b.feather === "number" ? Math.min(6, Math.max(0, b.feather)) : 0,
+            blurIntensity: 0,
+          }));
+          setBoxes(sanitizedBoxes);
+          setSelectedBoxId(sanitizedBoxes[0].id || "box_1");
         }
         if (typeof st.isMuted === "boolean") setIsMuted(st.isMuted);
         if (typeof st.volume === "number") setVolume(st.volume);
@@ -1307,18 +1313,18 @@ export default function RemoveVideoWatermarkPage() {
                 <label className="text-xs font-semibold text-[#111827] dark:text-[var(--text-primary)] flex items-center justify-between">
                   <span>Erase Method</span>
                   <span className="text-[10px] text-[#fb6b6a] font-medium font-mono">
-                    {selectedBox.mode === "blur"
-                      ? "SOFT PRIVACY BLUR"
+                    {selectedBox.mode === "texture"
+                      ? "0% BLUR • TEXTURE WEAVE"
                       : selectedBox.mode === "inpaint"
                         ? "0% BLUR • SMART INPAINT"
-                        : "0% BLUR • HEALED"}
+                        : "0% BLUR • SEAMLESS HEAL"}
                   </span>
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
                   <Button
                     size="sm"
                     variant={selectedBox.mode === "clone" ? "default" : "outline"}
-                    onClick={() => updateSelectedBox({ mode: "clone", cloneDirection: selectedBox.cloneDirection || "auto" })}
+                    onClick={() => updateSelectedBox({ mode: "clone", cloneDirection: selectedBox.cloneDirection || "auto", feather: 0 })}
                     className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
                       selectedBox.mode === "clone"
                         ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
@@ -1330,10 +1336,10 @@ export default function RemoveVideoWatermarkPage() {
                   </Button>
                   <Button
                     size="sm"
-                    variant={selectedBox.mode === "inpaint" ? "default" : "outline"}
-                    onClick={() => updateSelectedBox({ mode: "inpaint" })}
+                    variant={selectedBox.mode === "inpaint" || selectedBox.mode === "blur" ? "default" : "outline"}
+                    onClick={() => updateSelectedBox({ mode: "inpaint", feather: 0 })}
                     className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
-                      selectedBox.mode === "inpaint"
+                      selectedBox.mode === "inpaint" || selectedBox.mode === "blur"
                         ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
                         : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
@@ -1343,16 +1349,16 @@ export default function RemoveVideoWatermarkPage() {
                   </Button>
                   <Button
                     size="sm"
-                    variant={selectedBox.mode === "blur" ? "default" : "outline"}
-                    onClick={() => updateSelectedBox({ mode: "blur" })}
+                    variant={selectedBox.mode === "texture" ? "default" : "outline"}
+                    onClick={() => updateSelectedBox({ mode: "texture", feather: 0 })}
                     className={`h-8 text-[11px] flex items-center justify-center gap-1.5 ${
-                      selectedBox.mode === "blur"
+                      selectedBox.mode === "texture"
                         ? "bg-[#fb6b6a] text-white hover:bg-[#e05655] font-semibold"
                         : "text-[#6b7280] dark:text-[var(--text-muted)]"
                     }`}
                   >
-                    <Droplets className="h-3 w-3 shrink-0" />
-                    Soft Blur
+                    <Layers className="h-3 w-3 shrink-0" />
+                    Texture Fill
                   </Button>
                 </div>
 
@@ -1495,8 +1501,8 @@ export default function RemoveVideoWatermarkPage() {
                             shape: "circle",
                             mode: "clone",
                             cloneDirection: "auto",
-                            feather: 2,
-                            blurIntensity: 14,
+                            feather: 0,
+                            blurIntensity: 0,
                             mosaicSize: 12,
                             enabled: true,
                           };
@@ -1541,13 +1547,13 @@ export default function RemoveVideoWatermarkPage() {
 
                     <div className="space-y-1">
                       <div className="flex justify-between text-[11px] text-[#6b7280]">
-                        <span>Border Softness (Feather)</span>
+                        <span>Edge Transition (0px = Crisp)</span>
                         <span className="font-mono text-[#fb6b6a]">{selectedBox.feather}px</span>
                       </div>
                       <Slider
                         value={[selectedBox.feather]}
-                        min={1}
-                        max={16}
+                        min={0}
+                        max={6}
                         step={1}
                         onValueChange={(v) => updateSelectedBox({ feather: v[0] })}
                       />
