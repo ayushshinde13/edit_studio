@@ -133,7 +133,7 @@ interface VideoTimelineClip {
   transparency: number; // 0..100 (0 opaque, 100 invisible)
   blendMode: BlendModeId; // "source-over" = Normal
   layer?: number; // 0 = Main track, 1, 2, ... stack upward above lower tracks
-  scale: number; // 50..250 (%)
+  scale: number; // 5..300 (%)
   rotation: number; // -180..180
   flipX: boolean;
   panX: number; // -0.5..0.5
@@ -3443,18 +3443,34 @@ export default function VideoStudioPage() {
                       />
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <div className="flex justify-between text-[11px] text-[#6b7280]">
                         <span>Zoom / Scale</span>
                         <span className="font-mono text-[#a855f7]">{selectedClip.scale}%</span>
                       </div>
                       <Slider
                         value={[selectedClip.scale]}
-                        min={25}
+                        min={5}
                         max={300}
-                        step={5}
+                        step={1}
                         onValueChange={([v]) => updateClip(selectedClip.id, { scale: v })}
                       />
+                      <div className="grid grid-cols-5 gap-1 pt-0.5">
+                        {[5, 10, 25, 50, 100].map((sc) => (
+                          <button
+                            key={sc}
+                            type="button"
+                            onClick={() => updateClip(selectedClip.id, { scale: sc })}
+                            className={`py-1 rounded border text-[10px] font-mono transition-colors ${
+                              selectedClip.scale === sc
+                                ? "border-[#a855f7] bg-[#a855f7]/15 text-[#a855f7] font-semibold"
+                                : "border-[#27272a] text-[#6b7280] hover:border-[#3f3f46]"
+                            }`}
+                          >
+                            {sc}%
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
