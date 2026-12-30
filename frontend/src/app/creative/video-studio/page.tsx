@@ -1697,13 +1697,14 @@ export default function VideoStudioPage() {
           ev.preload = "auto";
           ev.muted = true; // Mute during deterministic offline frame seeking for faster decode
           ev.crossOrigin = "anonymous";
-          // Mount offscreen in DOM so Chromium never suspends or throttles frame presentation during seeks
+          // Mount behind UI inside viewport so Chromium never deprioritizes GPU video frame decode
           ev.style.position = "fixed";
-          ev.style.left = "-9999px";
+          ev.style.left = "0";
           ev.style.top = "0";
           ev.style.width = "2px";
           ev.style.height = "2px";
-          ev.style.opacity = "0.01";
+          ev.style.opacity = "0.001";
+          ev.style.zIndex = "-1";
           ev.style.pointerEvents = "none";
           document.body.appendChild(ev);
           await new Promise<void>((res) => {
@@ -1800,11 +1801,12 @@ export default function VideoStudioPage() {
       } else {
         // Fallback path: real-time MediaRecorder at target FPS + FFmpeg MP4 finalize
         exportCanvas.style.position = "fixed";
-        exportCanvas.style.left = "-9999px";
+        exportCanvas.style.left = "0";
         exportCanvas.style.top = "0";
         exportCanvas.style.width = "2px";
         exportCanvas.style.height = "2px";
-        exportCanvas.style.opacity = "0.01";
+        exportCanvas.style.opacity = "0.001";
+        exportCanvas.style.zIndex = "-1";
         exportCanvas.style.pointerEvents = "none";
         document.body.appendChild(exportCanvas);
 
@@ -1899,13 +1901,16 @@ export default function VideoStudioPage() {
 
         const startWall = performance.now();
         let lastReportedPct = 4;
+        let lastCaptureTs = 0;
+        const frameIntervalMs = 1000 / Math.max(12, resolvedFps);
         await new Promise<void>((resolve) => {
           let finished = false;
           let rafId = 0;
 
           const step = () => {
             if (finished) return;
-            const elapsed = ((performance.now() - startWall) / 1000) * speedScale;
+            const now = performance.now();
+            const elapsed = ((now - startWall) / 1000) * speedScale;
             if (elapsed >= totalDuration) {
               finished = true;
               cancelAnimationFrame(rafId);
@@ -1928,7 +1933,7 @@ export default function VideoStudioPage() {
                 v.muted = activeClip.muted || activeClip.volume === 0;
                 v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
                 v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed * speedScale));
-                if (!v.seeking && Math.abs(v.currentTime - desired) > 0.45) {
+                if (!v.seeking && Math.abs(v.currentTime - desired) > 0.12) {
                   v.currentTime = desired;
                 }
                 if (v.paused) void v.play().catch(() => {});
@@ -1950,7 +1955,7 @@ export default function VideoStudioPage() {
                 aud.muted = m.muted || m.volume === 0;
                 aud.volume = Math.max(0, Math.min(1, m.volume / 100));
                 aud.playbackRate = speedScale;
-                if (!aud.seeking && Math.abs(aud.currentTime - desired) > 0.45) {
+                if (!aud.seeking && Math.abs(aud.currentTime - desired) > 0.12) {
                   aud.currentTime = desired;
                 }
                 if (aud.paused) void aud.play().catch(() => {});
@@ -1959,7 +1964,8 @@ export default function VideoStudioPage() {
               }
             }
 
-            if (exportCanvas) {
+            if (exportCanvas && (lastCaptureTs === 0 || now - lastCaptureTs >= frameIntervalMs * 0.8)) {
+              lastCaptureTs = now;
               drawTimelineFrameAt(exportCanvas, elapsed, 1, true);
               if (typeof canvasVideoTrack?.requestFrame === "function") {
                 try { canvasVideoTrack.requestFrame(); } catch {}

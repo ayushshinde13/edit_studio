@@ -288,7 +288,7 @@ export async function seekVideoFrameExact(
       : Math.max(targetSec + 0.1, 1);
   const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.005), targetSec));
 
-  if (Math.abs(video.currentTime - clamped) < 0.003 && video.readyState >= 2) {
+  if (Math.abs(video.currentTime - clamped) < 0.001 && video.readyState >= 2) {
     return;
   }
 
@@ -320,6 +320,21 @@ export async function seekVideoFrameExact(
       done();
     }
   });
+
+  // Synchronize Chromium's hardware decoder compositor surface so drawImage never reads a stale frame
+  if (
+    typeof createImageBitmap === "function" &&
+    video.readyState >= 2 &&
+    video.videoWidth > 0 &&
+    video.videoHeight > 0
+  ) {
+    try {
+      const bmp = await createImageBitmap(video);
+      bmp.close();
+    } catch {
+      // Ignore transient bitmap sync errors
+    }
+  }
 }
 
 function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
@@ -519,46 +534,57 @@ export async function renderTimelineOfflineAudioWav(options: {
   }
 }
 
-async function pickSupportedAvcConfig(
+async function getSupportedAvcConfigs(
   width: number,
   height: number,
   bitrate: number,
   fps: number
-): Promise<VideoEncoderConfig | null> {
-  if (typeof VideoEncoder === "undefined") return null;
+): Promise<VideoEncoderConfig[]> {
+  if (typeof VideoEncoder === "undefined") return [];
 
   const isHighRes = width * height > 1920 * 1088;
   const isHighRate = fps > 40 || width * height > 1280 * 720;
-  // Constrained Baseline / Main with latencyMode: "realtime" avoids B-frame jitter across players
+  // Constrained Baseline / Main first to avoid B-frame reordering stutter across devices
   const codecs = isHighRes
     ? ["avc1.4d0033", "avc1.640033", "avc1.4d002a", "avc1.64002a"]
     : isHighRate
       ? ["avc1.42E02a", "avc1.4d002a", "avc1.64002a", "avc1.42E01F"]
       : ["avc1.42E01F", "avc1.4d001f", "avc1.4d002a", "avc1.640028"];
 
-  for (const hardwareAcceleration of ["prefer-hardware", "no-preference"] as const) {
-    for (const codec of codecs) {
-      const cfg: VideoEncoderConfig = {
-        codec,
-        width,
-        height,
-        bitrate,
-        framerate: fps,
-        latencyMode: "realtime",
-        hardwareAcceleration,
-        avc: { format: "avc" },
-      };
-      try {
-        const res = await VideoEncoder.isConfigSupported(cfg);
-        if (res.supported) {
-          return res.config ?? cfg;
+  const configs: VideoEncoderConfig[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const hardwareAcceleration of ["prefer-hardware", "no-preference", "prefer-software"] as const) {
+    for (const latencyMode of ["realtime", "quality"] as const) {
+      for (const codec of codecs) {
+        const cfg: VideoEncoderConfig = {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          latencyMode,
+          hardwareAcceleration,
+          avc: { format: "avc" },
+        };
+        try {
+          const res = await VideoEncoder.isConfigSupported(cfg);
+          if (res.supported) {
+            const resolvedCfg = res.config ?? cfg;
+            const key = `${resolvedCfg.codec}:${resolvedCfg.hardwareAcceleration ?? hardwareAcceleration}:${resolvedCfg.latencyMode ?? latencyMode}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              configs.push(resolvedCfg);
+              break; // Keep best codec per tier
+            }
+          }
+        } catch {
+          // Try next codec profile
         }
-      } catch {
-        // Try next codec profile
       }
     }
   }
-  return null;
+  return configs;
 }
 
 export interface WebCodecsExportOptions {
@@ -572,9 +598,43 @@ export interface WebCodecsExportOptions {
   isCancelled?: () => boolean;
 }
 
+async function preflightVideoEncoderConfig(
+  config: VideoEncoderConfig,
+  canvas: HTMLCanvasElement
+): Promise<boolean> {
+  let errFlag = false;
+  let emitted = false;
+  const probe = new VideoEncoder({
+    output: () => {
+      emitted = true;
+    },
+    error: () => {
+      errFlag = true;
+    },
+  });
+  try {
+    probe.configure(config);
+    const vf = new VideoFrame(canvas, { timestamp: 0, duration: 33333 });
+    try {
+      probe.encode(vf, { keyFrame: true });
+    } finally {
+      vf.close();
+    }
+    await probe.flush();
+    return !errFlag && emitted;
+  } catch {
+    return false;
+  } finally {
+    try {
+      if (probe.state !== "closed") probe.close();
+    } catch {}
+  }
+}
+
 /**
  * Deterministic frame-by-frame WebCodecs H.264 encoder + FFmpeg +faststart muxer.
- * Guarantees exact constant FPS (30/60fps) with zero wall-clock frame drops regardless of CPU load.
+ * Automatically preflights GPU vs software OpenH264 configs so it never falls back
+ * silently to choppy MediaRecorder capture when a hardware driver rejects a profile.
  */
 export async function exportCanvasDeterministicWithWebCodecs(
   options: WebCodecsExportOptions
@@ -606,8 +666,22 @@ export async function exportCanvasDeterministicWithWebCodecs(
   }
 
   const safeFps = Math.max(10, Math.min(120, Math.round((fps || 30) * 1000) / 1000));
-  const config = await pickSupportedAvcConfig(width, height, bitrate, safeFps);
-  if (!config) return null;
+  const candidateConfigs = await getSupportedAvcConfigs(width, height, bitrate, safeFps);
+  if (candidateConfigs.length === 0) return null;
+
+  // Render first frame before preflight so probe encodes valid real pixels
+  await renderFrameAtOutputTime(0);
+  if (isCancelled?.()) return null;
+
+  let chosenConfig: VideoEncoderConfig | null = null;
+  for (const cfg of candidateConfigs) {
+    if (isCancelled?.()) return null;
+    if (await preflightVideoEncoderConfig(cfg, canvas)) {
+      chosenConfig = cfg;
+      break;
+    }
+  }
+  if (!chosenConfig) return null;
 
   const samples: Mp4EncodedSample[] = [];
   const codecHeader: { avcC: Uint8Array | null } = { avcC: null };
@@ -635,7 +709,7 @@ export async function exportCanvasDeterministicWithWebCodecs(
   });
 
   try {
-    encoder.configure(config);
+    encoder.configure(chosenConfig);
 
     const frameDurUs = Math.round(1_000_000 / safeFps);
     const totalFrames = Math.max(1, Math.round(outputDurationSec * safeFps));
