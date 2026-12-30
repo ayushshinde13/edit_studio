@@ -2,7 +2,7 @@ import {
   muxMp4VideoAndAudioWithFFmpeg,
   probeVideoFpsWithFFmpeg,
 } from "./ffmpegTranscode";
-import { buildAvcMp4Blob, Mp4EncodedSample } from "./mp4Muxer";
+import { buildAvcMp4Blob, Mp4EncodedSample, Mp4AudioInput } from "./mp4Muxer";
 
 export type ExportFpsOption = "original" | "auto" | 30 | 60;
 
@@ -286,7 +286,10 @@ export async function seekVideoFrameExact(
     Number.isFinite(video.duration) && video.duration > 0
       ? video.duration
       : Math.max(targetSec + 0.1, 1);
-  const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.005), targetSec));
+  // Nudge non-zero target timestamps by +4ms past PTS quantization boundaries (e.g. 29.97fps 3003/90000 ticks)
+  // so Chromium displays the intended frame instead of snapping back to the preceding frame.
+  const nudgedTarget = targetSec > 0.002 ? targetSec + 0.004 : targetSec;
+  const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.003), nudgedTarget));
 
   if (Math.abs(video.currentTime - clamped) < 0.001 && video.readyState >= 2) {
     return;
@@ -575,7 +578,6 @@ async function getSupportedAvcConfigs(
             if (!seenKeys.has(key)) {
               seenKeys.add(key);
               configs.push(resolvedCfg);
-              break; // Keep best codec per tier
             }
           }
         } catch {
@@ -628,6 +630,109 @@ async function preflightVideoEncoderConfig(
     try {
       if (probe.state !== "closed") probe.close();
     } catch {}
+  }
+}
+
+async function encodeWavBlobToAacWithWebCodecs(wavBlob: Blob): Promise<Mp4AudioInput | null> {
+  if (
+    typeof AudioEncoder === "undefined" ||
+    typeof AudioData === "undefined" ||
+    wavBlob.size <= 44
+  ) {
+    return null;
+  }
+
+  try {
+    const arr = await wavBlob.arrayBuffer();
+    if (arr.byteLength <= 44) return null;
+    const view = new DataView(arr);
+    const numChannels = view.getUint16(22, true);
+    const sampleRate = view.getUint32(24, true);
+    const bitsPerSample = view.getUint16(34, true);
+    if (bitsPerSample !== 16 || numChannels < 1 || numChannels > 2 || sampleRate < 8000) {
+      return null;
+    }
+
+    const bitrate = 128_000;
+    const cfg: AudioEncoderConfig = {
+      codec: "mp4a.40.2",
+      sampleRate,
+      numberOfChannels: numChannels,
+      bitrate,
+    };
+    const sup = await AudioEncoder.isConfigSupported(cfg);
+    if (!sup.supported) return null;
+
+    const pcmBytes = new Int16Array(arr, 44);
+    const totalFrames = Math.floor(pcmBytes.length / numChannels);
+    if (totalFrames <= 0) return null;
+
+    const aacSamples: Uint8Array[] = [];
+    const ascHolder: { asc: Uint8Array | null } = { asc: null };
+    let audioErr = false;
+
+    const audioEncoder = new AudioEncoder({
+      output: (chunk, metadata) => {
+        if (!ascHolder.asc && metadata?.decoderConfig?.description) {
+          const desc = metadata.decoderConfig.description;
+          ascHolder.asc = ArrayBuffer.isView(desc)
+            ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength).slice()
+            : new Uint8Array(desc).slice();
+        }
+        const buf = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(buf);
+        aacSamples.push(buf);
+      },
+      error: () => {
+        audioErr = true;
+      },
+    });
+
+    try {
+      audioEncoder.configure(sup.config ?? cfg);
+
+      const BLOCK = 1024;
+      for (let offset = 0; offset < totalFrames; offset += BLOCK) {
+        if (audioErr) return null;
+        const count = Math.min(BLOCK, totalFrames - offset);
+        const planar = new Float32Array(count * numChannels);
+        for (let ch = 0; ch < numChannels; ch++) {
+          const chBase = ch * count;
+          for (let i = 0; i < count; i++) {
+            planar[chBase + i] = pcmBytes[(offset + i) * numChannels + ch] / 32768;
+          }
+        }
+        const audioData = new AudioData({
+          format: "f32-planar",
+          sampleRate,
+          numberOfFrames: count,
+          numberOfChannels: numChannels,
+          timestamp: Math.round((offset * 1_000_000) / sampleRate),
+          data: planar,
+        });
+        try {
+          audioEncoder.encode(audioData);
+        } finally {
+          audioData.close();
+        }
+      }
+
+      await audioEncoder.flush();
+      if (audioErr || aacSamples.length === 0) return null;
+      return {
+        samples: aacSamples,
+        sampleRate,
+        channelCount: numChannels,
+        aacConfig: ascHolder.asc,
+        bitrate,
+      };
+    } finally {
+      try {
+        if (audioEncoder.state !== "closed") audioEncoder.close();
+      } catch {}
+    }
+  } catch {
+    return null;
   }
 }
 
@@ -761,6 +866,29 @@ export async function exportCanvasDeterministicWithWebCodecs(
     }
 
     onProgress?.(91, outputDurationSec);
+    // Encode audio natively via WebCodecs AAC-LC first so video + audio lock inside 1 fast MP4 pass
+    let nativeAacAudio: Mp4AudioInput | null = null;
+    if (wavAudioBlob && wavAudioBlob.size > 44) {
+      nativeAacAudio = await encodeWavBlobToAacWithWebCodecs(wavAudioBlob);
+    }
+
+    if (nativeAacAudio || !wavAudioBlob || wavAudioBlob.size <= 44) {
+      const directMp4 = buildAvcMp4Blob({
+        samples,
+        avcC: codecHeader.avcC,
+        width,
+        height,
+        fps: safeFps,
+        audio: nativeAacAudio,
+      });
+      onProgress?.(99, outputDurationSec);
+      return {
+        blob: directMp4,
+        mimeType: "video/mp4",
+        extension: "mp4",
+      };
+    }
+
     const mp4VideoBlob = buildAvcMp4Blob({
       samples,
       avcC: codecHeader.avcC,
