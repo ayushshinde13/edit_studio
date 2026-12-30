@@ -1684,6 +1684,7 @@ export default function VideoStudioPage() {
           ev.src = c.url;
           ev.playsInline = true;
           ev.preload = "auto";
+          ev.muted = true; // Mute during deterministic offline frame seeking for faster decode
           ev.crossOrigin = "anonymous";
           await new Promise<void>((res) => {
             if (ev.readyState >= 2) {

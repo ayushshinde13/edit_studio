@@ -1,7 +1,8 @@
 import {
-  muxH264AndAudioToMp4WithFFmpeg,
+  muxMp4VideoAndAudioWithFFmpeg,
   probeVideoFpsWithFFmpeg,
 } from "./ffmpegTranscode";
+import { buildAvcMp4Blob, Mp4EncodedSample } from "./mp4Muxer";
 
 export type ExportFpsOption = "original" | "auto" | 30 | 60;
 
@@ -532,7 +533,7 @@ async function pickSupportedAvcConfig(
         bitrate,
         framerate: fps,
         hardwareAcceleration,
-        avc: { format: "annexb" },
+        avc: { format: "avc" },
       };
       try {
         const res = await VideoEncoder.isConfigSupported(cfg);
@@ -595,14 +596,24 @@ export async function exportCanvasDeterministicWithWebCodecs(
   const config = await pickSupportedAvcConfig(width, height, bitrate, safeFps);
   if (!config) return null;
 
-  const chunks: Uint8Array[] = [];
+  const samples: Mp4EncodedSample[] = [];
+  const codecHeader: { avcC: Uint8Array | null } = { avcC: null };
   let encodeError: unknown = null;
 
   const encoder = new VideoEncoder({
-    output: (chunk) => {
+    output: (chunk, metadata) => {
+      if (!codecHeader.avcC && metadata?.decoderConfig?.description) {
+        const desc = metadata.decoderConfig.description;
+        codecHeader.avcC = ArrayBuffer.isView(desc)
+          ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength).slice()
+          : new Uint8Array(desc).slice();
+      }
       const buf = new Uint8Array(chunk.byteLength);
       chunk.copyTo(buf);
-      chunks.push(buf);
+      samples.push({
+        data: buf,
+        isKeyFrame: chunk.type === "key",
+      });
     },
     error: (err) => {
       encodeError = err;
@@ -651,21 +662,27 @@ export async function exportCanvasDeterministicWithWebCodecs(
     }
 
     await encoder.flush();
-    if (encodeError || isCancelled?.() || chunks.length === 0) return null;
-
-    let totalBytes = 0;
-    for (const c of chunks) totalBytes += c.byteLength;
-    const h264Data = new Uint8Array(totalBytes);
-    let writeOffset = 0;
-    for (const c of chunks) {
-      h264Data.set(c, writeOffset);
-      writeOffset += c.byteLength;
+    if (
+      encodeError ||
+      isCancelled?.() ||
+      samples.length === 0 ||
+      !codecHeader.avcC ||
+      codecHeader.avcC.byteLength < 7
+    ) {
+      return null;
     }
 
     onProgress?.(91, outputDurationSec);
-    const muxed = await muxH264AndAudioToMp4WithFFmpeg({
-      h264Data,
+    const mp4VideoBlob = buildAvcMp4Blob({
+      samples,
+      avcC: codecHeader.avcC,
+      width,
+      height,
       fps: safeFps,
+    });
+
+    const muxed = await muxMp4VideoAndAudioWithFFmpeg({
+      mp4VideoBlob,
       wavAudioBlob,
       onProgress: (pct) => onProgress?.(pct, outputDurationSec),
     });

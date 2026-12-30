@@ -720,6 +720,8 @@ export async function muxH264AndAudioToMp4WithFFmpeg(options: {
     const args = [
       "-fflags",
       "+genpts",
+      "-framerate",
+      String(safeFps),
       "-r",
       String(safeFps),
       "-f",
@@ -761,6 +763,102 @@ export async function muxH264AndAudioToMp4WithFFmpeg(options: {
     };
   } catch (err) {
     console.warn("WebCodecs H.264 + AAC mux failed:", err);
+    return null;
+  } finally {
+    unsub?.();
+    if (ffmpeg) {
+      for (const f of [videoName, audioName, outName]) {
+        try {
+          await ffmpeg.deleteFile(f);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Muxes an already timestamped MP4 video container (exact stts/mdhd frame rate) with WAV audio
+ * using -c:v copy + AAC +faststart, preserving exact playback speed without raw H.264 FPS drift.
+ */
+export async function muxMp4VideoAndAudioWithFFmpeg(options: {
+  mp4VideoBlob: Blob;
+  wavAudioBlob?: Blob | null;
+  onProgress?: (percent: number) => void;
+}): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
+  const { mp4VideoBlob, wavAudioBlob, onProgress } = options;
+  if (!mp4VideoBlob || mp4VideoBlob.size === 0) return null;
+
+  const hasAudio = Boolean(wavAudioBlob && wavAudioBlob.size > 44);
+  if (!hasAudio || !wavAudioBlob) {
+    onProgress?.(99);
+    return {
+      blob: mp4VideoBlob,
+      mimeType: "video/mp4",
+      extension: "mp4",
+    };
+  }
+
+  let ffmpeg: BrowserFFmpegClient | null = null;
+  let unsub: (() => void) | null = null;
+  const stamp = Date.now();
+  const videoName = `wc_vid_${stamp}.mp4`;
+  const audioName = `wc_aud_${stamp}.wav`;
+  const outName = `wc_mux_${stamp}.mp4`;
+
+  try {
+    ffmpeg = await getFFmpegClient((_msg, p) => {
+      onProgress?.(Math.min(95, Math.max(91, Math.round(90 + (p / 100) * 5))));
+    });
+    unsub = ffmpeg.onProgress(({ progress }) => {
+      if (onProgress && Number.isFinite(progress) && progress >= 0) {
+        onProgress(Math.min(99, Math.max(95, Math.round(95 + Math.min(1, progress) * 4))));
+      }
+    });
+
+    await ffmpeg.writeFile(videoName, mp4VideoBlob);
+    await ffmpeg.writeFile(audioName, wavAudioBlob);
+
+    const args = [
+      "-i",
+      videoName,
+      "-i",
+      audioName,
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "44100",
+      "-ac",
+      "2",
+      "-shortest",
+      "-movflags",
+      "+faststart",
+      outName,
+    ];
+
+    const exitCode = await ffmpeg.exec(args);
+    if (exitCode !== 0) return null;
+
+    const data = await ffmpeg.readFile(outName);
+    if (!data || data.byteLength === 0) return null;
+
+    onProgress?.(99);
+    return {
+      blob: new Blob([data.slice().buffer], { type: "video/mp4" }),
+      mimeType: "video/mp4",
+      extension: "mp4",
+    };
+  } catch (err) {
+    console.warn("MP4 video + WAV audio mux failed:", err);
     return null;
   } finally {
     unsub?.();
