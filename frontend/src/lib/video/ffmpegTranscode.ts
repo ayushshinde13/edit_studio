@@ -506,7 +506,7 @@ export async function trimVideoWithFFmpeg(
       "yuv420p",
       ...(numericFps !== null
         ? ["-r", String(numericFps), "-vsync", "cfr"]
-        : ["-vsync", "1"]),
+        : ["-vsync", "vfr"]),
       ...(includeAudio
         ? [
             ...(speed !== 1.0 ? ["-af", buildAtempoFilter(speed)] : []),

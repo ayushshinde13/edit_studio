@@ -1069,10 +1069,13 @@ export default function VideoStudioPage() {
             activeClip.sourceTotalDuration - 0.03,
             activeClip.sourceOffset + Math.max(0, t - activeClip.timelineStart) * activeClip.speed
           );
-          v.muted = previewMuted || activeClip.muted || activeClip.volume === 0;
-          v.volume = Math.max(0, Math.min(1, activeClip.volume / 100));
-          v.playbackRate = Math.max(0.25, Math.min(4, activeClip.speed * masterSpeed));
-          if (Math.abs(v.currentTime - desiredSrcT) > (playing ? 0.22 : 0.04)) {
+          const wantMuted = previewMuted || activeClip.muted || activeClip.volume === 0;
+          const wantVol = Math.max(0, Math.min(1, activeClip.volume / 100));
+          const wantRate = Math.max(0.25, Math.min(4, activeClip.speed * masterSpeed));
+          if (v.muted !== wantMuted) v.muted = wantMuted;
+          if (Math.abs(v.volume - wantVol) > 0.01) v.volume = wantVol;
+          if (Math.abs(v.playbackRate - wantRate) > 0.01) v.playbackRate = wantRate;
+          if (!v.seeking && Math.abs(v.currentTime - desiredSrcT) > (playing ? 0.48 : 0.04)) {
             v.currentTime = desiredSrcT;
           }
           if (playing && v.paused) {
@@ -1095,10 +1098,13 @@ export default function VideoStudioPage() {
             match.sourceTotalDuration - 0.05,
             match.sourceOffset + Math.max(0, t - match.timelineStart)
           );
-          aud.muted = previewMuted || match.muted || match.volume === 0;
-          aud.volume = Math.max(0, Math.min(1, match.volume / 100));
-          aud.playbackRate = Math.max(0.25, Math.min(4, masterSpeed));
-          if (Math.abs(aud.currentTime - desiredSrcT) > (playing ? 0.25 : 0.06)) {
+          const wantMuted = previewMuted || match.muted || match.volume === 0;
+          const wantVol = Math.max(0, Math.min(1, match.volume / 100));
+          const wantRate = Math.max(0.25, Math.min(4, masterSpeed));
+          if (aud.muted !== wantMuted) aud.muted = wantMuted;
+          if (Math.abs(aud.volume - wantVol) > 0.01) aud.volume = wantVol;
+          if (Math.abs(aud.playbackRate - wantRate) > 0.01) aud.playbackRate = wantRate;
+          if (!aud.seeking && Math.abs(aud.currentTime - desiredSrcT) > (playing ? 0.48 : 0.06)) {
             aud.currentTime = desiredSrcT;
           }
           if (playing && aud.paused) {
@@ -1126,15 +1132,16 @@ export default function VideoStudioPage() {
     }
   }, [texts]);
 
-  // Redraw preview canvas whenever idle state or scrub position updates
+  // Redraw preview canvas whenever idle state or scrub position updates (skipped while rAF loop drives playback)
   React.useEffect(() => {
+    if (isPlaying) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    syncMediaForTime(currentTime, isPlaying);
+    syncMediaForTime(currentTime, false);
     drawTimelineFrameAt(canvas, currentTime, 0.5, false);
   }, [currentTime, isPlaying, syncMediaForTime, drawTimelineFrameAt, logoTick]);
 
-  // Real-time playback animation loop
+  // Real-time 60fps playback animation loop (throttles React UI state updates to ~20Hz to prevent DOM stutter)
   React.useEffect(() => {
     if (!isPlaying) {
       pauseAllMediaElements();
@@ -1142,6 +1149,7 @@ export default function VideoStudioPage() {
     }
     let rafId = 0;
     let lastTs = performance.now();
+    let lastUiSyncTs = lastTs;
     let localTime = currentTime;
 
     const tick = (now: number) => {
@@ -1156,10 +1164,13 @@ export default function VideoStudioPage() {
         return;
       }
 
-      setCurrentTime(localTime);
       syncMediaForTime(localTime, true);
       if (canvasRef.current) {
         drawTimelineFrameAt(canvasRef.current, localTime, 0.5, false);
+      }
+      if (now - lastUiSyncTs >= 48) {
+        lastUiSyncTs = now;
+        setCurrentTime(localTime);
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -1686,6 +1697,15 @@ export default function VideoStudioPage() {
           ev.preload = "auto";
           ev.muted = true; // Mute during deterministic offline frame seeking for faster decode
           ev.crossOrigin = "anonymous";
+          // Mount offscreen in DOM so Chromium never suspends or throttles frame presentation during seeks
+          ev.style.position = "fixed";
+          ev.style.left = "-9999px";
+          ev.style.top = "0";
+          ev.style.width = "2px";
+          ev.style.height = "2px";
+          ev.style.opacity = "0.01";
+          ev.style.pointerEvents = "none";
+          document.body.appendChild(ev);
           await new Promise<void>((res) => {
             if (ev.readyState >= 2) {
               res();
@@ -2003,6 +2023,7 @@ export default function VideoStudioPage() {
       for (const v of expVideos.values()) {
         v.pause();
         v.src = "";
+        if (v.parentNode) v.parentNode.removeChild(v);
       }
       for (const a of expAudios.values()) {
         a.pause();

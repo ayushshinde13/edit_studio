@@ -280,7 +280,7 @@ export async function resolveExportFpsExact(
 export async function seekVideoFrameExact(
   video: HTMLVideoElement,
   targetSec: number,
-  timeoutMs = 1200
+  timeoutMs = 4000
 ): Promise<void> {
   const dur =
     Number.isFinite(video.duration) && video.duration > 0
@@ -298,11 +298,22 @@ export async function seekVideoFrameExact(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      video.removeEventListener("seeked", done);
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("canplay", onCanPlay);
       resolve();
     };
+    const onCanPlay = () => {
+      if (video.readyState >= 2) done();
+    };
+    const onSeeked = () => {
+      if (video.readyState >= 2) {
+        done();
+      } else {
+        video.addEventListener("canplay", onCanPlay, { once: true });
+      }
+    };
     const timer = setTimeout(done, timeoutMs);
-    video.addEventListener("seeked", done, { once: true });
+    video.addEventListener("seeked", onSeeked, { once: true });
     try {
       video.currentTime = clamped;
     } catch {
@@ -518,11 +529,12 @@ async function pickSupportedAvcConfig(
 
   const isHighRes = width * height > 1920 * 1088;
   const isHighRate = fps > 40 || width * height > 1280 * 720;
+  // Constrained Baseline / Main with latencyMode: "realtime" avoids B-frame jitter across players
   const codecs = isHighRes
-    ? ["avc1.640033", "avc1.4d0033", "avc1.64002a", "avc1.4d002a"]
+    ? ["avc1.4d0033", "avc1.640033", "avc1.4d002a", "avc1.64002a"]
     : isHighRate
-      ? ["avc1.4d002a", "avc1.64002a", "avc1.4d001f", "avc1.42E01F"]
-      : ["avc1.4d001f", "avc1.4d002a", "avc1.42E01F", "avc1.640028"];
+      ? ["avc1.42E02a", "avc1.4d002a", "avc1.64002a", "avc1.42E01F"]
+      : ["avc1.42E01F", "avc1.4d001f", "avc1.4d002a", "avc1.640028"];
 
   for (const hardwareAcceleration of ["prefer-hardware", "no-preference"] as const) {
     for (const codec of codecs) {
@@ -532,6 +544,7 @@ async function pickSupportedAvcConfig(
         height,
         bitrate,
         framerate: fps,
+        latencyMode: "realtime",
         hardwareAcceleration,
         avc: { format: "avc" },
       };
@@ -613,6 +626,7 @@ export async function exportCanvasDeterministicWithWebCodecs(
       samples.push({
         data: buf,
         isKeyFrame: chunk.type === "key",
+        timestampUs: chunk.timestamp,
       });
     },
     error: (err) => {
@@ -625,7 +639,7 @@ export async function exportCanvasDeterministicWithWebCodecs(
 
     const frameDurUs = Math.round(1_000_000 / safeFps);
     const totalFrames = Math.max(1, Math.round(outputDurationSec * safeFps));
-    const keyInterval = Math.max(1, Math.round(safeFps * 2));
+    const keyInterval = Math.max(1, Math.round(safeFps));
     let lastPct = 2;
 
     for (let i = 0; i < totalFrames; i++) {

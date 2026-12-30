@@ -5,6 +5,7 @@
 export interface Mp4EncodedSample {
   data: Uint8Array;
   isKeyFrame: boolean;
+  timestampUs?: number;
 }
 
 const TIMESCALE = 90000;
@@ -75,9 +76,11 @@ export function buildAvcMp4Blob(options: {
 
   // Build stts run-length entries at exact 90kHz precision so total duration matches N / safeFps with 0ms drift
   const sttsRuns: { count: number; delta: number }[] = [];
+  const dtsTicks: number[] = new Array(samples.length);
   let prevTick = 0;
   let totalTicks = 0;
   for (let i = 0; i < samples.length; i++) {
+    dtsTicks[i] = prevTick;
     const nextTick = Math.round(((i + 1) * TIMESCALE) / safeFps);
     const delta = Math.max(1, nextTick - prevTick);
     prevTick += delta;
@@ -87,6 +90,43 @@ export function buildAvcMp4Blob(options: {
       last.count += 1;
     } else {
       sttsRuns.push({ count: 1, delta });
+    }
+  }
+
+  // Optional ctts (Composition Time-to-Sample) if WebCodecs emitted reordered B-frames (PTS !== DTS)
+  let ctts: Uint8Array = new Uint8Array(0);
+  const firstPtsUs = samples[0]?.timestampUs;
+  if (typeof firstPtsUs === "number" && samples.length > 1) {
+    const rawOffsets = new Int32Array(samples.length);
+    let minOffset = 0;
+    let hasReorder = false;
+    for (let i = 0; i < samples.length; i++) {
+      const tUs = samples[i].timestampUs;
+      const ptsTick = typeof tUs === "number" ? Math.round(((tUs - firstPtsUs) * TIMESCALE) / 1_000_000) : dtsTicks[i];
+      const diff = ptsTick - dtsTicks[i];
+      rawOffsets[i] = diff;
+      if (Math.abs(diff) > 2) hasReorder = true;
+      if (diff < minOffset) minOffset = diff;
+    }
+    if (hasReorder) {
+      const shift = -minOffset;
+      const cttsRuns: { count: number; offset: number }[] = [];
+      for (let i = 0; i < rawOffsets.length; i++) {
+        const val = Math.max(0, rawOffsets[i] + shift);
+        const last = cttsRuns[cttsRuns.length - 1];
+        if (last && last.offset === val) {
+          last.count += 1;
+        } else {
+          cttsRuns.push({ count: 1, offset: val });
+        }
+      }
+      const cttsPayload = new Uint8Array(4 + cttsRuns.length * 8);
+      writeUint32(cttsPayload, 0, cttsRuns.length);
+      for (let i = 0; i < cttsRuns.length; i++) {
+        writeUint32(cttsPayload, 4 + i * 8, cttsRuns[i].count);
+        writeUint32(cttsPayload, 8 + i * 8, cttsRuns[i].offset);
+      }
+      ctts = makeFullBox("ctts", 0, 0, cttsPayload);
     }
   }
 
@@ -207,7 +247,7 @@ export function buildAvcMp4Blob(options: {
     writeUint32(stcoPayload, 4, chunkOffset);
     const stco = makeFullBox("stco", 0, 0, stcoPayload);
 
-    const stbl = makeBox("stbl", stsd, stts, stss, stsc, stsz, stco);
+    const stbl = makeBox("stbl", stsd, stts, ctts, stss, stsc, stsz, stco);
     const minf = makeBox("minf", vmhd, dinf, stbl);
     const mdia = makeBox("mdia", mdhd, hdlr, minf);
     const trak = makeBox("trak", tkhd, mdia);
