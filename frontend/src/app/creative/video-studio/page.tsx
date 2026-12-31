@@ -1315,6 +1315,49 @@ export default function VideoStudioPage() {
     }
   };
 
+  const handleDeleteMediaAsset = (asset: MediaAsset) => {
+    const usesClip = clips.some((c) => c.assetId === asset.id || c.url === asset.url);
+    const usesAudio = audios.some((a) => a.assetId === asset.id || a.url === asset.url);
+    if (usesClip || usesAudio) {
+      pushSnapshot();
+    }
+
+    setAssets((prev) => prev.filter((a) => a.id !== asset.id));
+
+    if (usesClip) {
+      const removedClipIds = new Set(
+        clips
+          .filter((c) => c.assetId === asset.id || c.url === asset.url)
+          .map((c) => c.id)
+      );
+      setClips((prev) =>
+        compactTrackNumbers(
+          prev.filter((c) => !removedClipIds.has(c.id)),
+          (c) => c.layer ?? 0,
+          (c, tr) => ({ ...c, layer: tr })
+        )
+      );
+      if (selectedClipId && removedClipIds.has(selectedClipId)) {
+        setSelectedClipId(null);
+      }
+      setSelectedClipIds((prev) => prev.filter((id) => !removedClipIds.has(id)));
+    }
+
+    if (usesAudio) {
+      const removedAudioIds = new Set(
+        audios
+          .filter((a) => a.assetId === asset.id || a.url === asset.url)
+          .map((a) => a.id)
+      );
+      setAudios((prev) => prev.filter((a) => !removedAudioIds.has(a.id)));
+      if (selectedAudioId && removedAudioIds.has(selectedAudioId)) {
+        setSelectedAudioId(null);
+      }
+    }
+
+    assetFileMapRef.current.delete(asset.id);
+  };
+
   const handleDuplicateSelected = () => {
     if (selectedClipId) {
       const src = clips.find((c) => c.id === selectedClipId);
@@ -2871,6 +2914,17 @@ export default function VideoStudioPage() {
                               Overlay
                             </Button>
                           )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDeleteMediaAsset(asset)}
+                            title="Delete media"
+                            aria-label={`Delete ${asset.name}`}
+                            className="h-6 w-6 p-0 text-[#6b7280] hover:text-[#fb6b6a] hover:border-[#fb6b6a]/50 hover:bg-[#fb6b6a]/10"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
                         </div>
                       </div>
                     ))}
