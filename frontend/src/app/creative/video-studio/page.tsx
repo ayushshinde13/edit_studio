@@ -179,12 +179,12 @@ function compactTrackNumbers<T>(
   getTrack: (item: T) => number,
   setTrack: (item: T, nextTrack: number) => T
 ): T[] {
-  const used = Array.from(new Set(items.map((it) => Math.max(0, getTrack(it))))).sort((a, b) => a - b);
+  const used = Array.from(new Set(items.map((it) => getTrack(it)))).sort((a, b) => a - b);
   if (used.length === 0) return items;
   const remap = new Map<number, number>();
   used.forEach((tr, idx) => remap.set(tr, idx));
   return items.map((it) => {
-    const oldTr = Math.max(0, getTrack(it));
+    const oldTr = getTrack(it);
     const nextTr = remap.get(oldTr) ?? 0;
     return oldTr === nextTr ? it : setTrack(it, nextTr);
   });
@@ -331,6 +331,7 @@ export default function VideoStudioPage() {
     origSrcTotal: number;
     origSpeed: number;
     origTrack: number;
+    minExistingTrack: number;
     maxExistingTrack: number;
     snapPoints: number[];
     zoom: number;
@@ -352,6 +353,7 @@ export default function VideoStudioPage() {
     mode: "move" | "trim-left" | "trim-right";
     targetTrack: number;
     isNewTrack: boolean;
+    dropSide?: "above" | "below";
   } | null>(null);
   const [snapGuideTime, setSnapGuideTime] = React.useState<number | null>(null);
   const [hoveredTimelineItem, setHoveredTimelineItem] = React.useState<{
@@ -1434,8 +1436,7 @@ export default function VideoStudioPage() {
     if (selectedClipId) {
       const target = clips.find((c) => c.id === selectedClipId);
       if (!target) return;
-      const nextLayer = Math.max(0, (target.layer ?? 0) + delta);
-      if (nextLayer === (target.layer ?? 0)) return;
+      const nextLayer = (target.layer ?? 0) + delta;
       pushSnapshot();
       setClips((prev) =>
         compactTrackNumbers(
@@ -1447,8 +1448,7 @@ export default function VideoStudioPage() {
     } else if (selectedTextId) {
       const target = texts.find((t) => t.id === selectedTextId);
       if (!target) return;
-      const nextTrack = Math.max(0, (target.track ?? 0) + delta);
-      if (nextTrack === (target.track ?? 0)) return;
+      const nextTrack = (target.track ?? 0) + delta;
       pushSnapshot();
       setTexts((prev) =>
         compactTrackNumbers(
@@ -1460,8 +1460,7 @@ export default function VideoStudioPage() {
     } else if (selectedAudioId) {
       const target = audios.find((a) => a.id === selectedAudioId);
       if (!target) return;
-      const nextTrack = Math.max(0, (target.track ?? 0) + delta);
-      if (nextTrack === (target.track ?? 0)) return;
+      const nextTrack = (target.track ?? 0) + delta;
       pushSnapshot();
       setAudios((prev) =>
         compactTrackNumbers(
@@ -2116,18 +2115,21 @@ export default function VideoStudioPage() {
   }, [selectedClip, selectedText, selectedAudio]);
 
   const clipTrackLayers = React.useMemo(() => {
+    const minLayer = clips.reduce((m, c) => Math.min(m, c.layer ?? 0), 0);
     const maxLayer = clips.reduce((m, c) => Math.max(m, c.layer ?? 0), 0);
-    return Array.from({ length: maxLayer + 1 }, (_, i) => maxLayer - i);
+    return Array.from({ length: maxLayer - minLayer + 1 }, (_, i) => maxLayer - i);
   }, [clips]);
 
   const textTrackIndices = React.useMemo(() => {
+    const minTr = texts.reduce((m, t) => Math.min(m, t.track ?? 0), 0);
     const maxTr = texts.reduce((m, t) => Math.max(m, t.track ?? 0), 0);
-    return Array.from({ length: maxTr + 1 }, (_, i) => maxTr - i);
+    return Array.from({ length: maxTr - minTr + 1 }, (_, i) => maxTr - i);
   }, [texts]);
 
   const audioTrackIndices = React.useMemo(() => {
+    const minTr = audios.reduce((m, a) => Math.min(m, a.track ?? 0), 0);
     const maxTr = audios.reduce((m, a) => Math.max(m, a.track ?? 0), 0);
-    return Array.from({ length: maxTr + 1 }, (_, i) => i);
+    return Array.from({ length: maxTr - minTr + 1 }, (_, i) => minTr + i);
   }, [audios]);
 
   React.useEffect(() => {
@@ -2231,6 +2233,13 @@ export default function VideoStudioPage() {
         }
       }
 
+      const minExistingTrack =
+        opts.kind === "clip"
+          ? clips.reduce((m, c) => Math.min(m, c.layer ?? 0), 0)
+          : opts.kind === "text"
+            ? texts.reduce((m, t) => Math.min(m, t.track ?? 0), 0)
+            : audios.reduce((m, a) => Math.min(m, a.track ?? 0), 0);
+
       const maxExistingTrack =
         opts.kind === "clip"
           ? clips.reduce((m, c) => Math.max(m, c.layer ?? 0), 0)
@@ -2242,6 +2251,7 @@ export default function VideoStudioPage() {
         ...opts,
         startClientX: e.clientX,
         startClientY: e.clientY,
+        minExistingTrack,
         maxExistingTrack,
         snapPoints: Array.from(snapPts),
         zoom: timelineZoom,
@@ -2289,7 +2299,7 @@ export default function VideoStudioPage() {
       kind: "clip" | "text" | "audio",
       clientY: number,
       drag: NonNullable<typeof timelineDragRef.current>
-    ): { track: number; isNewTrack: boolean } => {
+    ): { track: number; isNewTrack: boolean; dropSide?: "above" | "below" } => {
       const container = timelineContainerRef.current;
       if (!container) return { track: drag.origTrack, isNewTrack: false };
       const rows = Array.from(
@@ -2304,29 +2314,31 @@ export default function VideoStudioPage() {
 
       if (kind === "clip" || kind === "text") {
         const topRow = rects[0];
+        const bottomRow = rects[rects.length - 1];
         if (clientY < topRow.rect.top - 4) {
-          return { track: drag.maxExistingTrack + 1, isNewTrack: true };
+          return { track: drag.maxExistingTrack + 1, isNewTrack: true, dropSide: "above" };
+        }
+        if (clientY > bottomRow.rect.bottom + 4) {
+          return { track: drag.minExistingTrack - 1, isNewTrack: true, dropSide: "below" };
         }
         for (const r of rects) {
           if (clientY >= r.rect.top && clientY <= r.rect.bottom) {
             return { track: r.index, isNewTrack: false };
           }
-        }
-        if (clientY > rects[rects.length - 1].rect.bottom) {
-          return { track: 0, isNewTrack: false };
         }
       } else {
+        const topRow = rects[0];
         const bottomRow = rects[rects.length - 1];
+        if (clientY < topRow.rect.top - 4) {
+          return { track: drag.minExistingTrack - 1, isNewTrack: true, dropSide: "above" };
+        }
         if (clientY > bottomRow.rect.bottom + 4) {
-          return { track: drag.maxExistingTrack + 1, isNewTrack: true };
+          return { track: drag.maxExistingTrack + 1, isNewTrack: true, dropSide: "below" };
         }
         for (const r of rects) {
           if (clientY >= r.rect.top && clientY <= r.rect.bottom) {
             return { track: r.index, isNewTrack: false };
           }
-        }
-        if (clientY < rects[0].rect.top) {
-          return { track: 0, isNewTrack: false };
         }
       }
       return { track: drag.origTrack, isNewTrack: false };
@@ -2369,10 +2381,13 @@ export default function VideoStudioPage() {
         }
         setSnapGuideTime(guide);
 
-        const { track: nextTrack, isNewTrack } = resolveTargetTrack(drag.kind, e.clientY, drag);
+        const { track: nextTrack, isNewTrack, dropSide } = resolveTargetTrack(drag.kind, e.clientY, drag);
         setActiveTimelineDrag((prev) =>
-          prev && (prev.targetTrack !== nextTrack || prev.isNewTrack !== isNewTrack)
-            ? { ...prev, targetTrack: nextTrack, isNewTrack }
+          prev &&
+          (prev.targetTrack !== nextTrack ||
+            prev.isNewTrack !== isNewTrack ||
+            prev.dropSide !== dropSide)
+            ? { ...prev, targetTrack: nextTrack, isNewTrack, dropSide }
             : prev
         );
 
@@ -3854,7 +3869,8 @@ export default function VideoStudioPage() {
             <div className="relative">
               {activeTimelineDrag?.kind === "text" &&
                 activeTimelineDrag.mode === "move" &&
-                activeTimelineDrag.isNewTrack && (
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide !== "below" && (
                   <div className="absolute inset-x-0 top-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
                     <span className="mt-1 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
                       Release for new upper Text track
@@ -3862,7 +3878,8 @@ export default function VideoStudioPage() {
                   </div>
                 )}
 
-            {textTrackIndices.map((trackIdx) => {
+            {textTrackIndices.map((trackIdx, visualIdx) => {
+              const rank = textTrackIndices.length - 1 - visualIdx;
               const rowTexts = texts.filter((t) => (t.track ?? 0) === trackIdx);
               const isDropTarget =
                 activeTimelineDrag?.kind === "text" &&
@@ -3907,7 +3924,7 @@ export default function VideoStudioPage() {
                     className="sticky left-0 z-20 w-24 shrink-0 px-2 h-11 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] bg-[#101016]"
                   >
                     <Type className="h-3 w-3 text-[#a855f7]" />
-                    <span>{trackIdx === 0 ? "+ Text" : `Text ${trackIdx + 1}`}</span>
+                    <span>{rank === 0 ? "+ Text" : `Text ${rank + 1}`}</span>
                   </button>
                   <div
                     className="relative flex-1 h-10 cursor-pointer"
@@ -3918,7 +3935,7 @@ export default function VideoStudioPage() {
                       scrubFromClientX(e.clientX);
                     }}
                   >
-                    {trackIdx === 0 && texts.length === 0 ? (
+                    {rank === 0 && texts.length === 0 ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -4030,6 +4047,16 @@ export default function VideoStudioPage() {
                 </div>
               );
             })}
+              {activeTimelineDrag?.kind === "text" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide === "below" && (
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
+                    <span className="-mt-5 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
+                      Release for new lower Text track
+                    </span>
+                  </div>
+                )}
             </div>
 
             {/* ============================================================== */}
@@ -4038,15 +4065,17 @@ export default function VideoStudioPage() {
             <div className="relative">
               {activeTimelineDrag?.kind === "clip" &&
                 activeTimelineDrag.mode === "move" &&
-                activeTimelineDrag.isNewTrack && (
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide !== "below" && (
                   <div className="absolute inset-x-0 top-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
                     <span className="mt-1 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
-                      Release to move onto upper Layer {(clipTrackLayers[0] ?? 0) + 2}
+                      Release to move onto upper Layer {clipTrackLayers.length + 1}
                     </span>
                   </div>
                 )}
 
-            {clipTrackLayers.map((layerIdx) => {
+            {clipTrackLayers.map((layerIdx, visualIdx) => {
+              const rank = clipTrackLayers.length - 1 - visualIdx;
               const rowClips = clips.filter((c) => (c.layer ?? 0) === layerIdx);
               const isDropTarget =
                 activeTimelineDrag?.kind === "clip" &&
@@ -4061,7 +4090,7 @@ export default function VideoStudioPage() {
                   className={`flex items-center min-h-[60px] border-b border-[#27272a]/70 transition-colors ${
                     isDropTarget
                       ? "bg-[#a855f7]/15"
-                      : layerIdx > 0
+                      : rank > 0
                         ? "bg-[#12101a]"
                         : "bg-[#0d0d12]"
                   }`}
@@ -4070,15 +4099,15 @@ export default function VideoStudioPage() {
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}
                     className={`sticky left-0 z-20 w-24 shrink-0 px-2 h-15 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] ${
-                      layerIdx > 0 ? "bg-[#12101a]" : "bg-[#0d0d12]"
+                      rank > 0 ? "bg-[#12101a]" : "bg-[#0d0d12]"
                     }`}
                   >
                     <Film
                       className={`h-3 w-3 ${
-                        layerIdx > 0 ? "text-[#a855f7]" : "text-[#fb6b6a]"
+                        rank > 0 ? "text-[#a855f7]" : "text-[#fb6b6a]"
                       }`}
                     />
-                    <span>{layerIdx === 0 ? "Video / Photo" : `Layer ${layerIdx + 1}`}</span>
+                    <span>{rank === 0 ? "Video / Photo" : `Layer ${rank + 1}`}</span>
                   </button>
                   <div
                     className="relative flex-1 h-14 cursor-pointer"
@@ -4089,7 +4118,7 @@ export default function VideoStudioPage() {
                       scrubFromClientX(e.clientX);
                     }}
                   >
-                    {layerIdx === 0 && clips.length === 0 ? (
+                    {rank === 0 && clips.length === 0 ? (
                       <button
                         type="button"
                         onClick={() => mediaInputRef.current?.click()}
@@ -4278,13 +4307,33 @@ export default function VideoStudioPage() {
                 </div>
               );
             })}
+              {activeTimelineDrag?.kind === "clip" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide === "below" && (
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-[#a855f7] z-40 pointer-events-none flex justify-center">
+                    <span className="-mt-5 px-2 py-0.5 rounded bg-[#7c3aed] text-white text-[9px] font-mono shadow">
+                      Release to move onto lower Layer
+                    </span>
+                  </div>
+                )}
             </div>
 
             {/* ============================================================== */}
             {/* AUDIO / SOUND TRACKS (Multi-track + waveform + slide + trim)   */}
             {/* ============================================================== */}
             <div className="relative">
-            {audioTrackIndices.map((trackIdx) => {
+              {activeTimelineDrag?.kind === "audio" &&
+                activeTimelineDrag.mode === "move" &&
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide === "above" && (
+                  <div className="absolute inset-x-0 top-0 h-1 bg-[#10b981] z-40 pointer-events-none flex justify-center">
+                    <span className="mt-1 px-2 py-0.5 rounded bg-[#059669] text-white text-[9px] font-mono shadow">
+                      Release for new upper Audio track
+                    </span>
+                  </div>
+                )}
+            {audioTrackIndices.map((trackIdx, visualIdx) => {
               const rowAudios = audios.filter((a) => (a.track ?? 0) === trackIdx);
               const isDropTarget =
                 activeTimelineDrag?.kind === "audio" &&
@@ -4306,7 +4355,7 @@ export default function VideoStudioPage() {
                     className="sticky left-0 z-20 w-24 shrink-0 px-2 h-11 flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] hover:text-white border-r border-[#27272a] bg-[#101016]"
                   >
                     <Music className="h-3 w-3 text-[#10b981]" />
-                    <span>{trackIdx === 0 ? "+ Audio" : `Audio ${trackIdx + 1}`}</span>
+                    <span>{visualIdx === 0 ? "+ Audio" : `Audio ${visualIdx + 1}`}</span>
                   </button>
                   <div
                     className="relative flex-1 h-10 cursor-pointer"
@@ -4317,7 +4366,7 @@ export default function VideoStudioPage() {
                       scrubFromClientX(e.clientX);
                     }}
                   >
-                    {trackIdx === 0 && audios.length === 0 ? (
+                    {visualIdx === 0 && audios.length === 0 ? (
                       <button
                         type="button"
                         onClick={() => audioInputRef.current?.click()}
@@ -4461,7 +4510,8 @@ export default function VideoStudioPage() {
 
               {activeTimelineDrag?.kind === "audio" &&
                 activeTimelineDrag.mode === "move" &&
-                activeTimelineDrag.isNewTrack && (
+                activeTimelineDrag.isNewTrack &&
+                activeTimelineDrag.dropSide !== "above" && (
                   <div className="absolute inset-x-0 bottom-0 h-1 bg-[#10b981] z-40 pointer-events-none flex justify-center">
                     <span className="-mt-5 px-2 py-0.5 rounded bg-[#059669] text-white text-[9px] font-mono shadow">
                       Release for new lower Audio track
