@@ -8,7 +8,6 @@ import { SITE_URL } from "@/lib/seo/sitemap-data";
 export default function robots(): MetadataRoute.Robots {
   const publicPaths = [
     "/",
-    "/overview",
     "/overview/",
     "/stems",
     "/audio/",
@@ -23,7 +22,6 @@ export default function robots(): MetadataRoute.Robots {
   ];
   const aiPublicPaths = [
     "/",
-    "/overview",
     "/overview/",
     "/stems",
     "/audio/",

@@ -32,28 +32,36 @@ export function ScrollReveal({
   className = "",
 }: ScrollRevealProps) {
   const ref = React.useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = React.useState(
-    () => typeof window !== "undefined" && typeof IntersectionObserver === "undefined"
-  );
+  // Start visible during SSR and initial paint so crawlers (Googlebot) never see opacity-0 hidden content
+  const [visible, setVisible] = React.useState(true);
 
   React.useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -32px 0px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
+    const rect = el.getBoundingClientRect();
+    // Only apply reveal animation to elements strictly below the initial fold
+    if (rect.top > window.innerHeight + 40) {
+      setVisible(false);
+      const fallbackTimer = setTimeout(() => setVisible(true), 900);
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              setVisible(true);
+              clearTimeout(fallbackTimer);
+              observer.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.05, rootMargin: "0px 0px -16px 0px" }
+      );
+      observer.observe(el);
+      return () => {
+        clearTimeout(fallbackTimer);
+        observer.disconnect();
+      };
+    }
   }, []);
 
   return (

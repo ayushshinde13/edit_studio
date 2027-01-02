@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 export default function VocalRemoverRedirect() {
-  redirect("/audio/vocal-remover");
+  permanentRedirect("/audio/vocal-remover");
 }
 

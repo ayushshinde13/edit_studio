@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 export default function VideoToAudioRedirect() {
-  redirect("/audio/video-to-audio");
+  permanentRedirect("/audio/video-to-audio");
 }
 
