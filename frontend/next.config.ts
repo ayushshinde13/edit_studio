@@ -4,6 +4,24 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/(favicon\\.ico|favicon\\.png|icon\\.png|icon-16\\.png|icon-32\\.png|icon-48\\.png|apple-icon\\.png)",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
+      {
+        source: "/icons/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
           {

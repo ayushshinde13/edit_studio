@@ -34,19 +34,21 @@ export function generateOrganizationSchema() {
 }
 
 /**
- * WebSite Schema with SearchAction for site search box rich result
+ * WebSite Schema for Knowledge Graph & Search Engine Discovery
  */
 export function generateWebSiteSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "EditsHub",
+    alternateName: "EditsHub Creative Studio",
     url: SITE_URL,
+    inLanguage: "en",
     description: "Free in-browser creative studio for audio, images, and videos.",
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${SITE_URL}/?q={search_term_string}`,
-      "query-input": "required name=search_term_string",
+    publisher: {
+      "@type": "Organization",
+      name: "EditsHub",
+      url: SITE_URL,
     },
   };
 }

@@ -31,7 +31,7 @@ export default function robots(): MetadataRoute.Robots {
     "/llms.txt",
     "/llms-full.txt",
   ];
-  const disallowedPaths = ["/admin/", "/api/"];
+  const disallowedPaths = ["/admin/", "/api/", "/*?q=*"];
 
   return {
     rules: [
